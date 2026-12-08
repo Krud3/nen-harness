@@ -1,30 +1,32 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-08 at the end of phase 1, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-08 during phase 2, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0 and 1 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
-- To install after the phase 1 merge, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- This repo now follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
+- To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
+- Phase 2 is built on the `phase-2-plugin` branch: [.claude-plugin/plugin.json](../.claude-plugin/plugin.json) and [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
+- On 2026-12-08 the plugin installed from that branch, with `--marketplace 'Krud3/nen-harness#phase-2-plugin'`, into a throwaway `CLAUDE_CONFIG_DIR`: version `0.1.0`, no components, ~0 tokens always on. The clone went over SSH.
+- This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
-## Next: phase 2, empty plugin
+## Next: finish phase 2
 
-- Done when it installs from GitHub on every machine in use.
-- Decide first, with the owner: the plugin name and the marketplace name, since plugin skills are typed as `/<plugin>:<skill>`; and whether the plugin pins a `version` or the marketplace turns on `autoUpdate`.
-- The pieces: `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, whose entry has `source: "./"`, checked with `claude plugin validate`. See the verified facts below.
-- Plugin components go at the repo root. `user/` stays the user-scope base.
+- Done when it installs from GitHub on every machine in use. After the merge, on each machine: `claude plugin install nen --marketplace Krud3/nen-harness`, then turn auto-update on under **Marketplaces** in `/plugin`. On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
+- Then phase 3. Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
 
-Decided or raised during phase 1, to pick up when the roadmap gets there.
+Decided or raised during phases 1 and 2, to pick up when the roadmap gets there.
 
 - **Phase 3, settings merge:**
   - `"language": "english"`, which also sets voice dictation and session titles.
   - The `attribution` key: keep, change or remove the `Co-Authored-By` trailer and the PR line.
   - Backstops in case the subagent rule isn't enough: `CLAUDE_CODE_SUBAGENT_EFFORT`, or a user-level `Explore` agent with `model: haiku`. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
+  - Agreed in phase 2: `"autoUpdate": true` on `extraKnownMarketplaces.nen-harness`, so a new machine needs no `/plugin` toggle. Raised, not decided: `enabledPlugins` with `"nen@nen-harness": true`, so a new machine also skips the install command, and `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` for machines without a GitHub SSH key.
 - **Phase 3, guardrails:**
+  - Raised in phase 2: a check that catches a plugin change merged without a `version` bump, since no machine receives such a change.
   - A hook behind "never push to the default branch", plus branch protection on the hosting side (check the GitHub plan for private repos).
   - Deny rules or a commit hook for secrets.
   - Where production credentials live, and how Claude's access to them is gated.
@@ -71,6 +73,17 @@ Re-read on 2026-12-08. It is a baseline to review with the owner, not the target
 ## Verified facts about Claude Code
 
 These features change often, so check again before relying on them. File locations are in [config-map.md](config-map.md).
+
+Checked against the official docs on 2026-12-08, in phase 2:
+
+- **Names.** A plugin name is kebab-case with no spaces, `@`, `:` or path separators; `claude plugin validate` fails a name that starts with `claude-` or `anthropic-`. A marketplace name uses letters, digits, `.`, `_` and `-`, and a list of official names is reserved. See [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#name) and [marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference#reserved-names).
+- **Versions.** The `version` in `plugin.json` wins over one in the marketplace entry, without a warning. With neither, a relative-path plugin in a git-hosted marketplace takes the commit SHA. A set `version` keeps every machine on its copy until the string changes. See [loading](https://code.claude.com/docs/en/plugins/loading#versions-and-updates) and [host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version).
+- **Auto-update.** Off by default for third-party marketplaces, and `marketplace.json` has no field for it. The `/plugin` toggle or `"autoUpdate": true` on an `extraKnownMarketplaces` entry turns it on; `DISABLE_UPDATES`, `DISABLE_AUTOUPDATER` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` turn the whole pass off. After a mid-session update, `/reload-plugins` moves hooks and MCP servers to the new copy; monitors need a restart. See [loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs).
+- **Install in one step.** `claude plugin install <plugin> --marketplace <owner/repo>` adds the marketplace to user settings and installs the plugin, from Claude Code 2.1.292; `/plugin install` takes the same flag from 2.1.275. Tested on 2026-12-08. See [install plugins](https://code.claude.com/docs/en/plugins/install).
+- **SSH or HTTPS.** For `owner/repo`, Claude Code probes SSH to github.com and clones over SSH when it works. The shell install falls back to HTTPS, but updates and in-session installs don't, so a machine without a GitHub SSH key needs `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`. See [host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace).
+- **Layout.** Claude Code scans `skills/`, `commands/`, `agents/`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `output-styles/`, `workflows/`, `themes/`, `monitors/monitors.json` and `bin/` at the plugin root. Files in `bin/` go on the Bash tool's `PATH`, and claude.ai won't install a plugin that has one. See [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout).
+- **Release tags.** `claude plugin tag` creates an annotated `<name>--v<version>` tag after checking that the versions agree. Tags matter when another plugin depends on a version range. See [CLI reference](https://code.claude.com/docs/en/plugins/cli-reference#plugin-tag) and [publish a plugin](https://code.claude.com/docs/en/plugins/publish).
+- **`engines`.** Claude Code 2.0.15 through 2.1.75 rejects a manifest that has it. See [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference).
 
 Checked against the official docs on 2026-12-08, in phase 1:
 

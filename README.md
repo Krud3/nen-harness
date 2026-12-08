@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 and 1 are done: the global rules install with one command. Next is phase 2, an empty plugin.
+**Status:** phases 0 and 1 are done: the global rules install with one command. Phase 2 has its empty plugin, which installs from GitHub; it's done once every machine in use has it.
 
 ## Scope
 
@@ -27,7 +27,24 @@ Both pieces merge with what a machine already has and never overwrite it.
 
 ## Install
 
-So far the harness installs its global rules. From a clone on the Linux filesystem:
+Two parts: the plugin, from GitHub, and the global rules, from a clone. To keep the harness apart from a machine's existing setup, give it its own config folder with `alias claude-nen='CLAUDE_CONFIG_DIR=~/.claude-nen claude'`, and run both parts with `CLAUDE_CONFIG_DIR` set the same way. Each folder has its own settings, plugins, history and login ([env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication)).
+
+### Plugin
+
+From a shell, on Claude Code 2.1.292 or later:
+
+```bash
+claude plugin install nen --marketplace Krud3/nen-harness
+```
+
+- This adds the `nen-harness` marketplace to the user settings and installs `nen@nen-harness` at user scope. Inside a session, `/plugin install nen --marketplace Krud3/nen-harness` does the same, from Claude Code 2.1.275 on ([install plugins](https://code.claude.com/docs/en/plugins/install)).
+- Then turn on auto-update, once per machine: in `/plugin`, open **Marketplaces**, select `nen-harness` and turn auto-update on. Each new release then arrives in the background after the next startup. Without it, `claude plugin update nen@nen-harness` fetches it ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)).
+- On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` in the environment Claude Code starts from, such as the shell profile. The shell install falls back to HTTPS on its own, but updates and installs from inside a session don't, so without it they fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
+- The plugin is empty for now: no skills, hooks, subagents or MCP servers yet.
+
+### Global rules
+
+From a clone on the Linux filesystem:
 
 ```bash
 bun scripts/apply.ts --dry-run   # show what would change
@@ -37,7 +54,6 @@ bun scripts/apply.ts remove      # take the link out again
 
 - The rules are linked, not copied, so a `git pull` updates them. Claude Code reads rule folders recursively and follows the link ([memory](https://code.claude.com/docs/en/memory)); this was tested on 2026-12-08.
 - The script never overwrites. If `rules/nen` is already something else, it stops and says why. It also lists the machine's own rules, which load next to these: neither set overrides the other, so they have to agree.
-- To keep the harness apart from a machine's existing setup, give it its own config folder with `alias claude-nen='CLAUDE_CONFIG_DIR=~/.claude-nen claude'`, and run the script with `CLAUDE_CONFIG_DIR` set the same way. Each folder has its own settings, history and login ([env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication)).
 
 ## Roadmap
 
@@ -45,7 +61,7 @@ bun scripts/apply.ts remove      # take the link out again
 |---|---|---|---|
 | 0 | Repo base | The phase 0 decisions are settled and this README holds the roadmap | Done |
 | 1 | Global instructions | The working rules are in `~/.claude/rules/` and a new session applies them | Done |
-| 2 | Empty plugin | It installs from GitHub on every machine in use | |
+| 2 | Empty plugin | It installs from GitHub on every machine in use | In progress |
 | 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | |
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and Context7 ships in the plugin | |
@@ -79,9 +95,16 @@ Settled in phase 1, on 2026-12-08:
 - **Apply script:** [scripts/apply.ts](scripts/apply.ts) links the rules folder into `$CLAUDE_CONFIG_DIR` or `~/.claude`. It grows into the phase 6 command.
 - **Language:** repo files are in English, and so is the chat with the owner.
 
+Settled in phase 2, on 2026-12-08:
+
+- **Names:** the plugin is `nen` and the marketplace is `nen-harness`, so it installs as `nen@nen-harness` and its skills are typed as `/nen:<hatsu>`. The plugin name prefixes every skill and agent ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#name)), and a user can't have two marketplaces with the same name ([publish a plugin](https://code.claude.com/docs/en/plugins/publish)).
+- **Versions:** `plugin.json` carries a `version`, and every release bumps it. A machine keeps its copy until that string changes, so a merge without a bump reaches no one. The marketplace entry carries no `version`: when both have one, Claude Code uses the `plugin.json` value without warning ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version)).
+- **Releases:** the first version is `0.1.0`. The PR that changes the plugin bumps it, by semver: a patch for a fix, a minor for a new hatsu, hook, agent or MCP server, a major for a rename or removal that changes what you type. A PR that only touches docs or `user/rules/` doesn't bump. No release tags until another plugin depends on a version range of this one ([publish a plugin](https://code.claude.com/docs/en/plugins/publish)).
+- **Auto-update:** on, on every machine. Third-party marketplaces have it off by default and `marketplace.json` can't turn it on, so each machine turns it on in `/plugin`, until phase 3 sets `"autoUpdate": true` in `extraKnownMarketplaces` ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs), [settings reference](https://code.claude.com/docs/en/settings-reference)).
+
 Still open, for later phases:
 
-- Plugin and skill names. Plugin skills are invoked as `/<plugin>:<skill>` ([plugin components](https://code.claude.com/docs/en/plugins/components)).
+- Skill names. Plugin skills are invoked as `/<plugin>:<skill>` ([plugin components](https://code.claude.com/docs/en/plugins/components)).
 - Which guardrails to add.
 - How the Context7 API key reaches the plugin without being stored here.
 

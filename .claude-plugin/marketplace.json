@@ -1,0 +1,8 @@
+{
+  "name": "nen-harness",
+  "owner": { "name": "Krud3" },
+  "description": "The nen plugin, published from its own repo.",
+  "plugins": [
+    { "name": "nen", "source": "./" }
+  ]
+}
