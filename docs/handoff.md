@@ -1,86 +1,52 @@
 # Handoff
 
-Written on 2026-12-07 at the end of a planning session in the Windows desktop app, so that a Claude Code session in WSL can continue. It is a snapshot: update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-07 at the end of phase 0, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
-- Nothing is built yet. The repo holds `CLAUDE.md`, this file and `docs/config-map.md`.
-- The roadmap below is a proposal. The owner has not approved it, so don't start a phase without their OK.
-- `docs/config-map.md` comes from the earlier four-tool scope. Only its Claude Code column still applies; trimming or deleting it is a phase 0 decision.
+- Phase 0 is done. The [README](../README.md) holds the roadmap and the phase 0 decisions, and the owner accepted both on 2026-12-07.
+- [config-map.md](config-map.md) covers only Claude Code on Linux, with a link to the official docs for each fact.
+- Nothing is built yet: no plugin, scripts or rules.
 
-## What exists today
+## Next: phase 1, global instructions
 
-Read-only audit from 2026-12-07. The owner's main PC has two separate Claude Code environments, and they have drifted apart. That drift is the problem this repo is meant to solve.
+- First, raise the question the owner deferred to this point: should the apply script start in phase 1 and grow into the phase 6 command? In phase 1 it would copy the rules into `~/.claude/rules/` without overwriting anything and show the diff. If the phases before 6 are applied by hand, the drift this repo is meant to remove comes back.
+- The earlier "no symlinks" rule came from Windows, where they need Administrator rights or Developer Mode. With Linux only, linking the rules into `~/.claude/rules/` is an option again, to weigh against copying. Check in the docs whether that folder follows symlinks before choosing.
+- Start from what exists today, below, and review each piece with the owner. Nothing is copied as it is.
 
-| | WSL Ubuntu (main environment) | Windows (desktop app) |
-|---|---|---|
-| Claude Code | CLI 2.1.334, installed with npm under nvm | Desktop app, no `claude` CLI on PATH |
-| Config folder | `~/.claude` | `%USERPROFILE%\.claude` |
-| Default model | `opus` | `fable[1m]` |
-| Allow rules | 13 | 2 |
-| Personal skills | 3 | 2 |
-| Plugins | 2, from the official marketplace | None |
-| User MCP servers | Context7 | None |
-| User rules | One file in `~/.claude/rules/` | None |
-| Runtimes | Bun 1.4.2, Node 24 | Node, no Bun |
+## WSL config today
 
-- Neither environment has a user-level `CLAUDE.md`, hooks, subagents, commands or keybindings.
-- The 13 allow rules in WSL fall into three groups: general tool rules worth keeping everywhere, rules tied to one project, and one-off literal commands that were accepted once. Sorting them is where phase 3 starts.
-- Two of the personal skills are the owner's own work and are the first hatsu candidates: `humanizador` (WSL) and `dibujos-examen` (Windows).
-- Project repos were not inspected.
+Re-read on 2026-12-07. It is a baseline to review with the owner, not the target.
 
-Read the two config folders again before relying on this table.
+| | |
+|---|---|
+| Claude Code | CLI 2.1.334, installed with npm under nvm |
+| Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
+| Permissions | 13 allow rules and 3 additional directories |
+| Personal skills | `context7-mcp`, `humanizador`, `security-audit` |
+| Plugins | `skill-creator` and `vercel`, from the official marketplace |
+| User MCP servers | Context7, over HTTP, with its API key sent as a header |
+| User rules | One file, `~/.claude/rules/context7.md` |
+| Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
+| Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
 
-## Proposed architecture
-
-Two pieces, because a plugin can't carry everything:
-
-1. **A Claude Code plugin in this repo, with the repo as its own marketplace.** It carries the hatsus (skills), guardrail hooks, subagents and MCP server definitions. Claude Code installs and updates it, and it sits beside whatever the machine already has.
-2. **A user-scope base** for what a plugin can't carry: global instructions, permissions, default model and effort. Instructions go in `~/.claude/rules/` as separate files, a folder the owner already uses. Settings are merged into the existing `settings.json`, never replaced.
-
-No symlinks: on Windows they need Administrator rights or Developer Mode.
-
-## Proposed roadmap
-
-Not approved yet.
-
-| # | Phase | Done when |
-|---|---|---|
-| 0 | Repo base | The phase 0 decisions below are settled and a README holds the roadmap |
-| 1 | Global instructions | The owner's working rules are in `~/.claude/rules/` and a new session applies them |
-| 2 | Empty plugin | It installs from GitHub in the owner's environments |
-| 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't |
-| 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks |
-| 5 | Hatsus and MCP | The two candidate skills are migrated if the owner wants, and Context7 ships in the plugin |
-| 6 | New machine | One command audits, shows the diff and merges; WSL and Windows end up equal, then macOS |
-
-- Phases 1 to 4 are what a new project needs, and the owner expects to start one soon.
-- New hatsus should come from work that keeps repeating, not be invented in advance.
-- The sandbox is available in WSL2 for guardrails, but not on native Windows.
-
-## Open decisions
-
-For phase 0:
-
-1. **Where the working copy lives.** It was created at `G:\nen-harness` on Windows, which is `/mnt/g/nen-harness` from WSL: usable, but slow and with permission quirks. The owner works in WSL, so a clone in the WSL home is the likely answer.
-2. **Runtime for hook and setup scripts.** Bun is the owner's standard but is missing on Windows; Node is present in both.
-3. **Whether the Windows desktop app is in scope**, or only WSL plus other machines.
-
-For later phases:
-
-- **Plugin and skill names.** Plugin skills are invoked as `/<plugin>:<skill>`, so the options are `nen:hatsu-<name>` or `hatsu:<name>`. The earlier convention was a `hatsu-` prefix in kebab-case.
-- **Which guardrails the owner wants** (phase 3).
-- **The Context7 API key.** It has to reach the plugin's MCP definition without being stored in the repo.
+- There's no user-level `CLAUDE.md`, hooks, subagents, commands or keybindings.
+- The 13 allow rules fall into three groups: general tool rules worth keeping everywhere, rules tied to one project, and one-off literal commands that were accepted once. Two of the additional directories are tied to projects too. Sorting them is where phase 3 starts.
+- `humanizador` is the owner's own work and the first hatsu candidate. `dibujos-examen`, also the owner's, lives only in the Windows desktop app.
+- The Windows desktop app keeps its own `.claude` folder (`fable[1m]`, 2 allow rules, 2 skills). It is out of scope, and the harness doesn't touch it.
+- Project repos were not audited.
 
 ## Verified facts about Claude Code
 
-Checked against the docs on 2026-12-07. These features change often, so check again before relying on them.
+Checked against the official docs on 2026-12-07. These features change often, so check again before relying on them. File locations are in [config-map.md](config-map.md).
 
-- **Plugin contents.** A plugin can bundle skills, commands, subagents, hooks, MCP servers (`.mcp.json`), LSP servers, output styles and executables. A `CLAUDE.md` at the plugin root is not loaded, and the manifest has no key for settings, permissions, rules, keybindings or a status line. See [components](https://code.claude.com/docs/en/plugins/components.md) and the [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference.md).
-- **Marketplace.** `.claude-plugin/marketplace.json` can live in the same repo as the plugin. The CLI commands are `claude plugin marketplace add <owner/repo>`, `claude plugin install <name>@<marketplace>` and `claude plugin validate <path>`. See [create a marketplace](https://code.claude.com/docs/en/plugins/create-marketplace.md).
-- **New machine.** User `settings.json` can declare `extraKnownMarketplaces` and `enabledPlugins`; Claude Code then clones the marketplaces at startup and downloads the enabled plugins. Auto-update is off by default for third-party marketplaces (`autoUpdate` turns it on), and a plugin that sets `version` stays pinned until that string changes. See [loading](https://code.claude.com/docs/en/plugins/loading.md).
-- **User scope.** The files are `~/.claude/CLAUDE.md`, `~/.claude/rules/`, `settings.json`, `keybindings.json` and `output-styles/`. Nothing syncs them between machines; only claude.ai plugins and skills sync through the account. See [memory](https://code.claude.com/docs/en/memory.md).
+- **Plugin contents.** A plugin can bundle skills, commands, subagents, hooks, MCP servers (`.mcp.json`), LSP servers, output styles, workflows, themes, monitors and executables (`bin/`). A `CLAUDE.md` at the plugin root is not loaded: instructions go in a skill, and a rule that must always hold goes in a hook. The manifest has no key for settings, permissions, rules, keybindings or a status line. See [components](https://code.claude.com/docs/en/plugins/components) and the [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference).
+- **Marketplace.** A plugin can be published from its own repo: `.claude-plugin/marketplace.json` sits beside `plugin.json`, its entry's `source` is `"./"`, and the entry's name matches `plugin.json`. Add it with `claude plugin marketplace add <owner/repo>`, install with `claude plugin install <name>@<marketplace>`, and check with `claude plugin validate <path>`. Plugin skills are invoked as `/<plugin>:<skill>`. See [publish a plugin](https://code.claude.com/docs/en/plugins/publish) and [create a marketplace](https://code.claude.com/docs/en/plugins/create-marketplace).
+- **New machine.** User `settings.json` can declare `extraKnownMarketplaces` and `enabledPlugins`; Claude Code then clones the marketplaces at startup and downloads the enabled plugins. Auto-update is off by default for third-party marketplaces (`autoUpdate` turns it on), and a plugin that sets `version` stays pinned until that string changes. See [loading](https://code.claude.com/docs/en/plugins/loading).
+- **User scope.** The files are `~/.claude/CLAUDE.md`, `~/.claude/rules/`, `settings.json`, `keybindings.json` and `output-styles/`. Nothing syncs them between machines; only claude.ai plugins and skills sync through the account. See [memory](https://code.claude.com/docs/en/memory).
+- **Credentials.** `~/.claude/.credentials.json` is Claude Code's own store, managed by `/login` and `/logout`. It also keeps the sensitive options of a plugin's `userConfig`, which makes that the first lead for the Context7 API key in phase 5. See [authentication](https://code.claude.com/docs/en/authentication) and [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference).
 - **Imports.** `@path` in a `CLAUDE.md` works for files outside `~/.claude`, up to four hops. User-scope files load without an approval dialog.
-- **Settings merge.** List keys such as `permissions.allow`, `ask` and `deny` merge across scopes, and a deny wins over an allow at any level. Precedence, highest first: managed, command line, project local, project shared, user. See [settings](https://code.claude.com/docs/en/settings.md) and [permissions](https://code.claude.com/docs/en/permissions.md).
-- **Hooks.** On Windows they run in Git Bash if it is installed, otherwise PowerShell. The portable form is the exec style, `"command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/x.js"]`; on Windows the command must be a real `.exe`. See [hooks](https://code.claude.com/docs/en/hooks.md).
-- **Guardrails.** `Read(//**/.env)` denies reads anywhere on disk. Bash deny rules are prefix matches, not a security boundary. The sandbox exists on macOS, Linux and WSL2, not on native Windows. See [sandboxing](https://code.claude.com/docs/en/sandboxing.md).
+- **Settings merge.** List keys such as `permissions.allow`, `ask` and `deny` merge across scopes, and a deny wins over an allow at any level. Precedence, highest first: managed, command line, project local, project shared, user. See [settings](https://code.claude.com/docs/en/settings) and [permissions](https://code.claude.com/docs/en/permissions).
+- **Managed settings at a job.** In an organization on Claude for Teams or Enterprise, server-managed settings from the claude.ai admin console, or files in `/etc/claude-code/`, take precedence over everything the harness sets. See [server-managed settings](https://code.claude.com/docs/en/server-managed-settings).
+- **Hooks.** Command hooks receive their input as JSON on stdin. A plugin's hooks go in `hooks/hooks.json`. With `args`, the command runs without a shell and each element is one argument; without `args`, it runs through a shell, so quote `${CLAUDE_PLUGIN_ROOT}`. Hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA` in their environment. See [hooks](https://code.claude.com/docs/en/hooks) and [components](https://code.claude.com/docs/en/plugins/components).
+- **Guardrails.** `Read(//**/.env)` denies reads anywhere on disk. Bash deny rules are prefix matches, not a security boundary. The sandbox is available on Linux and WSL2. See [sandboxing](https://code.claude.com/docs/en/sandboxing).
