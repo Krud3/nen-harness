@@ -2,7 +2,7 @@
 
 Where Claude Code keeps its configuration on Linux, WSL included, by scope.
 
-Checked on 2026-12-07 against the official docs linked in each section and under [Sources](#sources). These paths change, so check again before relying on them.
+Checked on 2026-12-07, and the plugins section on 2026-12-08, against the official docs linked in each section and under [Sources](#sources). These paths change, so check again before relying on them.
 
 ## User scope
 
@@ -16,11 +16,30 @@ Checked on 2026-12-07 against the official docs linked in each section and under
 | Subagents | `~/.claude/agents/` |
 | Commands | `~/.claude/commands/` |
 | Credentials | `~/.claude/.credentials.json` |
+| Plugins | `~/.claude/plugins/`, see [Plugins](#plugins) |
 
 - `~/.claude.json` is a file Claude Code writes for itself, and the docs say you don't need to edit it. Besides user and local MCP servers, it holds account details, per-project state such as trust decisions, and the global config keys that `/config` writes. See [settings](https://code.claude.com/docs/en/settings) and [MCP scopes](https://code.claude.com/docs/en/mcp).
 - `.credentials.json` is Claude Code's own credential store, file mode `0600`, managed through `/login` and `/logout`. It also keeps the sensitive options of a plugin's `userConfig`. See [credential management](https://code.claude.com/docs/en/authentication) and [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference).
 - `CLAUDE_CONFIG_DIR` moves `~/.claude/`, `.credentials.json` included.
 - Credentials belong to each machine. They never go in the repo and are never copied between machines.
+
+## Plugins
+
+Claude Code keeps installed plugins and its records of them under a plugins root, `~/.claude/plugins/`. `CLAUDE_CODE_PLUGIN_CACHE_DIR` moves that root, except `synced/` and `.trash/`, which stay in `~/.claude/plugins/`. See [plugin loading](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk) and [env vars](https://code.claude.com/docs/en/env-vars).
+
+| Path under the root | What it holds |
+|---|---|
+| `cache/<marketplace>/<plugin>/<version>/` | One copy per installed version of a plugin. `${CLAUDE_PLUGIN_ROOT}` points here. The harness plugin lands in `cache/nen-harness/nen/<version>/` |
+| `data/<plugin-id>/` | The plugin's persistent folder, `${CLAUDE_PLUGIN_DATA}`. It survives updates, and by default it's deleted when the plugin is uninstalled from its last scope |
+| `marketplaces/<name>/` | The clone of a marketplace added from GitHub, another git host or a URL. One added from a local path has no copy here |
+| `mcpb/` | Files extracted from the MCP bundles that plugins declare |
+| `synced/` and `.trash/` | Plugins synced from the claude.ai account, and the ones that sync removed |
+| `installed_plugins.json` and `known_marketplaces.json` | What's installed, and which marketplaces were fetched. A marketplace hosted on claude.ai is recorded in `known_marketplaces_claudeai.json` instead |
+| `flagged-plugins.json` | Plugins flagged as removed because their marketplace delisted them |
+
+- Claude Code writes this folder itself. It also holds cache files the docs don't describe.
+- What a machine should have lives in the user's `settings.json`: `extraKnownMarketplaces` and `enabledPlugins`. `claude plugin install --marketplace` writes both there, and with both set Claude Code clones the marketplaces and downloads the plugins at startup, so the folder never needs copying between machines. See [plugin loading](https://code.claude.com/docs/en/plugins/loading) and [settings reference](https://code.claude.com/docs/en/settings-reference).
+- `CLAUDE_CONFIG_DIR` moves this folder along with the rest of `~/.claude/`. Tested on 2026-12-08: an install with it set went to `$CLAUDE_CONFIG_DIR/plugins/`.
 
 ## Project scope
 
@@ -47,4 +66,4 @@ Admin-level config that sits above the user's and the project's, and wins over e
 
 ## Sources
 
-[Settings](https://code.claude.com/docs/en/settings), [Settings reference](https://code.claude.com/docs/en/settings-reference), [Memory](https://code.claude.com/docs/en/memory), [The .claude directory](https://code.claude.com/docs/en/claude-directory), [Claude Code features](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [MCP](https://code.claude.com/docs/en/mcp), [Authentication](https://code.claude.com/docs/en/authentication), [Managed settings](https://code.claude.com/docs/en/managed-settings), [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings), [Admin setup](https://code.claude.com/docs/en/admin-setup)
+[Settings](https://code.claude.com/docs/en/settings), [Settings reference](https://code.claude.com/docs/en/settings-reference), [Memory](https://code.claude.com/docs/en/memory), [The .claude directory](https://code.claude.com/docs/en/claude-directory), [Claude Code features](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [MCP](https://code.claude.com/docs/en/mcp), [Authentication](https://code.claude.com/docs/en/authentication), [Managed settings](https://code.claude.com/docs/en/managed-settings), [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings), [Admin setup](https://code.claude.com/docs/en/admin-setup), [Plugin loading](https://code.claude.com/docs/en/plugins/loading), [Env vars](https://code.claude.com/docs/en/env-vars)
