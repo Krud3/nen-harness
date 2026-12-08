@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 and 1 are done: the global rules install with one command. Next is phase 2, an empty plugin.
+**Status:** phases 0 and 1 are done: the global rules install with one command. Phase 2 has its empty plugin, which installs from GitHub; it's done once every machine in use has it.
 
 ## Scope
 
@@ -39,6 +39,7 @@ claude plugin install nen --marketplace Krud3/nen-harness
 
 - This adds the `nen-harness` marketplace to the user settings and installs `nen@nen-harness` at user scope. Inside a session, `/plugin install nen --marketplace Krud3/nen-harness` does the same, from Claude Code 2.1.275 on ([install plugins](https://code.claude.com/docs/en/plugins/install)).
 - Then turn on auto-update, once per machine: in `/plugin`, open **Marketplaces**, select `nen-harness` and turn auto-update on. Each new release then arrives in the background after the next startup. Without it, `claude plugin update nen@nen-harness` fetches it ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)).
+- On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` in the environment Claude Code starts from, such as the shell profile. The shell install falls back to HTTPS on its own, but updates and installs from inside a session don't, so without it they fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
 - The plugin is empty for now: no skills, hooks, subagents or MCP servers yet.
 
 ### Global rules
@@ -60,7 +61,7 @@ bun scripts/apply.ts remove      # take the link out again
 |---|---|---|---|
 | 0 | Repo base | The phase 0 decisions are settled and this README holds the roadmap | Done |
 | 1 | Global instructions | The working rules are in `~/.claude/rules/` and a new session applies them | Done |
-| 2 | Empty plugin | It installs from GitHub on every machine in use | |
+| 2 | Empty plugin | It installs from GitHub on every machine in use | In progress |
 | 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | |
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and Context7 ships in the plugin | |
