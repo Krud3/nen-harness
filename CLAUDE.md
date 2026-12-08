@@ -15,7 +15,7 @@ A portable Claude Code setup for one person. Skills, hooks, instructions and per
 - The owner's current config is a starting point, not the target. Review each setting, rule, skill and permission with the owner before it goes into the repo; don't copy one just because it exists.
 - Follow Anthropic's official documentation. Check every Claude Code fact against the docs at code.claude.com in the same session, before it goes into the repo, and link the source next to it. Context7 indexes those docs as `/websites/code_claude`.
 - Respect what a machine already has. Detect the existing setup and merge with it; never overwrite it.
-- Repo files and docs are in English. Chat with the owner in Spanish.
+- Repo files and docs are in English, and so is the chat with the owner, even when they write in Spanish: they want the practice.
 - The owner uses Bun, not npm or pip. Harness scripts are TypeScript for Bun, with no dependencies. Ask about the rest of the stack instead of guessing.
 - The owner codes in WSL (Ubuntu), and that is where their real Claude Code config lives.
 

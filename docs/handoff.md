@@ -1,22 +1,54 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-07 at the end of phase 0, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-08 at the end of phase 1, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
-- Phase 0 is done. The [README](../README.md) holds the roadmap and the phase 0 decisions, and the owner accepted both on 2026-12-07.
-- [config-map.md](config-map.md) covers only Claude Code on Linux, with a link to the official docs for each fact.
-- Nothing is built yet: no plugin, scripts or rules.
+- Phases 0 and 1 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
+- To install after the phase 1 merge, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
+- This repo now follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
+- The owner chats in English from 2026-12-08, to practice it.
 
-## Next: phase 1, global instructions
+## Next: phase 2, empty plugin
 
-- First, raise the question the owner deferred to this point: should the apply script start in phase 1 and grow into the phase 6 command? In phase 1 it would copy the rules into `~/.claude/rules/` without overwriting anything and show the diff. If the phases before 6 are applied by hand, the drift this repo is meant to remove comes back.
-- The earlier "no symlinks" rule came from Windows, where they need Administrator rights or Developer Mode. With Linux only, linking the rules into `~/.claude/rules/` is an option again, to weigh against copying. Check in the docs whether that folder follows symlinks before choosing.
-- Start from what exists today, below, and review each piece with the owner. Nothing is copied as it is.
+- Done when it installs from GitHub on every machine in use.
+- Decide first, with the owner: the plugin name and the marketplace name, since plugin skills are typed as `/<plugin>:<skill>`; and whether the plugin pins a `version` or the marketplace turns on `autoUpdate`.
+- The pieces: `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, whose entry has `source: "./"`, checked with `claude plugin validate`. See the verified facts below.
+- Plugin components go at the repo root. `user/` stays the user-scope base.
+
+## Carried to later phases
+
+Decided or raised during phase 1, to pick up when the roadmap gets there.
+
+- **Phase 3, settings merge:**
+  - `"language": "english"`, which also sets voice dictation and session titles.
+  - The `attribution` key: keep, change or remove the `Co-Authored-By` trailer and the PR line.
+  - Backstops in case the subagent rule isn't enough: `CLAUDE_CODE_SUBAGENT_EFFORT`, or a user-level `Explore` agent with `model: haiku`. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
+- **Phase 3, guardrails:**
+  - A hook behind "never push to the default branch", plus branch protection on the hosting side (check the GitHub plan for private repos).
+  - Deny rules or a commit hook for secrets.
+  - Where production credentials live, and how Claude's access to them is gated.
+- **Phases 3 and 4, machine load:** per-machine limits for memory and parallel subagents. WSL's `.wslconfig` is a Windows file, outside the Linux-only scope; how to handle it is still open.
+- **Phase 4, per-repo kit:**
+  - Every new project starts with OpenSpec and the owner's schema.
+  - Each project's `CLAUDE.md` declares its backlog and its decision log.
+  - Ignore only `.claude/worktrees/` and personal files, not the whole `.claude/`, and protect the default branch.
+  - Frontends run on the machine and backends in Docker.
+  - Local test environments get cleaned up, starting from the cleanup scripts the owner already uses in one project.
+  - Frontend projects get a template: semantic design tokens instead of hardcoded colors, and a mockup checklist (list every detail first, then build against the list).
+- **Phase 5, hatsus:**
+  - The owner's OpenSpec flow becomes the first hatsu. Each task carries a model tag next to its effort tag, chosen with criteria based on Anthropic's measurements, and the wave plan shows both for approval. The flow also covers:
+    - TDD proof: a new test fails against the old code.
+    - Reproducing review findings.
+    - Docs and specs in the same pull request as the change.
+    - The backlog mapping: one backlog item is one change, and its ID goes in the proposal, branch, commits and pull request.
+  - `humanizador` stays invocable by Claude, as it is today.
+  - Once Context7 ships in the plugin, decide whether `~/.claude/rules/context7.md` goes as a duplicate.
+- **Other repos, not this one:** a few candidate rules belong in specific repos' own `CLAUDE.md`, such as not compiling LaTeX where the editor builds on save.
 
 ## WSL config today
 
-Re-read on 2026-12-07. It is a baseline to review with the owner, not the target.
+Re-read on 2026-12-08. It is a baseline to review with the owner, not the target.
 
 | | |
 |---|---|
@@ -26,7 +58,7 @@ Re-read on 2026-12-07. It is a baseline to review with the owner, not the target
 | Personal skills | `context7-mcp`, `humanizador`, `security-audit` |
 | Plugins | `skill-creator` and `vercel`, from the official marketplace |
 | User MCP servers | Context7, over HTTP, with its API key sent as a header |
-| User rules | One file, `~/.claude/rules/context7.md` |
+| User rules | `~/.claude/rules/context7.md`; nen's rules get linked as `rules/nen` after the phase 1 merge |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
 | Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
 
@@ -38,7 +70,22 @@ Re-read on 2026-12-07. It is a baseline to review with the owner, not the target
 
 ## Verified facts about Claude Code
 
-Checked against the official docs on 2026-12-07. These features change often, so check again before relying on them. File locations are in [config-map.md](config-map.md).
+These features change often, so check again before relying on them. File locations are in [config-map.md](config-map.md).
+
+Checked against the official docs on 2026-12-08, in phase 1:
+
+- **Rules through a link.** A symlinked folder under `~/.claude/rules/` loads, and HTML comments in rules files are stripped before loading, as in `CLAUDE.md`. Both were tested with `claude -p` on 2026-12-08. Files in a session scratchpad are never loaded. See [memory](https://code.claude.com/docs/en/memory).
+- **A second config folder.** `CLAUDE_CONFIG_DIR` moves settings, rules, plugins, history and `.credentials.json` to another folder, so an alias gives a second, separate setup. `claudeMdExcludes` skips `CLAUDE.md` and rules files by absolute path glob; it was not tested against a linked folder. See [env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication) and [large codebases](https://code.claude.com/docs/en/large-codebases).
+- **Subagent model and effort.**
+  - **Model order:** the per-call `model` (an alias only), then the definition's `model`, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the main model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` forces one model on all of them.
+  - **Effort order:** `CLAUDE_CODE_EFFORT_LEVEL` beats a per-call `effort`, which beats the definition's `effort`. With none of them set, a subagent on the session's model takes the session's effort, and one on another model takes that model's default, which is `medium` for the current models.
+  - **Forks** change neither. The built-in Explore and Plan follow the parent's model.
+  - See [sub-agents](https://code.claude.com/docs/en/sub-agents) and [model config](https://code.claude.com/docs/en/model-config).
+- **Language.** The `language` setting makes Claude answer in that language, and also sets voice dictation and session titles. See [settings reference](https://code.claude.com/docs/en/settings-reference#language).
+- **Skills.** `disable-model-invocation: true` keeps Claude from invoking a skill on its own. See [skills](https://code.claude.com/docs/en/skills).
+- **Model and effort, measured.** Anthropic publishes cost per task and pass rates for each model and effort level, and for orchestrator and advisor pairings. The subagent rules are based on them. See [optimizing for cost and intelligence](https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence) and [effort](https://platform.claude.com/docs/en/build-with-claude/effort).
+
+Checked on 2026-12-07, in phase 0:
 
 - **Plugin contents.** A plugin can bundle skills, commands, subagents, hooks, MCP servers (`.mcp.json`), LSP servers, output styles, workflows, themes, monitors and executables (`bin/`). A `CLAUDE.md` at the plugin root is not loaded: instructions go in a skill, and a rule that must always hold goes in a hook. The manifest has no key for settings, permissions, rules, keybindings or a status line. See [components](https://code.claude.com/docs/en/plugins/components) and the [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference).
 - **Marketplace.** A plugin can be published from its own repo: `.claude-plugin/marketplace.json` sits beside `plugin.json`, its entry's `source` is `"./"`, and the entry's name matches `plugin.json`. Add it with `claude plugin marketplace add <owner/repo>`, install with `claude plugin install <name>@<marketplace>`, and check with `claude plugin validate <path>`. Plugin skills are invoked as `/<plugin>:<skill>`. See [publish a plugin](https://code.claude.com/docs/en/plugins/publish) and [create a marketplace](https://code.claude.com/docs/en/plugins/create-marketplace).
