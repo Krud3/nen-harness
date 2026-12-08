@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 and 1 are done: the global rules install with one command. Phase 2 has its empty plugin, which installs from GitHub; it's done once every machine in use has it.
+**Status:** phases 0 to 2 are done: the global rules install with one command, and the empty plugin installs from GitHub. Next is phase 3, permissions and guardrails.
 
 ## Scope
 
@@ -61,7 +61,7 @@ bun scripts/apply.ts remove      # take the link out again
 |---|---|---|---|
 | 0 | Repo base | The phase 0 decisions are settled and this README holds the roadmap | Done |
 | 1 | Global instructions | The working rules are in `~/.claude/rules/` and a new session applies them | Done |
-| 2 | Empty plugin | It installs from GitHub on every machine in use | In progress |
+| 2 | Empty plugin | It installs from GitHub on every machine in use | Done |
 | 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | |
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and Context7 ships in the plugin | |
@@ -101,6 +101,7 @@ Settled in phase 2, on 2026-12-08:
 - **Versions:** `plugin.json` carries a `version`, and every release bumps it. A machine keeps its copy until that string changes, so a merge without a bump reaches no one. The marketplace entry carries no `version`: when both have one, Claude Code uses the `plugin.json` value without warning ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version)).
 - **Releases:** the first version is `0.1.0`. The PR that changes the plugin bumps it, by semver: a patch for a fix, a minor for a new hatsu, hook, agent or MCP server, a major for a rename or removal that changes what you type. A PR that only touches docs or `user/rules/` doesn't bump. No release tags until another plugin depends on a version range of this one ([publish a plugin](https://code.claude.com/docs/en/plugins/publish)).
 - **Auto-update:** on, on every machine. Third-party marketplaces have it off by default and `marketplace.json` can't turn it on, so each machine turns it on in `/plugin`, until phase 3 sets `"autoUpdate": true` in `extraKnownMarketplaces` ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs), [settings reference](https://code.claude.com/docs/en/settings-reference)).
+- **Machines:** phase 2 closed with WSL as the only machine in use. A native Linux, if it joins, installs with the steps above.
 
 Still open, for later phases:
 
