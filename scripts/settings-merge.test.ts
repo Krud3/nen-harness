@@ -101,6 +101,44 @@ group("applyBase", () => {
   });
 });
 
+group("applyBase with prune", () => {
+  const machine: JsonObject = {
+    model: "opus",
+    permissions: {
+      allow: ["Bash(gh api *)", "Bash(nproc)", "Bash(gh pr merge 5)"],
+      ask: ["Bash(git push *)"],
+      deny: ["Bash(rm -rf *)"],
+      additionalDirectories: ["/tmp"],
+    },
+  };
+
+  test("leaves the permission lists exactly the base's", () => {
+    const result = applyBase(machine, base, [], { prune: true });
+    const permissions = result.settings.permissions as JsonObject;
+    expect(permissions.allow).toEqual(["Bash(nproc)", "Bash(free -h)"]);
+    expect(permissions.ask).toEqual([]);
+    expect(permissions.deny).toEqual(["Bash(gh pr merge *)"]);
+    expect(result.shadowed).toEqual([]);
+  });
+
+  test("reports what it pruned and leaves everything else alone", () => {
+    const result = applyBase(machine, base, [], { prune: true });
+    expect(result.pruned).toEqual([
+      { kind: "item", path: ["permissions", "allow"], item: "Bash(gh api *)" },
+      { kind: "item", path: ["permissions", "allow"], item: "Bash(gh pr merge 5)" },
+      { kind: "item", path: ["permissions", "ask"], item: "Bash(git push *)" },
+      { kind: "item", path: ["permissions", "deny"], item: "Bash(rm -rf *)" },
+    ]);
+    expect(result.settings.model).toBe("opus");
+    expect((result.settings.permissions as JsonObject).additionalDirectories).toEqual(["/tmp"]);
+    expect(result.record).not.toContainEqual({ kind: "item", path: ["permissions", "allow"], item: "Bash(gh api *)" });
+  });
+
+  test("prunes nothing without the option", () => {
+    expect(applyBase(machine, base, []).pruned).toEqual([]);
+  });
+});
+
 group("removeApplied", () => {
   test("restores the settings apply started from", () => {
     const original: JsonObject = {

@@ -50,12 +50,14 @@ From a clone on the Linux filesystem:
 ```bash
 bun scripts/apply.ts --dry-run   # show what would change
 bun scripts/apply.ts             # link user/rules as ~/.claude/rules/nen, merge user/settings.json
+bun scripts/apply.ts prune       # apply, then drop every permission rule not in the base
 bun scripts/apply.ts remove      # take out the link and the settings apply added
 ```
 
 - The rules are linked, not copied, so a `git pull` updates them. Claude Code reads rule folders recursively and follows the link ([memory](https://code.claude.com/docs/en/memory)); this was tested on 2026-12-08.
 - The script never overwrites. If `rules/nen` is already something else, it stops and says why. It also lists the machine's own rules, which load next to these: neither set overrides the other, so they have to agree.
 - The settings are merged into `settings.json`, never overwritten: see **Settings merge** under [Decisions](#decisions). Run the script again after a `git pull` that changes `user/settings.json`.
+- `prune` is the one mode that deletes what the machine had: it leaves `permissions.allow`, `ask` and `deny` exactly the base's, deny rules included. Run it with `--dry-run` first; only `settings.json.nen-backup` brings the pruned rules back.
 
 ## Roadmap
 
@@ -173,6 +175,7 @@ Settled in phase 3, on 2026-12-08:
   - When a single value differs, the machine's value stays and apply prints the conflict for the owner. It also prints any machine allow rule that a base deny cancels, since the deny wins without a word.
   - Apply records what it added in `<config>/nen-harness.applied.json`. `remove` takes out only those entries, and only while they still hold the value apply set, so what the machine had before stays. When the base drops an entry, the next apply takes it out the same way.
   - Before writing, apply copies the file to `settings.json.nen-backup`, then writes through a temporary file. `--dry-run` prints the changes and conflicts and writes nothing.
+  - `prune` is an opt-in exception to never overwriting: it does what apply does, then takes every rule that isn't in the base out of `permissions.allow`, `ask` and `deny`, so a machine's permissions can go back to nen's alone. Everything else stays, `additionalDirectories` included.
 
 Still open, for later phases:
 
