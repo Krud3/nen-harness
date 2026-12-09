@@ -26,7 +26,9 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-08
 - Decisions are recorded in the README under "Settled in phase 4", on the `phase-4-kit` branch, as they're made. Settled so far: the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
 - Order of the remaining decisions: the check script; git hooks; stack variants; cleanup of local test environments; machine load.
-- OpenSpec on WSL is 1.3.0, and the latest is 2.3.0. The owner upgrades after Claude checks, in a throwaway copy, that piti's custom `/opsx:apply` works with the new CLI.
+- OpenSpec on WSL is 2.3.0, the latest, since the global npm install was upgraded at 23:36 on 2026-12-08. Checked the same night in a throwaway copy of piti's tracked files, with 1.3.0 and 2.3.0 side by side:
+  - `openspec list`, `status` and `instructions apply`, with `--json`, keep every field piti's custom `/opsx:apply` reads, and `state` still gives `blocked` and `all_done`. `contextFiles` became lists of paths instead of one path or glob, and 2.3.0 adds fields such as `context`.
+  - Running 2.3.0 changed no file in the repo. piti's `/opsx:` files stay until piti moves to 2.x, as its own change.
 - Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
