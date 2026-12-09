@@ -22,6 +22,7 @@ Checked on 2026-12-07, and the plugins section on 2026-12-08, against the offici
 - `.credentials.json` is Claude Code's own credential store, file mode `0600`, managed through `/login` and `/logout`. It also keeps the sensitive options of a plugin's `userConfig`. See [credential management](https://code.claude.com/docs/en/authentication) and [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference).
 - `CLAUDE_CONFIG_DIR` moves `~/.claude/`, `.credentials.json` included.
 - Credentials belong to each machine. They never go in the repo and are never copied between machines.
+- The harness's `apply.ts` adds three things to this folder: the link `rules/nen`, `nen-harness.applied.json`, its record of the settings it added, and `settings.json.nen-backup`, the copy it makes before writing. See the README.
 
 ## Plugins
 
