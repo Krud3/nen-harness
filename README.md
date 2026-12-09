@@ -76,7 +76,7 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 
 - **Phases 3 and 4:** agents that start local servers or run tests in parallel can exhaust WSL's memory and process limits. The rules ask for one heavy suite at a time; per-machine limits come later.
 - **Phase 4:** local test environments slow down as leftovers pile up, such as orphaned test databases, Docker leftovers, or running the whole suite on every task.
-- **Phase 3, last step:** the sandbox trial, which also settles how Claude uses production credentials only with explicit permission.
+- **Phase 3, last step:** the sandbox trial, which also settles how Claude gets read-only access to production.
 - **Phase 4:** every new project starts with OpenSpec, and its `CLAUDE.md` declares its backlog and its decision log. Frontend projects get a template with design tokens and a mockup checklist.
 - **Phase 5:** the owner's OpenSpec flow becomes the first hatsu, with a model and an effort tagged on each task.
 
@@ -167,6 +167,7 @@ Settled in phase 3, on 2026-12-08:
   - `Read` deny rules are added to the sandbox's read block, but on Linux and WSL2 a wildcard only works after the first folder name: `/**/.env` covers nothing, `~/**/.env` works ([sandbox path prefixes](https://code.claude.com/docs/en/settings-reference#sandbox-path-prefixes)).
   - With the credential denies above, `gh` couldn't read its token and `git push` over SSH couldn't read `~/.ssh` inside the sandbox, and Docker Desktop's socket is blocked unless allowed. `sandbox.credentials` can mask a credential file: commands see a placeholder, and the sandbox proxy puts the real value only on requests to the hosts listed ([sandbox.credentials](https://code.claude.com/docs/en/settings-reference#sandbox-credentials)). The same mechanism is the lead for production credentials.
   - The trial runs in a throwaway `CLAUDE_CONFIG_DIR` with the base's rules, and works out those exceptions before anything goes in the base.
+- **Production.** Claude may read production but never changes it, even when asked in the moment: it writes a script or the exact commands and the owner runs them ([user/rules/production.md](user/rules/production.md)). A change the app can't make on its own is a candidate feature for the app. How Claude gets read-only access, per project, is designed in the sandbox trial: today the only way into the two production servers is SSH as `deploy`, which can run any `docker compose` command there.
 - **Settings merge.** The base lives in [user/settings.json](user/settings.json). Each run of [scripts/apply.ts](scripts/apply.ts) links the rules and merges the base into `<config>/settings.json`.
   - Lists, such as `permissions.allow`, get the base's missing entries, without duplicates. Objects get their missing keys, level by level.
   - When a single value differs, the machine's value stays and apply prints the conflict for the owner. It also prints any machine allow rule that a base deny cancels, since the deny wins without a word.

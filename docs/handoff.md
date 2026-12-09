@@ -23,7 +23,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-08
 - **Last step, the sandbox trial.** The owner installs `bubblewrap` and `socat` on WSL and logs in once in a throwaway `CLAUDE_CONFIG_DIR` with the base applied. The trial works out:
   - the `gh` token masked with `sandbox.credentials`, SSH pushes and Docker Desktop's socket
   - `~/**/.env`-style entries, since `/**/.env` covers nothing in the sandbox on Linux
-  - where production credentials live and how Claude's access to them is gated
+  - how Claude gets read-only access to production, per project. Agreed: Claude reads but never changes production; changes go out as a script or commands the owner runs. Today SAPERE and gestion-emhm are reached only by SSH as `deploy`, with `~/.ssh/sapere_deploy` and `~/.ssh/gestion_deploy`, and that user can run anything on the droplet. Their secrets live only on the droplets.
   - whether a fresh config installs `nen` and `skill-creator` from the settings alone. On 2026-12-08 a `claude -p` in a fresh config stopped at "Not logged in" before any install, so this is untested.
 - Phase 3 is done after the trial.
 - Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
