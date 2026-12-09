@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the empty plugin installs from GitHub, and the sandbox is on. Next is phase 4, the per-repo kit.
+**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, and the sandbox is on. Phase 4 is under way: the plugin's first hatsu, `/nen:kit`, sets up a repo's common files, and the stack variants come next.
 
 ## Scope
 
@@ -41,7 +41,7 @@ claude plugin install nen --marketplace Krud3/nen-harness
 - The settings that `apply.ts` merges, below, also declare the marketplace with auto-update on and enable the plugin, and Claude Code installs an enabled plugin at the start of the next session ([plugins for an organization](https://code.claude.com/docs/en/plugins/org)). On a machine that has them, this command isn't needed.
 - Without those settings, turn auto-update on once per machine: in `/plugin`, open **Marketplaces**, select `nen-harness` and turn auto-update on. Each new release then arrives in the background after the next startup. Without auto-update, `claude plugin update nen@nen-harness` fetches it ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)).
 - On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` in the environment Claude Code starts from, such as the shell profile. The shell install falls back to HTTPS on its own, but updates and installs from inside a session don't, so without it they fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
-- The plugin is empty for now: no skills, hooks, subagents or MCP servers yet.
+- The plugin carries one hatsu so far, `/nen:kit`: see [Per-repo kit](#per-repo-kit).
 
 ### Global rules and settings
 
@@ -60,6 +60,39 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 - The settings turn on the sandbox, which needs `sudo apt-get install bubblewrap socat` first. Without those packages Claude Code falls back to running commands unsandboxed ([sandboxing](https://code.claude.com/docs/en/sandboxing)).
 - `prune` is the one mode that deletes what the machine had: it leaves `permissions.allow`, `ask` and `deny` exactly the base's, deny rules included. Run it with `--dry-run` first; only `settings.json.nen-backup` brings the pruned rules back.
 
+### gitleaks
+
+The kit's `pre-commit` hook runs [gitleaks](https://github.com/gitleaks/gitleaks), and stops every commit while it's missing. Ubuntu's apt has an older version, without the `gitleaks git` command, so install the release binary, checked against its checksum:
+
+```bash
+v=8.30.1; d=$(mktemp -d) && cd "$d"
+curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz"
+curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_checksums.txt"
+grep " gitleaks_${v}_linux_x64.tar.gz\$" "gitleaks_${v}_checksums.txt" | sha256sum -c -
+tar -xzf "gitleaks_${v}_linux_x64.tar.gz" gitleaks
+mkdir -p ~/.local/bin && install -m 755 gitleaks ~/.local/bin/
+cd ~ && rm -rf "$d"
+```
+
+Ubuntu's default `~/.profile` adds `~/.local/bin` to `PATH` once the folder exists, from the next login shell. Check with `gitleaks version`.
+
+## Per-repo kit
+
+In a repo, type `/nen:kit`. Claude runs the kit's dry run, asks what needs judgment, writes with your OK, and fills in the rest with you. The script also runs on its own, from the plugin's folder or a clone:
+
+```bash
+bun skills/kit/kit.ts [repo]           # show what the repo is missing; writes nothing
+bun skills/kit/kit.ts --write [repo]   # add it
+```
+
+- **What it adds when missing:** the `.gitignore` lines, a `.worktreeinclude` for ignored `.env` files, an allow rule for `scripts/check.sh` in `.claude/settings.json`, `scripts/check.sh` with the machine-wide lock, `.github/workflows/check.yml`, and `.githooks/pre-commit` with gitleaks, with `core.hooksPath` pointing at it.
+- **What it reports:** a missing or old OpenSpec, a missing gitleaks, a missing `CLAUDE.md` or decision log, a repo that ignores all of `.claude/`, and anything it won't touch, such as an existing hook. The skill takes those up with you.
+- **It never overwrites:** `.claude/settings.json` is merged like the global settings, and every other file is created only when it's missing.
+- **The sandbox protects** a session's `.claude/settings.json`, so `--write` may have to run outside it. The kit lists any write it couldn't make.
+- **The lock** in `scripts/check.sh` lives at `~/.cache/nen/heavy.lock`. Inside the sandbox the script can only open the file, not create it, so it runs without the lock until one run outside the sandbox creates it.
+
+The decisions behind each part are under **Settled in phase 4**, below.
+
 ## Roadmap
 
 | # | Phase | Done when | Status |
@@ -68,7 +101,7 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 | 1 | Global instructions | The working rules are in `~/.claude/rules/` and a new session applies them | Done |
 | 2 | Empty plugin | It installs from GitHub on every machine in use | Done |
 | 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | Done |
-| 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | |
+| 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | In progress |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and Context7 ships in the plugin | |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | |
 
@@ -153,7 +186,7 @@ Settled in phase 3, on 2026-12-08:
   - Merges stay the owner's. Claude acts with the owner's `gh` login, so GitHub can't tell the two apart; that's why `gh pr merge` is denied and `gh api` asks.
   - In this repo, the owner turns on the existing `main` ruleset: no deletion, no force push, and a pull request with 0 approvals.
   - A Claude Code hook that blocks Claude's own pushes waits until a repo turns up where the host can't protect the branch. GitHub Free gives rulesets and branch protection to public repos only ([about rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)).
-- **Version check.** A GitHub Actions workflow runs `bun scripts/check-version.ts` on every pull request. It fails when the pull request changes what Claude Code loads from the plugin and the `version` in `plugin.json` didn't go up. That covers the folders `skills/`, `commands/`, `agents/`, `hooks/`, `output-styles/`, `workflows/`, `themes/`, `monitors/` and `bin/`, the files `.mcp.json` and `.lsp.json`, and the rest of `plugin.json` ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout)). Docs, `user/rules/` and `scripts/` need no bump.
+- **Version check.** A GitHub Actions workflow runs `bun scripts/check-version.ts` on every pull request. It fails when the pull request changes what Claude Code loads from the plugin and the `version` in `plugin.json` didn't go up. That covers the folders `skills/`, `commands/`, `agents/`, `hooks/`, `output-styles/`, `workflows/`, `themes/`, `monitors/` and `bin/`, the files `.mcp.json` and `.lsp.json`, and the rest of `plugin.json` ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout)). Docs, `user/rules/` and `scripts/` need no bump, except `scripts/settings-merge.ts`, which the kit imports.
   - The owner adds the check to the `main` ruleset as a required status check, so such a pull request can't merge.
   - The workflow has no path filter, and the script decides, since GitHub warns against path filters on a required workflow ([available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-workflows-to-pass-before-merging)).
   - Bun comes from the `oven-sh/setup-bun` action; the script itself has no dependencies.
@@ -188,7 +221,7 @@ Settled in phase 4, from 2026-12-08:
 - **Delivery.** The kit is a hatsu, a skill in the `nen` plugin.
   - It asks for what needs judgment: the project's stack, where its backlog and decision log live, and what goes in its `CLAUDE.md`. Then it runs a Bun script with templates, both shipped in the plugin and reached through `${CLAUDE_PLUGIN_ROOT}`, which Claude Code fills in a plugin skill's content and its `allowed-tools` rules ([skills](https://code.claude.com/docs/en/skills#available-string-substitutions)).
   - It works on new and existing repos alike: it shows what a repo is missing and adds only that. JSON files are merged the way `apply.ts` merges settings, and any other file is created only when it's missing.
-  - It's the plugin's first component, so its pull request bumps the version to `0.2.0`, and the version check grows to cover its templates and script.
+  - It's the plugin's first component, so its pull request bumps the version to `0.2.0`. Its script and templates live in `skills/kit/`, which the version check already covers, and the check also counts `scripts/settings-merge.ts`, which the script imports.
 - **`CLAUDE.md`.** Written in the project's language, under 200 lines, with only what Claude can't work out from the code ([memory](https://code.claude.com/docs/en/memory)).
   - Its sections, after piti's: what the project is, Structure, Commands, and How work is done.
   - Every project also gets two lines. **Backlog** says "OpenSpec is the backlog", or names the tracker (GitHub issues, Jira, Azure Boards) with its project and divisions; the line is written even when it's OpenSpec, so the default is visible. **Decisions** says where the decision log lives.
@@ -248,5 +281,6 @@ Still open, for later phases:
 
 - [user/rules/](user/rules/): the global rules, one file per theme.
 - [user/settings.json](user/settings.json): the settings base that `scripts/apply.ts` merges into each machine's `settings.json`.
+- [skills/kit/](skills/kit/): the `/nen:kit` hatsu, its script and its templates.
 - [docs/config-map.md](docs/config-map.md): where Claude Code keeps its configuration on Linux.
 - [docs/handoff.md](docs/handoff.md): the current state, for the next session.
