@@ -28,10 +28,13 @@ import {
   type JsonObject,
 } from "./settings-merge.ts";
 
-const USAGE = `Usage: bun scripts/apply.ts [apply|remove] [--dry-run]
+const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
 
   apply      Link the harness rules as <config>/rules/nen and merge
              user/settings.json into <config>/settings.json (the default).
+  prune      Do what apply does, then take every rule that isn't in the base
+             out of permissions.allow, ask and deny. Only the backup brings
+             them back.
   remove     Delete that link, only if it points to this repo, and take out
              the settings apply added, only where they still hold its value.
   --dry-run  Print what would happen and change nothing.
@@ -41,7 +44,7 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|remove] [--dry-run]
 const RECORD_FILE = "nen-harness.applied.json";
 const BACKUP_SUFFIX = ".nen-backup";
 
-type Mode = "apply" | "remove";
+type Mode = "apply" | "prune" | "remove";
 type Args = { mode: Mode; dryRun: boolean } | "help" | null;
 
 type LinkState =
@@ -57,7 +60,7 @@ function parseArgs(argv: string[]): Args {
   for (const arg of argv) {
     if (arg === "--help" || arg === "-h") return "help";
     if (arg === "--dry-run") dryRun = true;
-    else if ((arg === "apply" || arg === "remove") && mode === undefined) mode = arg;
+    else if ((arg === "apply" || arg === "prune" || arg === "remove") && mode === undefined) mode = arg;
     else return null;
   }
   return { mode: mode ?? "apply", dryRun };
@@ -162,7 +165,7 @@ function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string): v
   const rulesRoot = join(config, "rules");
   const linkPath = join(rulesRoot, "nen");
 
-  if (mode === "apply" && rulesDir.includes(`${sep}.claude${sep}worktrees${sep}`)) {
+  if (mode !== "remove" && rulesDir.includes(`${sep}.claude${sep}worktrees${sep}`)) {
     console.warn(`Warning: this copy is a worktree. The link breaks when the worktree is removed; run this from the main checkout.`);
   }
 
@@ -265,13 +268,14 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
     return;
   }
 
-  const result = applyBase(settings, base, previous);
+  const result = applyBase(settings, base, previous, { prune: mode === "prune" });
   const settingsChanged = current === undefined || !equal(result.settings, settings);
   const recordChanged = !equal(result.record, previous);
 
   printEntries(dryRun ? "Would add:" : "Added:", result.added);
   printEntries(dryRun ? "Would take out, no longer in the base:" : "Took out, no longer in the base:", result.dropped);
   printEntries("No longer in the base, but kept because the value changed since apply set it:", result.kept);
+  printEntries(dryRun ? "Would prune, not in the base:" : "Pruned, not in the base:", result.pruned);
   if (result.conflicts.length > 0) {
     console.log("Conflicts, the machine's value stays. Resolve them by hand if the base should win:");
     for (const conflict of result.conflicts) {

@@ -16,9 +16,18 @@ export type MergeResult = {
   added: Entry[];
   dropped: Entry[];
   kept: Entry[];
+  pruned: Entry[];
   conflicts: Conflict[];
   shadowed: Shadowed[];
 };
+
+export type MergeOptions = { prune?: boolean };
+
+export const PRUNED_LISTS: Path[] = [
+  ["permissions", "allow"],
+  ["permissions", "ask"],
+  ["permissions", "deny"],
+];
 
 export type RemoveResult = {
   settings: JsonObject;
@@ -212,13 +221,30 @@ export function findShadowed(settings: JsonObject, base: JsonObject): Shadowed[]
   return shadowed;
 }
 
-export function applyBase(settings: JsonObject, base: JsonObject, previous: Entry[]): MergeResult {
+function pruneLists(root: JsonObject, base: JsonObject): Entry[] {
+  const pruned: Entry[] = [];
+  for (const path of PRUNED_LISTS) {
+    const list = getAt(root, path);
+    if (!Array.isArray(list)) continue;
+    const allowed = getAt(base, path);
+    const keep = Array.isArray(allowed) ? allowed : [];
+    for (const item of [...list]) {
+      if (keep.some((other) => equal(other, item))) continue;
+      list.splice(list.findIndex((existing) => equal(existing, item)), 1);
+      pruned.push({ kind: "item", path, item });
+    }
+  }
+  return pruned;
+}
+
+export function applyBase(settings: JsonObject, base: JsonObject, previous: Entry[], options: MergeOptions = {}): MergeResult {
   const result = structuredClone(settings);
   const stale = previous.filter((entry) => !holds(base, entry));
   const { removed: dropped, kept } = undoAll(result, stale);
   const added: Entry[] = [];
   const conflicts: Conflict[] = [];
   mergeObject(result, base, [], added, conflicts);
+  const pruned = options.prune ? pruneLists(result, base) : [];
   const carried = previous.filter(
     (entry) => holds(base, entry) && holds(result, entry) && !added.some((other) => sameEntry(other, entry)),
   );
@@ -228,6 +254,7 @@ export function applyBase(settings: JsonObject, base: JsonObject, previous: Entr
     added,
     dropped,
     kept,
+    pruned,
     conflicts,
     shadowed: findShadowed(result, base),
   };
@@ -245,7 +272,7 @@ export function describe(entry: Entry): string {
     case "value":
       return `${path} = ${JSON.stringify(entry.value)}`;
     case "item":
-      return `${path} += ${JSON.stringify(entry.item)}`;
+      return `${path}: ${JSON.stringify(entry.item)}`;
     case "container":
       return `${path} (created by apply)`;
   }
