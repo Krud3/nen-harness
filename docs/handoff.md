@@ -1,42 +1,48 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-08 at the end of phase 2, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-08 during phase 3, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0, 1 and 2 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is still off on WSL, until phase 3 turns it on.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is still off on WSL, until the owner runs the phase 3 `apply.ts` after the merge.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
+- Phase 3's base is built on the `phase-3-permissions` branch, stacked on `close-phase-2` (PR #6), with the decisions in the README under "Settled in phase 3":
+  - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
+  - a new rule in [user/rules/git.md](../user/rules/git.md): check that the default branch is protected before the first push
+  - [.github/workflows/version-check.yml](../.github/workflows/version-check.yml), which runs [scripts/check-version.ts](../scripts/check-version.ts) on every pull request
+- Tests: `bun test scripts/`. Applying and then removing the base on a copy of WSL's `settings.json` gave back the identical file.
 - This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
-## Next: phase 3, permissions and guardrails
+## Next: finish phase 3
 
-- Done when the existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't.
-- It starts by sorting the WSL allow rules and additional directories into the three groups under [WSL config today](#wsl-config-today), one decision at a time. Then the phase 3 items under [Carried to later phases](#carried-to-later-phases).
+- **Owner:** merge PR #6 and then the phase 3 PR. From the main checkout, run `bun scripts/apply.ts --dry-run`, then `bun scripts/apply.ts`. The allow rules the sort dropped stay in WSL's `settings.json` until the owner takes them out by hand.
+- **Owner:** turn on the `main` ruleset: **Settings → Rules → Rulesets → `main`**, enforcement **Active**. Once the version-check workflow has run, add its check, `Plugin version bumped`, to that ruleset as a required status check.
+- **Last step, the sandbox trial.** The owner installs `bubblewrap` and `socat` on WSL and logs in once in a throwaway `CLAUDE_CONFIG_DIR` with the base applied. The trial works out:
+  - the `gh` token masked with `sandbox.credentials`, SSH pushes and Docker Desktop's socket
+  - `~/**/.env`-style entries, since `/**/.env` covers nothing in the sandbox on Linux
+  - where production credentials live and how Claude's access to them is gated
+  - whether a fresh config installs `nen` and `skill-creator` from the settings alone. On 2026-12-08 a `claude -p` in a fresh config stopped at "Not logged in" before any install, so this is untested.
+- Phase 3 is done after the trial.
 - Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
 
 Decided or raised during phases 1 and 2, to pick up when the roadmap gets there.
 
-- **Phase 3, settings merge:**
-  - `"language": "english"`, which also sets voice dictation and session titles.
-  - The `attribution` key: keep, change or remove the `Co-Authored-By` trailer and the PR line.
-  - Backstops in case the subagent rule isn't enough: `CLAUDE_CODE_SUBAGENT_EFFORT`, or a user-level `Explore` agent with `model: haiku`. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
-  - Agreed in phase 2: `"autoUpdate": true` on `extraKnownMarketplaces.nen-harness`, so a new machine needs no `/plugin` toggle. Raised, not decided: `enabledPlugins` with `"nen@nen-harness": true`, so a new machine also skips the install command, and `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` for machines without a GitHub SSH key.
-- **Phase 3, guardrails:**
-  - Raised in phase 2: a check that catches a plugin change merged without a `version` bump, since no machine receives such a change.
-  - A hook behind "never push to the default branch", plus branch protection on the hosting side (check the GitHub plan for private repos).
-  - Deny rules or a commit hook for secrets.
-  - Where production credentials live, and how Claude's access to them is gated.
+- **From phase 3, when the need shows:**
+  - A user-level `Explore` agent with `model: haiku`, the model backstop for subagents. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
+  - A Claude Code hook that blocks Claude's own pushes to the default branch, for a repo whose host can't protect it, such as a private repo on GitHub Free.
 - **Phases 3 and 4, machine load:** per-machine limits for memory and parallel subagents. WSL's `.wslconfig` is a Windows file, outside the Linux-only scope; how to handle it is still open.
 - **Phase 4, per-repo kit:**
   - Every new project starts with OpenSpec and the owner's schema.
   - Each project's `CLAUDE.md` declares its backlog and its decision log.
   - Ignore only `.claude/worktrees/` and personal files, not the whole `.claude/`, and protect the default branch.
   - Frontends run on the machine and backends in Docker.
+  - From the phase 3 sort: `Bash(docker compose *)` goes in the settings of projects with a backend in Docker, not in the global base.
+  - From phase 3: private repos get a git `pre-commit` hook that scans for secrets, since GitHub's push protection doesn't cover them on GitHub Free. Pick the scanner then.
   - Local test environments get cleaned up, starting from the cleanup scripts the owner already uses in one project.
   - Frontend projects get a template: semantic design tokens instead of hardcoded colors, and a mockup checklist (list every detail first, then build against the list).
 - **Phase 5, hatsus:**
@@ -74,6 +80,15 @@ Re-read on 2026-12-08. It is a baseline to review with the owner, not the target
 ## Verified facts about Claude Code
 
 These features change often, so check again before relying on them. File locations are in [config-map.md](config-map.md).
+
+Checked against the official docs on 2026-12-08, in phase 3:
+
+- **Rule wildcards.** A trailing ` *` also matches the bare command, so `Bash(gh pr view *)` covers `gh pr view`; `:*` is the same. A rule with no `*` matches one exact command. See [permissions](https://code.claude.com/docs/en/permissions).
+- **Subagent effort, with `CLAUDE_CODE_SUBAGENT_EFFORT`.** A subagent with no `effort` field or parameter runs at the first that applies: `CLAUDE_CODE_EFFORT_LEVEL`; the effort of the subagent that spawned it, or a level set for the current turn, such as a skill's; then `CLAUDE_CODE_SUBAGENT_EFFORT`, from 2.1.315. Forks, forked skills and teammates ignore the variable. A top-level `effortLevel` in user settings is ignored by Opus 5.5 and later. See [sub-agents](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level), [env vars](https://code.claude.com/docs/en/env-vars) and [model config](https://code.claude.com/docs/en/model-config#adjust-effort-level).
+- **Hook filters.** A hook's `if` field checks each subcommand of a Bash command, including those inside `$()`, but it's best-effort, and the docs say to enforce a hard deny with permissions. A hook that exits with a code other than 0 or 2 doesn't block. See [hooks](https://code.claude.com/docs/en/hooks).
+- **Plugin keys in user settings.** `extraKnownMarketplaces` and `enabledPlugins` are applied at session start; in a `-p` run, the installs run in the background. See [plugins for an organization](https://code.claude.com/docs/en/plugins/org).
+- **Sandbox.** On Linux and WSL2 it needs `bubblewrap` and `socat`. `Read` deny rules feed its read block, but a wildcard only works after the first folder name of the full path. `sandbox.credentials` can deny or mask a credential file, mask from 2.1.221. See [sandboxing](https://code.claude.com/docs/en/sandboxing) and [settings reference](https://code.claude.com/docs/en/settings-reference#sandbox-credentials).
+- **GitHub, not Claude Code.** Rulesets and protected branches are available on public repos with GitHub Free, and on private repos only with paid plans ([about rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). Push protection for users is on by default and covers public repos only ([push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection)).
 
 Checked against the official docs on 2026-12-08, in phase 2:
 
