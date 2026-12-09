@@ -1,12 +1,12 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with the phase 4 core kit built, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, after plugin `0.2.0` merged, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0 to 3 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, `0.1.0` until auto-update brings in `0.2.0`, merged on 2026-12-09; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
 - Phase 3 added, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
@@ -26,9 +26,13 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - Every phase 4 decision is settled, in the README under "Settled in phase 4": the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks. The stack variants: a path-scoped frontend rule with a token test and a mockup checklist; Docker backends with `docker compose` allowed and Docker excluded from the sandbox; plugins enabled per project. `scripts/dev/up.sh`, `test.sh` and `clean.sh` in projects with local services. Machine load: Claude Code's default subagent cap, a `flock` lock for heavy runs, and `.wslconfig` left to the owner.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
 - Build order, approved by the owner on 2026-12-09:
-  1. Plugin `0.2.0`, the core kit: the `/nen:kit` hatsu in [skills/kit/](../skills/kit/), with `SKILL.md`, the Bun script `kit.ts` and its templates, tested in [scripts/kit.test.ts](../scripts/kit.test.ts). Built on the `phase-4-kit-core` branch.
+  1. Plugin `0.2.0`, the core kit: the `/nen:kit` hatsu in [skills/kit/](../skills/kit/), with `SKILL.md`, the Bun script `kit.ts` and its templates, tested in [scripts/kit.test.ts](../scripts/kit.test.ts). Merged in pull request #13 on 2026-12-09.
   2. Plugin `0.3.0`, the stack variants: the frontend rule and its token test, the Docker settings, and the three `scripts/dev/` scripts. Docker needs Docker Desktop on.
   3. Trial runs: a throwaway repo, then a dry run on piti. A real run on piti, SAPERE or gestion-emhm is a change in that repo, when the owner chooses.
+- Start the next session here:
+  1. Check that WSL runs `0.2.0`: `claude plugin list` shows the version, and `/nen:kit` is in the `/` menu. If it's still `0.1.0`, run `claude plugin update nen@nen-harness`.
+  2. Run `/nen:kit` in a throwaway repo, end to end. It hasn't been invoked in a session yet; only the script and its tests have run.
+  3. Build `0.3.0`, the stack variants, on a new branch from `main`.
 - Done on the core kit, on 2026-12-09:
   - A throwaway repo got every file in one `--write` run, and a second run found nothing to add.
   - The dry run on piti, which wrote nothing, would add two `.gitignore` lines, the settings entry, `check.sh`, `check.yml`, the hook and `core.hooksPath`. It found `.worktreeinclude` and the OpenSpec setup complete, and reported that piti's `CLAUDE.md` doesn't mention `scripts/check.sh` or `core.hooksPath`.
