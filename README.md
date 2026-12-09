@@ -186,7 +186,7 @@ Settled in phase 3, on 2026-12-08:
   - Before writing, apply copies the file to `settings.json.nen-backup`, then writes through a temporary file. `--dry-run` prints the changes and conflicts and writes nothing.
   - `prune` is an opt-in exception to never overwriting: it does what apply does, then takes every rule that isn't in the base out of `permissions.allow`, `ask` and `deny`, so a machine's permissions can go back to nen's alone. Everything else stays, `additionalDirectories` included.
 
-Settled in phase 4, on 2026-12-08:
+Settled in phase 4, from 2026-12-08:
 
 - **Delivery.** The kit is a hatsu, a skill in the `nen` plugin.
   - It asks for what needs judgment: the project's stack, where its backlog and decision log live, and what goes in its `CLAUDE.md`. Then it runs a Bun script with templates, both shipped in the plugin and reached through `${CLAUDE_PLUGIN_ROOT}`, which Claude Code fills in a plugin skill's content and its `allowed-tools` rules ([skills](https://code.claude.com/docs/en/skills#available-string-substitutions)).
@@ -215,6 +215,13 @@ Settled in phase 4, on 2026-12-08:
   - On GitHub, the kit adds `.github/workflows/check.yml`, which runs on every pull request, sets up the stack and calls `scripts/check.sh`. The ruleset steps the kit drafts make it a required status check.
   - In repos whose CI writes the steps inline, such as SAPERE and gestion-emhm, the skill proposes moving them into the script, as a change in that repo.
   - Project settings allow `Bash(scripts/check.sh *)`, so Claude runs it without a prompt; a trailing ` *` also matches the bare command ([permissions](https://code.claude.com/docs/en/permissions)). It runs inside the sandbox. A check that needs Docker or `.env` values is settled with the Docker variant.
+- **Git hooks.** Tracked in `.githooks/`. The kit runs `git config core.hooksPath .githooks` once per clone: git resolves a relative path from the root of the working tree where the hook runs, and all worktrees share the repo config, so each one uses its own checked-out copy ([git-config](https://git-scm.com/docs/git-config#Documentation/git-config.txt-corehooksPath), [githooks](https://git-scm.com/docs/githooks), [git-worktree](https://git-scm.com/docs/git-worktree#_configuration_file)). No dependency. A fresh clone needs the command again, so `CLAUDE.md` says so and the skill checks it.
+  - One hook: `pre-commit` runs a secret scan, in every repo, private or public. It catches what GitHub's push protection misses, the owner's own commits included.
+  - No `pre-push` running the check: CI and the closing agent already run it, and on every push it would slow pushes and compete for memory. No `commit-msg` check: conventional commits are Claude's rule, and a hook would force them on the owner's own commits.
+  - Blocking pushes to the default branch isn't a git hook's job, since `git push --no-verify` skips any hook.
+- **Secret scanner.** gitleaks, MIT-licensed, a single binary. The hook runs `gitleaks git --pre-commit --redact --staged --verbose`, as gitleaks' own pre-commit definition does, and a finding exits with 1. A known test secret passes with a `gitleaks:allow` comment on its line ([gitleaks](https://github.com/gitleaks/gitleaks)).
+  - The owner installs it on each machine: the release binary from GitHub, checked against its checksum, into `~/.local/bin`. Ubuntu's apt has 8.16.0, older than the `gitleaks git` command, which came in 8.19.0 ([v8.19.0](https://github.com/gitleaks/gitleaks/releases/tag/v8.19.0)).
+  - If gitleaks is missing, the hook stops the commit and says how to install it, so a missing scanner never passes silently.
 
 Still open, for later phases:
 

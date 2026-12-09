@@ -23,9 +23,12 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-08
 ## Next: phase 4, per-repo kit
 
 - Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks. The items under [Carried to later phases](#carried-to-later-phases) are its starting list, one decision at a time.
-- Decisions are recorded in the README under "Settled in phase 4", on the `phase-4-kit` branch, as they're made. Settled so far: the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings.
+- Decisions are recorded in the README under "Settled in phase 4", on the `phase-4-kit` branch, as they're made. Settled so far: the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
-- Order of the remaining decisions: git hooks; stack variants; cleanup of local test environments; machine load.
+- Order of the remaining decisions: stack variants; cleanup of local test environments; machine load.
+- Waiting on the owner:
+  - piti's `main` ruleset is disabled, and piti deploys on every push to `main`. It asks for one approval and a code-owner review, which a solo owner can't give. Steps drafted on 2026-12-09: set approvals to 0, drop the code-owner review, then set enforcement to Active.
+  - Install gitleaks 8.30.1 into `~/.local/bin`, with the steps drafted on 2026-12-09. `~/.profile` already adds that folder to `PATH` once it exists.
 - OpenSpec on WSL is 2.3.0, the latest, since the global npm install was upgraded at 23:36 on 2026-12-08. Checked the same night in a throwaway copy of piti's tracked files, with 1.3.0 and 2.3.0 side by side:
   - `openspec list`, `status` and `instructions apply`, with `--json`, keep every field piti's custom `/opsx:apply` reads, and `state` still gives `blocked` and `all_done`. `contextFiles` became lists of paths instead of one path or glob, and 2.3.0 adds fields such as `context`.
   - Running 2.3.0 changed no file in the repo. piti's `/opsx:` files stay until piti moves to 2.x, as its own change.
@@ -37,7 +40,7 @@ Decided or raised during phases 1 to 3, to pick up when the roadmap gets there.
 
 - **From phase 3, when the need shows:**
   - A user-level `Explore` agent with `model: haiku`, the model backstop for subagents. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
-  - A Claude Code hook that blocks Claude's own pushes to the default branch, for a repo whose host can't protect it, such as a private repo on GitHub Free.
+  - A Claude Code hook that blocks Claude's own pushes to the default branch, for a repo whose host can't protect it, such as a private repo on GitHub Free. The owner has GitHub Pro through the student plan (confirmed on 2026-12-09), so their own private repos can be protected; the hook is for a host or plan that can't.
 - **Phases 3 and 4, machine load:** per-machine limits for memory and parallel subagents. WSL's `.wslconfig` is a Windows file, outside the Linux-only scope; how to handle it is still open.
 - **Phase 4, per-repo kit:**
   - Every new project starts with OpenSpec and the owner's schema.
