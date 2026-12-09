@@ -11,9 +11,12 @@
 ```bash
 scripts/check.sh   # what CI runs: lint, typecheck, build and the full test suite
 <install, dev server, the tests of one part>
+<With local services: scripts/dev/up.sh, scripts/dev/test.sh [scope] and scripts/dev/clean.sh [--all].>
 ```
 
-After a fresh clone, run `git config core.hooksPath .githooks` once, so the gitleaks pre-commit hook runs.
+<With local services: whether test runs from different worktrees can run side by side.>
+
+After a fresh clone, run `git config core.hooksPath .githooks` once, so the gitleaks pre-commit hook runs. <With plugins the project turns on: and `claude plugin install <plugin> --scope project` for each one the machine doesn't have.>
 
 ## How work is done
 

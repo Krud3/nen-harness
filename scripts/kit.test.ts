@@ -1,10 +1,10 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyItems, KitError, planKit, type Item, type Tools } from "../skills/kit/kit.ts";
+import { applyItems, KitError, NO_VARIANTS, planKit, type Item, type Tools, type Variants } from "../skills/kit/kit.ts";
 
 const made: string[] = [];
 afterAll(() => {
@@ -52,9 +52,26 @@ function ignored(root: string, path: string): boolean {
   return spawnSync("git", ["-c", "core.excludesFile=/dev/null", "-C", root, "check-ignore", "-q", "--no-index", path]).status === 0;
 }
 
-function apply(root: string, tools: Tools = ready): void {
-  const { failed } = applyItems(planKit(root, tools));
+function apply(root: string, tools: Tools = ready, variants: Variants = NO_VARIANTS): void {
+  const { failed } = applyItems(planKit(root, tools, variants));
   expect(failed).toEqual([]);
+}
+
+function fill(root: string, path: string, steps: string): void {
+  const lines = read(root, path).split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`echo "${path} has no steps`));
+  writeFileSync(join(root, path), [...lines.slice(0, start), steps, ""].join("\n"));
+}
+
+async function holdingLock<T>(cache: string, run: () => T): Promise<T> {
+  const lock = join(cache, "nen/heavy.lock");
+  mkdirSync(dirname(lock), { recursive: true });
+  writeFileSync(lock, "");
+  const holder = spawn("flock", [lock, "sleep", "1"]);
+  await Bun.sleep(200);
+  const result = run();
+  await new Promise((resolve) => holder.on("close", resolve));
+  return result;
 }
 
 group("a new repo", () => {
@@ -276,10 +293,7 @@ group("check.sh template", () => {
   function checkScript(steps?: string): { root: string; cache: string } {
     const root = repo();
     apply(root);
-    if (steps !== undefined) {
-      const lines = read(root, "scripts/check.sh").split("\n");
-      writeFileSync(join(root, "scripts/check.sh"), [...lines.slice(0, lines.findIndex((line) => line.startsWith('echo "scripts/check.sh has no steps'))), steps, ""].join("\n"));
-    }
+    if (steps !== undefined) fill(root, "scripts/check.sh", steps);
     return { root, cache: temp("kit-cache-") };
   }
 
@@ -305,15 +319,209 @@ group("check.sh template", () => {
 
   test("waits while another heavy run holds the lock", async () => {
     const { root, cache } = checkScript('step "Only" true');
-    const lock = join(cache, "nen/heavy.lock");
-    mkdirSync(dirname(lock), { recursive: true });
-    writeFileSync(lock, "");
-    const holder = spawn("flock", [lock, "sleep", "1"]);
-    await Bun.sleep(200);
-    const result = run(root, cache);
-    await new Promise((resolve) => holder.on("close", resolve));
+    const result = await holdingLock(cache, () => run(root, cache));
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Waiting for another heavy run");
+  });
+});
+
+group("stack variants", () => {
+  const frontend: Variants = { ...NO_VARIANTS, frontend: ["src/**/*.{ts,tsx}", "app/**/*.tsx"] };
+
+  test("--frontend writes a rule scoped to the frontend's files, and a second run finds nothing to add", () => {
+    const root = repo();
+    expect(adds(planKit(root, ready, frontend))).toContain(".claude/rules/frontend.md");
+    apply(root, ready, frontend);
+    expect(adds(planKit(root, ready, frontend))).toEqual([]);
+    const rule = read(root, ".claude/rules/frontend.md");
+    expect(rule.startsWith('---\npaths:\n  - "src/**/*.{ts,tsx}"\n  - "app/**/*.tsx"\n---\n')).toBe(true);
+    expect(rule).toContain("semantic tokens");
+    expect(rule).toContain("mockup");
+  });
+
+  test("--docker allows docker compose, and runs Docker and the check script outside the sandbox", () => {
+    const root = repo();
+    apply(root, ready, { ...NO_VARIANTS, docker: true });
+    expect(JSON.parse(read(root, ".claude/settings.json"))).toEqual({
+      permissions: { allow: ["Bash(scripts/check.sh *)", "Bash(docker compose *)"] },
+      sandbox: { excludedCommands: ["docker *", "scripts/check.sh *"] },
+    });
+  });
+
+  test("--dev adds the three dev scripts, executable, allowed and outside the sandbox", () => {
+    const root = repo();
+    const dev: Variants = { ...NO_VARIANTS, dev: true };
+    const scripts = ["scripts/dev/up.sh", "scripts/dev/test.sh", "scripts/dev/clean.sh"];
+    expect(adds(planKit(root, ready, dev))).toEqual(expect.arrayContaining(scripts));
+    apply(root, ready, dev);
+    expect(adds(planKit(root, ready, dev))).toEqual([]);
+    for (const script of scripts) expect(statSync(join(root, script)).mode & 0o777).toBe(0o755);
+    const settings = JSON.parse(read(root, ".claude/settings.json"));
+    expect(settings.permissions.allow).toEqual(["Bash(scripts/check.sh *)", ...scripts.map((script) => `Bash(${script} *)`)]);
+    expect(settings.sandbox.excludedCommands).toEqual(["scripts/check.sh *", ...scripts.map((script) => `${script} *`)]);
+  });
+
+  test("--docker with --dev lists each sandbox exclusion once", () => {
+    const root = repo();
+    apply(root, ready, { ...NO_VARIANTS, docker: true, dev: true });
+    const excluded: string[] = JSON.parse(read(root, ".claude/settings.json")).sandbox.excludedCommands;
+    expect(excluded.filter((entry) => entry === "scripts/check.sh *")).toHaveLength(1);
+    expect(excluded).toContain("docker *");
+    expect(excluded).toContain("scripts/dev/test.sh *");
+  });
+
+  test("--dev reports a CLAUDE.md that doesn't mention the dev scripts", () => {
+    const root = repo({ "CLAUDE.md": "# Project\n\nscripts/check.sh\ngit config core.hooksPath .githooks\n" });
+    expect(notes(planKit(root, ready, { ...NO_VARIANTS, dev: true }))).toContain("scripts/dev/");
+    expect(notes(planKit(root, ready))).not.toContain("scripts/dev/");
+  });
+
+  test("--plugin enables the plugin for the project, and CLAUDE.md is told how a clone installs it", () => {
+    const root = repo({ "CLAUDE.md": "# Project\n" });
+    const variants: Variants = { ...NO_VARIANTS, plugins: ["vercel@claude-plugins-official"] };
+    apply(root, ready, variants);
+    expect(JSON.parse(read(root, ".claude/settings.json")).enabledPlugins).toEqual({ "vercel@claude-plugins-official": true });
+    expect(notes(planKit(root, ready, variants))).toContain("claude plugin install vercel@claude-plugins-official --scope project");
+  });
+
+  test("a project that turns a plugin off keeps its value", () => {
+    const root = repo({ ".claude/settings.json": JSON.stringify({ enabledPlugins: { "vercel@claude-plugins-official": false } }) });
+    const items = planKit(root, ready, { ...NO_VARIANTS, plugins: ["vercel@claude-plugins-official"] });
+    expect(notes(items)).toContain("enabledPlugins.vercel@claude-plugins-official is false");
+  });
+
+  test("a plugin without its marketplace stops the run", () => {
+    expect(() => planKit(repo(), ready, { ...NO_VARIANTS, plugins: ["vercel"] })).toThrow(KitError);
+  });
+});
+
+group("dev script templates", () => {
+  function devRepo(): string {
+    const root = repo();
+    apply(root, ready, { ...NO_VARIANTS, dev: true });
+    return root;
+  }
+
+  function dockerBin(responds: boolean): string {
+    const bin = temp("kit-bin-");
+    writeFileSync(join(bin, "docker"), `#!/bin/sh\nexit ${responds ? 0 : 1}\n`, { mode: 0o755 });
+    return bin;
+  }
+
+  function run(root: string, script: string, args: string[] = [], options: { responds?: boolean; cache?: string } = {}) {
+    const env = { ...process.env, PATH: `${dockerBin(options.responds ?? true)}:${process.env.PATH}`, XDG_CACHE_HOME: options.cache ?? temp("kit-cache-") };
+    return spawnSync(join(root, `scripts/dev/${script}.sh`), args, { encoding: "utf8", env, timeout: 10_000 });
+  }
+
+  function committedWithWorktree(root: string): string {
+    git(root, "config", "user.email", "test@example.com");
+    git(root, "config", "user.name", "Test");
+    git(root, "add", "scripts");
+    git(root, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "scripts");
+    const worktree = join(temp("kit-wt-"), "copy");
+    git(root, "worktree", "add", "-q", worktree);
+    return worktree;
+  }
+
+  test("each stops when Docker isn't responding", () => {
+    const root = devRepo();
+    for (const script of ["up", "test", "clean"]) {
+      const result = run(root, script, [], { responds: false });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("Docker isn't responding");
+    }
+  });
+
+  test("each stops until it has steps", () => {
+    const root = devRepo();
+    for (const script of ["up", "test", "clean"]) {
+      const result = run(root, script);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("no steps yet");
+    }
+  });
+
+  test("up.sh runs only from the main checkout", () => {
+    const root = devRepo();
+    const worktree = committedWithWorktree(root);
+    const result = run(worktree, "up");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("main checkout");
+  });
+
+  test("test.sh names a test database for each checkout", () => {
+    const root = devRepo();
+    fill(root, "scripts/dev/test.sh", 'echo "$TEST_DB_NAME"');
+    const worktree = committedWithWorktree(root);
+    const names = [root, worktree].map((checkout) => run(checkout, "test", ["unit"]).stdout.trim());
+    for (const name of names) expect(name).toMatch(/^test_[a-z0-9_]+_[0-9a-f]{8}$/);
+    expect(names[0]).not.toBe(names[1]);
+  });
+
+  test("test.sh takes the lock for the full suite, not for a scoped run", async () => {
+    const root = devRepo();
+    fill(root, "scripts/dev/test.sh", "echo ran");
+    const cache = temp("kit-cache-");
+    const scoped = await holdingLock(cache, () => run(root, "test", ["unit"], { cache }));
+    expect(scoped.stdout).not.toContain("Waiting");
+    const full = await holdingLock(cache, () => run(root, "test", [], { cache }));
+    expect(full.status).toBe(0);
+    expect(full.stdout).toContain("Waiting for another heavy run");
+  });
+
+  test("check.sh that runs test.sh for the full suite doesn't wait on its own lock", () => {
+    const root = devRepo();
+    fill(root, "scripts/check.sh", 'step "Tests" scripts/dev/test.sh');
+    fill(root, "scripts/dev/test.sh", "echo suite-ran");
+    const env = { ...process.env, PATH: `${dockerBin(true)}:${process.env.PATH}`, XDG_CACHE_HOME: temp("kit-cache-") };
+    const result = spawnSync(join(root, "scripts/check.sh"), { encoding: "utf8", env, timeout: 10_000 });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("suite-ran");
+    expect(result.stdout).not.toContain("Waiting");
+  });
+
+  test("clean.sh takes only --all", () => {
+    const result = run(devRepo(), "clean", ["--everything"]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Usage: scripts/dev/clean.sh [--all]");
+  });
+});
+
+group("raw color test reference", () => {
+  function frontendProject(files: Record<string, string>): string {
+    const root = temp("kit-front-");
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    mkdirSync(join(root, "tests"));
+    copyFileSync(join(import.meta.dir, "../skills/kit/templates/no-raw-colors.template.ts"), join(root, "tests/no-raw-colors.test.ts"));
+    return root;
+  }
+
+  function runTest(root: string) {
+    return spawnSync("bun", ["test", "./tests/no-raw-colors.test.ts"], { cwd: root, encoding: "utf8", timeout: 20_000 });
+  }
+
+  test("fails on a raw color outside the theme, and names the line", () => {
+    const root = frontendProject({
+      "src/theme/colors.ts": 'export const primary = "#1a73e8";\n',
+      "src/button.tsx": 'export const style = { color: "#fff" };\n',
+      "src/card.css": ".card { background: hsl(210 40% 98%); }\n",
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("button.tsx:1");
+    expect(result.stderr).toContain("card.css:1");
+    expect(result.stderr).not.toContain("colors.ts");
+  });
+
+  test("passes when every color comes from the theme", () => {
+    const root = frontendProject({
+      "src/theme/colors.ts": 'export const primary = "rgb(26, 115, 232)";\n',
+      "src/button.tsx": 'import { primary } from "./theme/colors";\nexport const style = { color: primary };\n',
+    });
+    expect(runTest(root).status).toBe(0);
   });
 });
 
