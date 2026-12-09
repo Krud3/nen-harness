@@ -241,10 +241,34 @@ group("tools and judgment calls", () => {
     expect(notes(planKit(root, ready))).not.toContain("OpenSpec");
   });
 
+  test("leftovers from OpenSpec before 1.0 are reported, since init removes them without asking", () => {
+    const block = "<!-- OPENSPEC:START -->\nOpenSpec instructions\n<!-- OPENSPEC:END -->\n";
+    const root = repo({
+      "openspec/AGENTS.md": "# OpenSpec instructions\n",
+      "openspec/specs/auth/spec.md": "# Auth\n",
+      ".claude/commands/openspec/proposal.md": "Propose a change\n",
+      "CLAUDE.md": `# Project\n\n${block}`,
+      "AGENTS.md": block,
+    });
+    const text = notes(planKit(root, ready));
+    expect(text).toContain("before 1.0");
+    for (const leftover of [".claude/commands/openspec/", "openspec/AGENTS.md", "CLAUDE.md", "AGENTS.md"]) {
+      expect(text).toContain(leftover);
+    }
+    expect(text).toContain("without asking");
+  });
+
+  test("an openspec/project.md from before 1.0 is reported, to move into the context", () => {
+    const text = notes(planKit(repo({ "openspec/project.md": "# Project context\n" }), ready));
+    expect(text).toContain("openspec/project.md");
+    expect(text).toContain("context");
+  });
+
   test("a CLAUDE.md that doesn't mention the check script or the hooks is reported", () => {
     const text = notes(planKit(repo({ "CLAUDE.md": "# Project\n" }), ready));
     expect(text).toContain("scripts/check.sh");
     expect(text).toContain("core.hooksPath");
+    expect(text).not.toContain("before 1.0");
   });
 });
 

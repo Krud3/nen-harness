@@ -87,8 +87,9 @@ bun skills/kit/kit.ts --write [repo]   # add it
 
 - **What it adds when missing:** the `.gitignore` lines, a `.worktreeinclude` for ignored `.env` files, an allow rule for `scripts/check.sh` in `.claude/settings.json`, `scripts/check.sh` with the machine-wide lock, `.github/workflows/check.yml`, and `.githooks/pre-commit` with gitleaks, with `core.hooksPath` pointing at it.
 - **What it reports:** a missing or old OpenSpec, a missing gitleaks, a missing `CLAUDE.md` or decision log, a repo that ignores all of `.claude/`, and anything it won't touch, such as an existing hook. The skill takes those up with you.
+- **Leftovers from OpenSpec before 1.0**, such as `.claude/commands/openspec/` or an OpenSpec block in `CLAUDE.md`, are reported too: `openspec init` removes them without asking when it runs with `--tools` or outside a terminal, edits inside the blocks included ([setup](https://github.com/fission-ai/openspec/blob/main/docs-lab/start/setup.md)). The skill shows them to you and runs init only with your OK.
 - **It never overwrites:** `.claude/settings.json` is merged like the global settings, and every other file is created only when it's missing.
-- **The sandbox protects** a session's `.claude/settings.json`, so `--write` may have to run outside it. The kit lists any write it couldn't make.
+- **The sandbox protects** a session's `.claude/settings.json`, so `--write` may have to run outside it. The kit lists any write it couldn't make. `openspec init` on the machine scope writes to `~/.agents/skills/` and `~/.claude/skills/`, so it runs outside the sandbox too.
 - **The lock** in `scripts/check.sh` lives at `~/.cache/nen/heavy.lock`. Inside the sandbox the script can only open the file, not create it, so it runs without the lock until one run outside the sandbox creates it.
 
 The decisions behind each part are under **Settled in phase 4**, below.

@@ -27,7 +27,7 @@ One question at a time, each with a recommendation:
 
 - **Stack.** The commands CI runs, in order: lint, typecheck, build and the full test suite, for every part of the project. What `check.yml` has to set up before them, such as Bun or Python. How many workers the test runner may use.
 - **Backlog.** OpenSpec, or a tracker (GitHub issues, Jira, Azure Boards) with its project and divisions.
-- **Language.** The project's language, for `CLAUDE.md` and the decision log.
+- **Language.** The project's language, for `CLAUDE.md`, the decision log and OpenSpec's artifacts.
 - **Who shares the repo.** A repo shared with a team or CI keeps OpenSpec's skills in the repo.
 
 ## 3. Write
@@ -47,9 +47,12 @@ Show each diff before writing it.
 - **`scripts/check.sh`:** replace its "no steps yet" lines with one `step "Name" command args` line per command CI runs, in order. Keep the lock at the top. Run it once.
 - **`.github/workflows/check.yml`:** add the stack's setup steps before the `scripts/check.sh` step. If the repo's CI already writes its steps inline, propose moving them into `scripts/check.sh`, as a change in that repo.
 - **`CLAUDE.md`:** start from `${CLAUDE_SKILL_DIR}/templates/CLAUDE.template.md`. Write it in the project's language, under 200 lines, with only what Claude can't work out from the code. On an existing file, add only the missing parts: the Backlog and Decisions lines, `scripts/check.sh` under Commands, and the `core.hooksPath` step after a fresh clone.
-- **OpenSpec:** if it isn't set up, run `openspec init --tools claude`, adding `--scope project` for a shared repo. Point the `context` in `openspec/config.yaml` at `openspec/context/vision.md`, and start that file from `${CLAUDE_SKILL_DIR}/templates/vision.template.md`, in the project's language. Leave `schema: spec-driven` until the owner's schema ships.
-- **Default branch:** run `gh ruleset check --default`. If nothing protects it, draft the steps for the owner: a ruleset with no deletion, no force push, a pull request with 0 approvals, and `Check`, the job in `check.yml`, as a required status check. Don't change the setting yourself.
+- **OpenSpec:** if it isn't set up:
+  - If the dry run reported leftovers from OpenSpec before 1.0, show the owner each file and block it names, since init removes them without asking. Run init only with the owner's OK.
+  - Run `openspec init --tools claude`. Add `--scope project` for a shared repo, and `--language "<language>"` for a project that isn't in English: it writes the language lines into the `context`. On the machine scope, init writes the skills to `~/.agents/skills/` and `~/.claude/skills/`, outside the repo, so run it outside the sandbox.
+  - Point the `context` in `openspec/config.yaml` at `openspec/context/vision.md` with a line of text, under any language lines, and start that file from `${CLAUDE_SKILL_DIR}/templates/vision.template.md`, in the project's language. Leave `schema: spec-driven` until the owner's schema ships.
+- **Default branch:** if the repo has no remote yet, skip this: the git rules run the check before the first push. Otherwise run `gh ruleset check --default`. If nothing protects it, draft the steps for the owner: a ruleset with no deletion, no force push, a pull request with 0 approvals, and `Check`, the job in `check.yml`, as a required status check. Don't change the setting yourself.
 
 ## 5. Finish
 
-Run the dry run again: it should have nothing left to add. Run `scripts/check.sh`. If gitleaks isn't installed, point the owner to https://github.com/Krud3/nen-harness#gitleaks. Then commit by explicit path and open the pull request.
+Run the dry run again: it should have nothing left to add. Run `scripts/check.sh`. If gitleaks isn't installed, point the owner to https://github.com/Krud3/nen-harness#gitleaks. Then commit by explicit path, and open the pull request if the repo has a remote.

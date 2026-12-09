@@ -13,6 +13,10 @@ const TEMPLATES = join(import.meta.dir, "templates");
 const README = "https://github.com/Krud3/nen-harness";
 const OPENSPEC_MINIMUM = [2, 1, 0];
 const OPENSPEC_UPGRADE = "npm install -g @fission-ai/openspec@latest, which needs Node 22.20 or later";
+const OPENSPEC_LEGACY_PATHS = [".claude/commands/openspec/", "openspec/AGENTS.md"];
+const OPENSPEC_LEGACY_MARKED = ["CLAUDE.md", "AGENTS.md"];
+const OPENSPEC_LEGACY_MARKER = "OPENSPEC:START";
+const OPENSPEC_LEGACY_PROJECT = "openspec/project.md";
 const SETTINGS = ".claude/settings.json";
 const HOOKS = ".githooks";
 
@@ -237,6 +241,28 @@ function toolItems(tools: Tools): Item[] {
   return items;
 }
 
+function legacyOpenSpecItems(root: string): Item[] {
+  const leftovers = OPENSPEC_LEGACY_PATHS.filter((path) => existsSync(join(root, path)));
+  const marked = OPENSPEC_LEGACY_MARKED.filter((path) => readText(root, path)?.includes(OPENSPEC_LEGACY_MARKER));
+  if (marked.length > 0) {
+    leftovers.push(`${marked.length === 1 ? "an OpenSpec block" : "OpenSpec blocks"} in ${marked.join(" and ")}`);
+  }
+  const items: Item[] = [];
+  if (leftovers.length > 0) {
+    items.push({
+      kind: "note",
+      text: `OpenSpec before 1.0 left ${leftovers.join(", ")}. openspec init removes them without asking when it runs with --tools or outside a terminal, edits inside the blocks included: show them to the owner, and run it only with their OK.`,
+    });
+  }
+  if (existsSync(join(root, OPENSPEC_LEGACY_PROJECT))) {
+    items.push({
+      kind: "note",
+      text: `${OPENSPEC_LEGACY_PROJECT} is from OpenSpec before 1.0, and init leaves it: move what's useful into the context in openspec/config.yaml, then delete it.`,
+    });
+  }
+  return items;
+}
+
 function openspecItems(root: string): Item[] {
   if (!existsSync(join(root, "openspec"))) {
     return [
@@ -292,6 +318,7 @@ export function planKit(root: string, tools: Tools): Item[] {
     ...preCommitItems(root),
     ...hooksPathItems(root),
     ...toolItems(tools),
+    ...legacyOpenSpecItems(root),
     ...openspecItems(root),
     ...claudeMdItems(root),
   ];
