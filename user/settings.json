@@ -67,5 +67,53 @@
   "enabledPlugins": {
     "nen@nen-harness": true,
     "skill-creator@claude-plugins-official": true
+  },
+  "sandbox": {
+    "enabled": true,
+    "filesystem": {
+      "denyRead": [
+        "~/**/.env",
+        "~/**/.env.local",
+        "~/**/.env.*.local",
+        "~/**/.env.development",
+        "~/**/.env.production",
+        "~/**/.env.staging",
+        "~/**/.env.test"
+      ],
+      "allowWrite": [
+        "~/.bun"
+      ]
+    },
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "*.github.com",
+        "registry.npmjs.org",
+        "pypi.org",
+        "files.pythonhosted.org"
+      ],
+      "tlsTerminate": {}
+    },
+    "credentials": {
+      "files": [
+        {
+          "path": "~/.config/gh/hosts.yml",
+          "mode": "mask",
+          "extract": "oauth_token:\\s*(\\S+)",
+          "maskDuplicates": true,
+          "onExtractNoMatch": "deny",
+          "injectHosts": [
+            "api.github.com"
+          ]
+        }
+      ]
+    },
+    "excludedCommands": [
+      "git push *",
+      "git fetch *",
+      "git pull *",
+      "git clone *",
+      "git ls-remote *"
+    ]
   }
 }

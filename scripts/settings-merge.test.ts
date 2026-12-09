@@ -95,6 +95,18 @@ group("applyBase", () => {
     expect(second.conflicts).toEqual([]);
   });
 
+  test("records an empty object as a value, so remove keeps it once the owner fills it", () => {
+    const withEmpty: JsonObject = { sandbox: { network: { tlsTerminate: {} } } };
+    const applied = applyBase({}, withEmpty, []);
+    expect(applied.added).toContainEqual({ kind: "value", path: ["sandbox", "network", "tlsTerminate"], value: {} });
+    expect(removeApplied(applied.settings, applied.record).settings).toEqual({});
+    const filled: JsonObject = structuredClone(applied.settings);
+    ((filled.sandbox as JsonObject).network as JsonObject).tlsTerminate = { caCertPath: "/ca.pem" };
+    expect(removeApplied(filled, applied.record).settings).toEqual({
+      sandbox: { network: { tlsTerminate: { caCertPath: "/ca.pem" } } },
+    });
+  });
+
   test("leaves a pre-existing value out of the record", () => {
     const result = applyBase({ language: "english" }, base, []);
     expect(result.record).not.toContainEqual({ kind: "value", path: ["language"], value: "english" });

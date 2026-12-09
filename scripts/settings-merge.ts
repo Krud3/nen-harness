@@ -41,6 +41,10 @@ export function isObject(value: Json | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isEmpty(value: Json): boolean {
+  return (isObject(value) && Object.keys(value).length === 0) || (Array.isArray(value) && value.length === 0);
+}
+
 function isPath(value: Json | undefined): value is Path {
   return Array.isArray(value) && value.length > 0 && value.every((key) => typeof key === "string");
 }
@@ -149,7 +153,10 @@ function mergeObject(target: JsonObject, base: JsonObject, path: Path, added: En
     const here = [...path, key];
     const current = target[key];
     if (current === undefined) {
-      if (isObject(baseValue)) {
+      if (isEmpty(baseValue)) {
+        target[key] = structuredClone(baseValue);
+        added.push({ kind: "value", path: here, value: baseValue });
+      } else if (isObject(baseValue)) {
         target[key] = {};
         added.push({ kind: "container", path: here });
         mergeObject(target[key] as JsonObject, baseValue, here, added, conflicts);
