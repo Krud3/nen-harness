@@ -49,6 +49,11 @@
       "Bash(gh pr merge *)"
     ]
   },
+  "deniedMcpServers": [
+    {
+      "serverName": "claude.ai context7"
+    }
+  ],
   "extraKnownMarketplaces": {
     "nen-harness": {
       "source": {
