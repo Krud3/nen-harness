@@ -1,31 +1,29 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-08 during phase 3, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-08 near the end of phase 3, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0, 1 and 2 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is still off on WSL, until the owner runs the phase 3 `apply.ts` after the merge.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
-- Phase 3's base is built on the `phase-3-permissions` branch, stacked on `close-phase-2` (PR #6), with the decisions in the README under "Settled in phase 3":
+- Phase 3 built, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
   - a new rule in [user/rules/git.md](../user/rules/git.md): check that the default branch is protected before the first push
   - [.github/workflows/version-check.yml](../.github/workflows/version-check.yml), which runs [scripts/check-version.ts](../scripts/check-version.ts) on every pull request
+  - `bun scripts/apply.ts prune`, which leaves the permission lists exactly the base's
 - Tests: `bun test scripts/`. Applying and then removing the base on a copy of WSL's `settings.json` gave back the identical file.
 - This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
 ## Next: finish phase 3
 
-- **Owner:** merge PR #6 and then the phase 3 PR. From the main checkout, run `bun scripts/apply.ts --dry-run`, then `bun scripts/apply.ts`. The allow rules the sort dropped stay in WSL's `settings.json` until the owner takes them out by hand.
-- **Owner:** turn on the `main` ruleset: **Settings → Rules → Rulesets → `main`**, enforcement **Active**. Once the version-check workflow has run, add its check, `Plugin version bumped`, to that ruleset as a required status check.
-- **Last step, the sandbox trial.** The owner installs `bubblewrap` and `socat` on WSL and logs in once in a throwaway `CLAUDE_CONFIG_DIR` with the base applied. The trial works out:
-  - the `gh` token masked with `sandbox.credentials`, SSH pushes and Docker Desktop's socket
-  - `~/**/.env`-style entries, since `/**/.env` covers nothing in the sandbox on Linux
-  - how Claude gets read-only access to production, per project. Agreed: Claude reads but never changes production; changes go out as a script or commands the owner runs. Today SAPERE and gestion-emhm are reached only by SSH as `deploy`, with `~/.ssh/sapere_deploy` and `~/.ssh/gestion_deploy`, and that user can run anything on the droplet. Their secrets live only on the droplets.
-  - whether a fresh config installs `nen` and `skill-creator` from the settings alone. On 2026-12-08 a `claude -p` in a fresh config stopped at "Not logged in" before any install, so this is untested.
-- Phase 3 is done after the trial.
+- Built and merged: the settings base and its merge (PR #7), the production rule (PR #8) and `apply.ts prune` (PR #9). The `main` ruleset is active, with `Plugin version bumped` as a required check. WSL has the base applied, and the rules the sort dropped are gone.
+- The sandbox section of the base is on the `phase-3-sandbox` branch. After its merge, the owner runs `bun scripts/apply.ts` from the main checkout. `bubblewrap` and `socat` are installed on WSL.
+- The sandbox trial ran on 2026-12-08 in `~/.claude-trial`, a throwaway config the owner logged in to; the README records what it showed. A fresh config does install `nen` and `skill-creator` from the settings alone: the files arrived in the first session, and the install record after the second.
+- **Last decision of phase 3:** how Claude gets read-only access to production, per project. Agreed: Claude reads but never changes production, and changes go out as a script or commands the owner runs. Today SAPERE and gestion-emhm are reached only by SSH as `deploy`, with `~/.ssh/sapere_deploy` and `~/.ssh/gestion_deploy`, and that user can run anything on the droplet. Their secrets live only on the droplets. `~/.ssh/azure` is for Azure DevOps, not production. Inside the sandbox, `ssh` has no route out.
+- Then delete `~/.claude-trial`, login included, and phase 3 is done.
 - Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
@@ -65,7 +63,7 @@ Re-read on 2026-12-08. It is a baseline to review with the owner, not the target
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | 13 allow rules and 3 additional directories |
 | Personal skills | `context7-mcp`, `humanizador`, `security-audit` |
-| Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen`, from `nen-harness`, with auto-update off |
+| Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
 | User MCP servers | Context7, over HTTP, with its API key sent as a header |
 | User rules | `~/.claude/rules/context7.md`; nen's rules get linked as `rules/nen` after the phase 1 merge |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
@@ -88,6 +86,7 @@ Checked against the official docs on 2026-12-08, in phase 3:
 - **Hook filters.** A hook's `if` field checks each subcommand of a Bash command, including those inside `$()`, but it's best-effort, and the docs say to enforce a hard deny with permissions. A hook that exits with a code other than 0 or 2 doesn't block. See [hooks](https://code.claude.com/docs/en/hooks).
 - **Plugin keys in user settings.** `extraKnownMarketplaces` and `enabledPlugins` are applied at session start; in a `-p` run, the installs run in the background. See [plugins for an organization](https://code.claude.com/docs/en/plugins/org).
 - **Sandbox.** On Linux and WSL2 it needs `bubblewrap` and `socat`. `Read` deny rules feed its read block, but a wildcard only works after the first folder name of the full path. `sandbox.credentials` can deny or mask a credential file, mask from 2.1.221. See [sandboxing](https://code.claude.com/docs/en/sandboxing) and [settings reference](https://code.claude.com/docs/en/settings-reference#sandbox-credentials).
+- **Sandbox, tested on WSL2 on 2026-12-08.** Inside it, writes outside the working and temp folders fail as a read-only file system, and a command that skips the proxy can't resolve hosts. `ssh` can't resolve hosts either, while HTTPS goes through the proxy. With `tlsTerminate`, the proxy sets `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `GIT_SSL_CAINFO` and `CURL_CA_BUNDLE`, so `curl`, Python, Bun and `gh` trust it. A masked `gh` token works for `gh`, but git's HTTPS login with it fails even with `github.com` in `injectHosts`. Bun needs `~/.bun` writable to install packages. An empty `.claude/.cc-writes` folder appears in the working folder.
 - **GitHub, not Claude Code.** Rulesets and protected branches are available on public repos with GitHub Free, and on private repos only with paid plans ([about rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)). Push protection for users is on by default and covers public repos only ([push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection)).
 
 Checked against the official docs on 2026-12-08, in phase 2:
