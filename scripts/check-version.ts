@@ -10,6 +10,7 @@ const USAGE = `Usage: bun scripts/check-version.ts [base-ref]
 export const MANIFEST = ".claude-plugin/plugin.json";
 export const PLUGIN_FOLDERS = ["skills", "commands", "agents", "hooks", "output-styles", "workflows", "themes", "monitors", "bin"];
 export const PLUGIN_FILES = [".mcp.json", ".lsp.json"];
+export const SHARED_FILES = ["scripts/settings-merge.ts"];
 
 export type CheckInput = {
   changed: string[];
@@ -40,7 +41,10 @@ export function compareVersions(a: Version, b: Version): number {
 
 export function pluginFiles(changed: string[]): string[] {
   return changed.filter(
-    (file) => PLUGIN_FILES.includes(file) || PLUGIN_FOLDERS.some((folder) => file.startsWith(`${folder}/`)),
+    (file) =>
+      PLUGIN_FILES.includes(file) ||
+      SHARED_FILES.includes(file) ||
+      PLUGIN_FOLDERS.some((folder) => file.startsWith(`${folder}/`)),
   );
 }
 

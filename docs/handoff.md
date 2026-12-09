@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, once the phase 4 decisions were settled, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with the phase 4 core kit built, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -25,9 +25,17 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks.
 - Every phase 4 decision is settled, in the README under "Settled in phase 4": the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks. The stack variants: a path-scoped frontend rule with a token test and a mockup checklist; Docker backends with `docker compose` allowed and Docker excluded from the sandbox; plugins enabled per project. `scripts/dev/up.sh`, `test.sh` and `clean.sh` in projects with local services. Machine load: Claude Code's default subagent cap, a `flock` lock for heavy runs, and `.wslconfig` left to the owner.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
-- Next: build the kit. The skill's name is still the owner's call.
+- Build order, approved by the owner on 2026-12-09:
+  1. Plugin `0.2.0`, the core kit: the `/nen:kit` hatsu in [skills/kit/](../skills/kit/), with `SKILL.md`, the Bun script `kit.ts` and its templates, tested in [scripts/kit.test.ts](../scripts/kit.test.ts). Built on the `phase-4-kit-core` branch.
+  2. Plugin `0.3.0`, the stack variants: the frontend rule and its token test, the Docker settings, and the three `scripts/dev/` scripts. Docker needs Docker Desktop on.
+  3. Trial runs: a throwaway repo, then a dry run on piti. A real run on piti, SAPERE or gestion-emhm is a change in that repo, when the owner chooses.
+- Done on the core kit, on 2026-12-09:
+  - A throwaway repo got every file in one `--write` run, and a second run found nothing to add.
+  - The dry run on piti, which wrote nothing, would add two `.gitignore` lines, the settings entry, `check.sh`, `check.yml`, the hook and `core.hooksPath`. It found `.worktreeinclude` and the OpenSpec setup complete, and reported that piti's `CLAUDE.md` doesn't mention `scripts/check.sh` or `core.hooksPath`.
+  - The lock: a sandboxed command can't create `~/.cache/nen/heavy.lock`, but it can open an existing one read-only and wait on it, and an outside run holding it blocks the sandboxed one. Tested on WSL.
+  - The `.gitignore` check reads only the repo's own ignore files. WSL's global `~/.config/git/ignore`, written by Claude Code, already ignores `**/.claude/settings.local.json`, which other clones don't have.
 - Waiting on the owner:
-  - piti's `main` ruleset is disabled, and piti deploys on every push to `main`; the owner sets it later. It asks for one approval and a code-owner review, which a solo owner can't give. Steps drafted on 2026-12-09: set approvals to 0, drop the code-owner review, then set enforcement to Active.
+  - piti's `main` ruleset is active since 2026-12-09, but still asks for one approval and a code-owner review, which a solo owner can't give, and nothing can bypass it. The drafted steps also set approvals to 0 and dropped the code-owner review.
   - When the kit gives piti its project settings with `vercel` enabled, run `claude plugin disable vercel@claude-plugins-official --scope user` on WSL, so the plugin loads only where a project enables it.
 - gitleaks 8.30.1 is installed on WSL in `~/.local/bin`, since 2026-12-09.
 - OpenSpec on WSL is 2.3.0, the latest, since the global npm install was upgraded at 23:36 on 2026-12-08. Checked the same night in a throwaway copy of piti's tracked files, with 1.3.0 and 2.3.0 side by side:

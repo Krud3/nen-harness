@@ -19,10 +19,11 @@ group("pluginFiles", () => {
         "docs/handoff.md",
         "user/rules/git.md",
         "scripts/apply.ts",
+        "scripts/settings-merge.ts",
         "skillset/x.md",
         ".claude-plugin/marketplace.json",
       ]),
-    ).toEqual(["skills/x/SKILL.md", "hooks/hooks.json", "bin/tool", ".mcp.json"]);
+    ).toEqual(["skills/x/SKILL.md", "hooks/hooks.json", "bin/tool", ".mcp.json", "scripts/settings-merge.ts"]);
   });
 });
 
