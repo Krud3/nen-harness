@@ -288,6 +288,7 @@ Settled in phase 5, from 2026-12-09:
   - It connects to Context7's hosted server and signs in once per machine through `/mcp`, in the browser, so no API key lives in this repo or in `~/.claude.json`. The plugin doesn't read `CONTEXT7_API_KEY`, whatever its README in the marketplace says ([Context7 for Claude Code](https://github.com/upstash/context7/blob/master/docs/clients/claude-code.mdx)).
   - A plugin's server tools are named `mcp__plugin_<plugin>_<server>__<tool>`, so the base allows `mcp__plugin_context7_context7__*` ([permissions](https://code.claude.com/docs/en/permissions)). The next apply takes the old `mcp__context7` out of a machine's settings, as with any entry the base drops.
   - The user-level `context7` server, which sends the key as a header, goes once the plugin works, with `claude mcp remove context7 --scope user`. Until then both connect: Claude Code treats a plugin server as a duplicate only when its URL matches, and the plugin's adds a query string ([MCP scopes](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)).
+  - One instruction to use Context7: [user/rules/docs.md](user/rules/docs.md), with the server's own instructions. WSL's `~/.claude/rules/context7.md` and personal `context7-mcp` skill said the same, so once the plugin works they move to a backup folder outside `~/.claude`, where Claude Code doesn't load them.
 
 Still open, for later phases:
 
