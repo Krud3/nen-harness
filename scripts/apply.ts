@@ -1,14 +1,45 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import {
+  applyBase,
+  describe,
+  equal,
+  isObject,
+  parseEntries,
+  removeApplied,
+  type Entry,
+  type Json,
+  type JsonObject,
+} from "./settings-merge.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|remove] [--dry-run]
 
-  apply      Link the harness rules as <config>/rules/nen (the default).
-  remove     Delete that link, only if it points to this repo.
+  apply      Link the harness rules as <config>/rules/nen and merge
+             user/settings.json into <config>/settings.json (the default).
+  remove     Delete that link, only if it points to this repo, and take out
+             the settings apply added, only where they still hold its value.
   --dry-run  Print what would happen and change nothing.
 
 <config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.`;
+
+const RECORD_FILE = "nen-harness.applied.json";
+const BACKUP_SUFFIX = ".nen-backup";
 
 type Mode = "apply" | "remove";
 type Args = { mode: Mode; dryRun: boolean } | "help" | null;
@@ -122,6 +153,147 @@ function remove(state: LinkState, linkPath: string, dryRun: boolean): void {
   }
 }
 
+function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string): void {
+  const rulesDir = join(repo, "user", "rules");
+  if (!existsSync(rulesDir)) {
+    stop(`the harness rules folder ${rulesDir} is missing.`);
+    return;
+  }
+  const rulesRoot = join(config, "rules");
+  const linkPath = join(rulesRoot, "nen");
+
+  if (mode === "apply" && rulesDir.includes(`${sep}.claude${sep}worktrees${sep}`)) {
+    console.warn(`Warning: this copy is a worktree. The link breaks when the worktree is removed; run this from the main checkout.`);
+  }
+
+  const state = inspect(linkPath, rulesDir);
+  if (mode === "remove") {
+    remove(state, linkPath, dryRun);
+    return;
+  }
+  if (!apply(state, linkPath, rulesDir, dryRun)) return;
+
+  const others = otherRules(rulesRoot, linkPath);
+  if (others.length > 0) {
+    console.log(`\nOther rules in ${rulesRoot} load next to nen's. Neither set overrides the other, so check them for contradictions:`);
+    for (const path of others) console.log(`  ${path}`);
+  }
+}
+
+function readJsonObject(path: string, what: string): JsonObject | undefined | null {
+  if (!existsSync(path)) return undefined;
+  let parsed: Json;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8"));
+  } catch (error) {
+    stop(`${what} ${path} isn't valid JSON (${(error as Error).message}). It was left untouched.`);
+    return null;
+  }
+  if (!isObject(parsed)) {
+    stop(`${what} ${path} isn't a JSON object. It was left untouched.`);
+    return null;
+  }
+  return parsed;
+}
+
+function readRecord(path: string): Entry[] | null {
+  const record = readJsonObject(path, "the record of applied settings");
+  if (record === null) return null;
+  if (record === undefined) return [];
+  const entries = parseEntries(record.entries);
+  if (entries === null) stop(`the record of applied settings ${path} isn't in the expected shape. It was left untouched.`);
+  return entries;
+}
+
+function writeSettings(settingsPath: string, settings: JsonObject): void {
+  const target = existsSync(settingsPath) ? realpathSync(settingsPath) : settingsPath;
+  const temporary = `${target}.nen-tmp`;
+  mkdirSync(dirname(target), { recursive: true });
+  if (existsSync(target)) {
+    copyFileSync(target, `${settingsPath}${BACKUP_SUFFIX}`);
+    writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`);
+    chmodSync(temporary, statSync(target).mode);
+  } else {
+    writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`);
+  }
+  renameSync(temporary, target);
+}
+
+function writeRecord(recordPath: string, entries: Entry[]): void {
+  if (entries.length === 0) {
+    if (existsSync(recordPath)) unlinkSync(recordPath);
+    return;
+  }
+  writeFileSync(recordPath, `${JSON.stringify({ entries }, null, 2)}\n`);
+}
+
+function printEntries(title: string, entries: Entry[]): void {
+  const shown = entries.filter((entry) => entry.kind !== "container");
+  if (shown.length === 0) return;
+  console.log(title);
+  for (const entry of shown) console.log(`  ${describe(entry)}`);
+}
+
+function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string): void {
+  const basePath = join(repo, "user", "settings.json");
+  const settingsPath = join(config, "settings.json");
+  const recordPath = join(config, RECORD_FILE);
+  console.log(`\nSettings: ${settingsPath}`);
+
+  const base = readJsonObject(basePath, "the harness base");
+  if (base === undefined) {
+    stop(`the harness base ${basePath} is missing.`);
+    return;
+  }
+  const current = readJsonObject(settingsPath, "the settings file");
+  const previous = readRecord(recordPath);
+  if (base === null || current === null || previous === null) return;
+  const settings = current ?? {};
+
+  if (mode === "remove") {
+    if (previous.length === 0) {
+      console.log(`Nothing to remove: there's no record of settings apply added (${recordPath}).`);
+      return;
+    }
+    const result = removeApplied(settings, previous);
+    printEntries(dryRun ? "Would remove:" : "Removed:", result.removed);
+    printEntries("Kept, because the value changed since apply set it:", result.kept);
+    if (!dryRun) {
+      if (!equal(result.settings, settings)) writeSettings(settingsPath, result.settings);
+      writeRecord(recordPath, []);
+    }
+    return;
+  }
+
+  const result = applyBase(settings, base, previous);
+  const settingsChanged = current === undefined || !equal(result.settings, settings);
+  const recordChanged = !equal(result.record, previous);
+
+  printEntries(dryRun ? "Would add:" : "Added:", result.added);
+  printEntries(dryRun ? "Would take out, no longer in the base:" : "Took out, no longer in the base:", result.dropped);
+  printEntries("No longer in the base, but kept because the value changed since apply set it:", result.kept);
+  if (result.conflicts.length > 0) {
+    console.log("Conflicts, the machine's value stays. Resolve them by hand if the base should win:");
+    for (const conflict of result.conflicts) {
+      console.log(`  ${conflict.path.join(".")}: machine ${JSON.stringify(conflict.machine)}, base ${JSON.stringify(conflict.base)}`);
+    }
+  }
+  if (result.shadowed.length > 0) {
+    console.log("Machine allow rules that a base deny cancels, since a deny always wins:");
+    for (const { allow, deny } of result.shadowed) console.log(`  ${allow}  (denied by ${deny})`);
+  }
+  if (!settingsChanged && !recordChanged) {
+    console.log("Settings already match the base.");
+    return;
+  }
+  if (dryRun) return;
+  if (settingsChanged) {
+    writeSettings(settingsPath, result.settings);
+    if (current !== undefined) console.log(`Backup of the previous file: ${settingsPath}${BACKUP_SUFFIX}`);
+  }
+  writeRecord(recordPath, result.record);
+}
+
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args === "help") {
@@ -134,32 +306,11 @@ function main(): void {
     return;
   }
 
-  const rulesDir = resolve(import.meta.dir, "..", "user", "rules");
-  if (!existsSync(rulesDir)) {
-    stop(`the harness rules folder ${rulesDir} is missing.`);
-    return;
-  }
+  const repo = resolve(import.meta.dir, "..");
   const config = configDir();
-  const rulesRoot = join(config, "rules");
-  const linkPath = join(rulesRoot, "nen");
-
   console.log(`Config folder: ${config}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
-  if (args.mode === "apply" && rulesDir.includes(`${sep}.claude${sep}worktrees${sep}`)) {
-    console.warn(`Warning: this copy is a worktree. The link breaks when the worktree is removed; run this from the main checkout.`);
-  }
-
-  const state = inspect(linkPath, rulesDir);
-  if (args.mode === "remove") {
-    remove(state, linkPath, args.dryRun);
-    return;
-  }
-  if (!apply(state, linkPath, rulesDir, args.dryRun)) return;
-
-  const others = otherRules(rulesRoot, linkPath);
-  if (others.length > 0) {
-    console.log(`\nOther rules in ${rulesRoot} load next to nen's. Neither set overrides the other, so check them for contradictions:`);
-    for (const path of others) console.log(`  ${path}`);
-  }
+  linkRules(args.mode, args.dryRun, repo, config);
+  mergeSettings(args.mode, args.dryRun, repo, config);
 }
 
 main();

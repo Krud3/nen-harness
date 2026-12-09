@@ -1,0 +1,21 @@
+name: Version check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Plugin version bumped
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - name: Check that a plugin change bumps the version
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bun scripts/check-version.ts "origin/$BASE_REF"

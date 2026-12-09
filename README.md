@@ -21,13 +21,13 @@ Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a sk
 Two pieces, because a plugin can't carry everything:
 
 1. **A Claude Code plugin**, with this repo as its own marketplace. It carries the hatsus, guardrail hooks, subagents and MCP server definitions. Claude Code installs and updates it, next to whatever the machine already has. See [publish a plugin](https://code.claude.com/docs/en/plugins/publish).
-2. **A user-scope base** for what a plugin can't carry. A plugin is made of skills, subagents, hooks, MCP servers and similar components, and a `CLAUDE.md` at its root isn't loaded ([plugin components](https://code.claude.com/docs/en/plugins/components), [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)). So global instructions go to `~/.claude/rules/` ([memory](https://code.claude.com/docs/en/memory)), and permissions, the default model and effort are merged into the existing `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)).
+2. **A user-scope base** for what a plugin can't carry. A plugin is made of skills, subagents, hooks, MCP servers and similar components, and a `CLAUDE.md` at its root isn't loaded ([plugin components](https://code.claude.com/docs/en/plugins/components), [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)). So global instructions go to `~/.claude/rules/` ([memory](https://code.claude.com/docs/en/memory)), and permissions and a few personal settings are merged into the existing `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)).
 
 Both pieces merge with what a machine already has and never overwrite it.
 
 ## Install
 
-Two parts: the plugin, from GitHub, and the global rules, from a clone. To keep the harness apart from a machine's existing setup, give it its own config folder with `alias claude-nen='CLAUDE_CONFIG_DIR=~/.claude-nen claude'`, and run both parts with `CLAUDE_CONFIG_DIR` set the same way. Each folder has its own settings, plugins, history and login ([env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication)).
+Two parts: the plugin, from GitHub, and the global rules and settings, from a clone. To keep the harness apart from a machine's existing setup, give it its own config folder with `alias claude-nen='CLAUDE_CONFIG_DIR=~/.claude-nen claude'`, and run both parts with `CLAUDE_CONFIG_DIR` set the same way. Each folder has its own settings, plugins, history and login ([env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication)).
 
 ### Plugin
 
@@ -38,22 +38,24 @@ claude plugin install nen --marketplace Krud3/nen-harness
 ```
 
 - This adds the `nen-harness` marketplace to the user settings and installs `nen@nen-harness` at user scope. Inside a session, `/plugin install nen --marketplace Krud3/nen-harness` does the same, from Claude Code 2.1.275 on ([install plugins](https://code.claude.com/docs/en/plugins/install)).
-- Then turn on auto-update, once per machine: in `/plugin`, open **Marketplaces**, select `nen-harness` and turn auto-update on. Each new release then arrives in the background after the next startup. Without it, `claude plugin update nen@nen-harness` fetches it ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)).
+- The settings that `apply.ts` merges, below, also declare the marketplace with auto-update on and enable the plugin, and Claude Code installs an enabled plugin at the start of the next session ([plugins for an organization](https://code.claude.com/docs/en/plugins/org)). On a machine that has them, this command isn't needed.
+- Without those settings, turn auto-update on once per machine: in `/plugin`, open **Marketplaces**, select `nen-harness` and turn auto-update on. Each new release then arrives in the background after the next startup. Without auto-update, `claude plugin update nen@nen-harness` fetches it ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)).
 - On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` in the environment Claude Code starts from, such as the shell profile. The shell install falls back to HTTPS on its own, but updates and installs from inside a session don't, so without it they fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
 - The plugin is empty for now: no skills, hooks, subagents or MCP servers yet.
 
-### Global rules
+### Global rules and settings
 
 From a clone on the Linux filesystem:
 
 ```bash
 bun scripts/apply.ts --dry-run   # show what would change
-bun scripts/apply.ts             # link user/rules as ~/.claude/rules/nen
-bun scripts/apply.ts remove      # take the link out again
+bun scripts/apply.ts             # link user/rules as ~/.claude/rules/nen, merge user/settings.json
+bun scripts/apply.ts remove      # take out the link and the settings apply added
 ```
 
 - The rules are linked, not copied, so a `git pull` updates them. Claude Code reads rule folders recursively and follows the link ([memory](https://code.claude.com/docs/en/memory)); this was tested on 2026-12-08.
 - The script never overwrites. If `rules/nen` is already something else, it stops and says why. It also lists the machine's own rules, which load next to these: neither set overrides the other, so they have to agree.
+- The settings are merged into `settings.json`, never overwritten: see **Settings merge** under [Decisions](#decisions). Run the script again after a `git pull` that changes `user/settings.json`.
 
 ## Roadmap
 
@@ -74,8 +76,7 @@ bun scripts/apply.ts remove      # take the link out again
 
 - **Phases 3 and 4:** agents that start local servers or run tests in parallel can exhaust WSL's memory and process limits. The rules ask for one heavy suite at a time; per-machine limits come later.
 - **Phase 4:** local test environments slow down as leftovers pile up, such as orphaned test databases, Docker leftovers, or running the whole suite on every task.
-- **Phase 3:** Claude should use production credentials only with explicit permission, and the rules about secrets and the default branch need hooks behind them, since a rule is a request, not a guarantee.
-- **Phase 3:** settings to merge: the response language (English), commit and PR attribution, and backstops for subagents' model and effort.
+- **Phase 3, last step:** the sandbox trial, which also settles how Claude uses production credentials only with explicit permission.
 - **Phase 4:** every new project starts with OpenSpec, and its `CLAUDE.md` declares its backlog and its decision log. Frontend projects get a template with design tokens and a mockup checklist.
 - **Phase 5:** the owner's OpenSpec flow becomes the first hatsu, with a model and an effort tagged on each task.
 
@@ -103,14 +104,83 @@ Settled in phase 2, on 2026-12-08:
 - **Auto-update:** on, on every machine. Third-party marketplaces have it off by default and `marketplace.json` can't turn it on, so each machine turns it on in `/plugin`, until phase 3 sets `"autoUpdate": true` in `extraKnownMarketplaces` ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs), [settings reference](https://code.claude.com/docs/en/settings-reference)).
 - **Machines:** phase 2 closed with WSL as the only machine in use. A native Linux, if it joins, installs with the steps above.
 
+Settled in phase 3, on 2026-12-08:
+
+- **Existing allow rules, sorted.** Of the 13 allow rules on WSL, the common base keeps:
+  - the four read-only `openspec` commands: `list`, `status`, `instructions` and `validate`
+  - `python3 -m json.tool`, an exact command that only pretty-prints JSON
+  - `gh issue *`, narrowed to `gh issue view *` and `gh issue list *`, because the rest of `gh issue` writes to GitHub, and what others see there goes to the owner as a draft first
+
+  `docker compose *` moves to the phase 4 kit, for projects with a backend in Docker, since it also covers `down -v`, which deletes volumes. Dropped:
+  - `gh api *`, which writes as soon as a field or `-X` is added, anywhere in the command ([gh api](https://cli.github.com/manual/gh_api))
+  - `docker run *`, which can mount any host folder
+  - `python3 -c ' *`, which runs any code
+  - the one-off and project-tied rules
+
+  The project-tied additional directories and `/tmp` stay out of the base. This sorts the base only: apply never takes the dropped rules out of WSL's own `settings.json`; the owner does that by hand. A prefix rule never approves a chained command whose other parts aren't allowed ([permissions](https://code.claude.com/docs/en/permissions#compound-commands)).
+- **New allow rules.** The base also allows, all read-only:
+  - `gh pr view *`, `gh pr list *`, `gh pr diff *`, `gh pr checks *`, `gh run list *`, `gh run view *` and `gh repo view *`
+  - `gh ruleset check *`, `gh ruleset list *` and `gh ruleset view *`, for the default-branch check below ([gh ruleset](https://cli.github.com/manual/gh_ruleset))
+  - `openspec show *`, `openspec schemas *` and `openspec templates *`
+  - `free -h` and `nproc`, for the rule on checking memory before parallel work
+  - every Context7 tool, `mcp__context7`, since the rules ask for Context7 before using any library; the rule changes when Context7 moves into the plugin in phase 5
+  - `WebFetch(domain:code.claude.com)`, the docs this repo checks its Claude Code facts against
+
+  Left out on purpose:
+  - `git push *`, which would also allow pushing to `main` wherever the host doesn't block it
+  - `gh pr create *`, since a PR is visible to others
+  - `bun test *` and `bun run *`, which run project code and belong to the phase 4 kit
+  - `* --version`, which also matches commands that run anything
+
+  Claude Code already runs a built-in set of read-only commands, such as `grep`, `cat` and read-only `git`, without asking ([permissions](https://code.claude.com/docs/en/permissions#read-only-commands)).
+- **Deny rules.** The base denies:
+  - reads of `.env` files anywhere on disk, by name: `.env`, `.env.local`, `.env.*.local`, `.env.development`, `.env.production`, `.env.staging` and `.env.test`, written as `Read(//**/<name>)`. A catch-all `.env.*` would also block `.env.example`, which Claude keeps up to date, and an allow can't undo a deny.
+  - reads of credential files in the home folder: `~/.ssh/**`, `~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.claude/.credentials.json`, `~/.claude.json`, which holds the Context7 API key, `~/.docker/config.json` and `~/.netrc`
+  - `gh pr merge *`, because the owner merges
+
+  A `Read` deny covers Claude's file tools and shell commands that name the file, such as `cat .env`. It doesn't cover `grep -r` over a folder or a script that opens files itself; the sandbox is what blocks those ([permissions](https://code.claude.com/docs/en/permissions#read-and-edit)). Pushes to `main` are left to the hosting side, under **Default branch** below, since no prefix rule catches them all: `Bash(git push *)` doesn't match `git -C . push`.
+- **Language.** The base sets `"language": "english"`, so Claude answers in English in every project, for the owner's practice. Files still follow each project's language. The same value sets voice dictation and session titles ([settings reference](https://code.claude.com/docs/en/settings-reference#language)).
+- **Plugins.** The base declares two marketplaces in `extraKnownMarketplaces`:
+  - `nen-harness`, with `"autoUpdate": true`
+  - `claude-plugins-official`, from `anthropics/claude-plugins-official`, because Claude Code only adds it by itself in the first interactive terminal session, not from the VS Code extension or the `claude plugin` commands ([Anthropic's marketplaces](https://code.claude.com/docs/en/plugins/anthropic-marketplaces))
+
+  `enabledPlugins` turns on `nen@nen-harness` and `skill-creator@claude-plugins-official`, about 114 tokens a session. Claude Code fetches a plugin that user settings set to `true`, so a new machine gets both in its first session ([plugin loading](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)). The `vercel` plugin stays out: about 5,650 tokens in every session, worth it only in projects that deploy to Vercel, so the phase 4 kit enables it per project. `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` stays out too: only a machine without a GitHub SSH key needs it, in its shell profile.
+- **Attribution.** The defaults stay, so the base has no `attribution` key: commits keep the `Co-Authored-By` trailer that names the model, and PR descriptions keep the Claude Code line ([settings reference](https://code.claude.com/docs/en/settings-reference#attribution)).
+- **Model and effort.** The base sets no `model` and no effort level, so a new machine starts on Claude Code's defaults until the owner picks them in `/model` and `/effort`. Effort is saved per model in `modelSettings`; a top-level `effortLevel` in user settings is ignored by Opus 5.5 and later ([model config](https://code.claude.com/docs/en/model-config#adjust-effort-level)).
+- **Subagent effort.** The base sets `"env": { "CLAUDE_CODE_SUBAGENT_EFFORT": "medium" }`, a backstop for the rule in [user/rules/subagents.md](user/rules/subagents.md). Without it, a subagent on the session's model that gets no effort level runs at the session's level, `xhigh` on WSL, the built-in Explore and Plan included. An `effort` passed on the call or set in the agent's definition still wins, and forks, forked skills and teammates keep their own ([sub-agents](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level), [env vars](https://code.claude.com/docs/en/env-vars)). The model backstop, a user-level Explore agent on Haiku, waits until the need shows.
+- **Screen.** The base sets `"tui": "fullscreen"`. `switchModelsOnFlag` stays out: unset, Claude Code already switches models on its own, so `true` adds nothing ([settings reference](https://code.claude.com/docs/en/settings-reference)).
+- **Default branch.** The goal is that no change reaches `main` without the owner seeing it.
+  - The hosting side is the guard, because it sees every push: from Claude, from the owner, from any tool. A rule in [user/rules/git.md](user/rules/git.md) has Claude check that protection the first time it pushes to a repo in a session, and draft the steps for the owner when it's missing. On GitHub, `gh ruleset check --default` lists the rules that apply.
+  - Merges stay the owner's. Claude acts with the owner's `gh` login, so GitHub can't tell the two apart; that's why `gh pr merge` is denied and `gh api` asks.
+  - In this repo, the owner turns on the existing `main` ruleset: no deletion, no force push, and a pull request with 0 approvals.
+  - A Claude Code hook that blocks Claude's own pushes waits until a repo turns up where the host can't protect the branch. GitHub Free gives rulesets and branch protection to public repos only ([about rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)).
+- **Version check.** A GitHub Actions workflow runs `bun scripts/check-version.ts` on every pull request. It fails when the pull request changes what Claude Code loads from the plugin and the `version` in `plugin.json` didn't go up. That covers the folders `skills/`, `commands/`, `agents/`, `hooks/`, `output-styles/`, `workflows/`, `themes/`, `monitors/` and `bin/`, the files `.mcp.json` and `.lsp.json`, and the rest of `plugin.json` ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout)). Docs, `user/rules/` and `scripts/` need no bump.
+  - The owner adds the check to the `main` ruleset as a required status check, so such a pull request can't merge.
+  - The workflow has no path filter, and the script decides, since GitHub warns against path filters on a required workflow ([available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-workflows-to-pass-before-merging)).
+  - Bun comes from the `oven-sh/setup-bun` action; the script itself has no dependencies.
+- **Secrets in commits.** Nothing new in phase 3.
+  - Claude can't read `.env` files or credential files (the deny rules above), and [user/rules/secrets.md](user/rules/secrets.md) covers the rest.
+  - On GitHub, push protection blocks pushes that contain known token formats. This repo has it on at repo level, and the owner's account has "push protection for yourself", which is on by default and covers every public repo ([push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection)).
+  - Neither catches arbitrary passwords, and nothing on GitHub's side covers private repos on GitHub Free. Those get a per-repo `pre-commit` scan in the phase 4 kit, which also catches the owner's own commits; the scanner is picked then.
+- **Sandbox.** Not in the base yet: it gets its own trial as the last step of phase 3, and the decision on production credentials is made in that trial.
+  - The sandbox runs Bash commands inside an OS boundary, so it's what would block a `grep -r` or a script that opens `.env` files itself. On Linux and WSL2 it needs `bubblewrap` and `socat`, a system install the owner makes on each machine ([sandboxing](https://code.claude.com/docs/en/sandboxing)).
+  - `Read` deny rules are added to the sandbox's read block, but on Linux and WSL2 a wildcard only works after the first folder name: `/**/.env` covers nothing, `~/**/.env` works ([sandbox path prefixes](https://code.claude.com/docs/en/settings-reference#sandbox-path-prefixes)).
+  - With the credential denies above, `gh` couldn't read its token and `git push` over SSH couldn't read `~/.ssh` inside the sandbox, and Docker Desktop's socket is blocked unless allowed. `sandbox.credentials` can mask a credential file: commands see a placeholder, and the sandbox proxy puts the real value only on requests to the hosts listed ([sandbox.credentials](https://code.claude.com/docs/en/settings-reference#sandbox-credentials)). The same mechanism is the lead for production credentials.
+  - The trial runs in a throwaway `CLAUDE_CONFIG_DIR` with the base's rules, and works out those exceptions before anything goes in the base.
+- **Settings merge.** The base lives in [user/settings.json](user/settings.json). Each run of [scripts/apply.ts](scripts/apply.ts) links the rules and merges the base into `<config>/settings.json`.
+  - Lists, such as `permissions.allow`, get the base's missing entries, without duplicates. Objects get their missing keys, level by level.
+  - When a single value differs, the machine's value stays and apply prints the conflict for the owner. It also prints any machine allow rule that a base deny cancels, since the deny wins without a word.
+  - Apply records what it added in `<config>/nen-harness.applied.json`. `remove` takes out only those entries, and only while they still hold the value apply set, so what the machine had before stays. When the base drops an entry, the next apply takes it out the same way.
+  - Before writing, apply copies the file to `settings.json.nen-backup`, then writes through a temporary file. `--dry-run` prints the changes and conflicts and writes nothing.
+
 Still open, for later phases:
 
 - Skill names. Plugin skills are invoked as `/<plugin>:<skill>` ([plugin components](https://code.claude.com/docs/en/plugins/components)).
-- Which guardrails to add.
 - How the Context7 API key reaches the plugin without being stored here.
 
 ## Docs
 
 - [user/rules/](user/rules/): the global rules, one file per theme.
+- [user/settings.json](user/settings.json): the settings base that `scripts/apply.ts` merges into each machine's `settings.json`.
 - [docs/config-map.md](docs/config-map.md): where Claude Code keeps its configuration on Linux.
 - [docs/handoff.md](docs/handoff.md): the current state, for the next session.
