@@ -1,20 +1,21 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-08 during phase 2, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-08 at the end of phase 2, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
-- Phases 0 and 1 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
+- Phases 0, 1 and 2 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 is built on the `phase-2-plugin` branch: [.claude-plugin/plugin.json](../.claude-plugin/plugin.json) and [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
-- On 2026-12-08 the plugin installed from that branch, with `--marketplace 'Krud3/nen-harness#phase-2-plugin'`, into a throwaway `CLAUDE_CONFIG_DIR`: version `0.1.0`, no components, ~0 tokens always on. The clone went over SSH.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is still off on WSL, until phase 3 turns it on.
+- `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
 - This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
-## Next: finish phase 2
+## Next: phase 3, permissions and guardrails
 
-- Done when it installs from GitHub on every machine in use. After the merge, on each machine: `claude plugin install nen --marketplace Krud3/nen-harness`, then turn auto-update on under **Marketplaces** in `/plugin`. On a machine without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` first.
-- Then phase 3. Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
+- Done when the existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't.
+- It starts by sorting the WSL allow rules and additional directories into the three groups under [WSL config today](#wsl-config-today), one decision at a time. Then the phase 3 items under [Carried to later phases](#carried-to-later-phases).
+- Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
 
@@ -58,7 +59,7 @@ Re-read on 2026-12-08. It is a baseline to review with the owner, not the target
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | 13 allow rules and 3 additional directories |
 | Personal skills | `context7-mcp`, `humanizador`, `security-audit` |
-| Plugins | `skill-creator` and `vercel`, from the official marketplace |
+| Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen`, from `nen-harness`, with auto-update off |
 | User MCP servers | Context7, over HTTP, with its API key sent as a header |
 | User rules | `~/.claude/rules/context7.md`; nen's rules get linked as `rules/nen` after the phase 1 merge |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
