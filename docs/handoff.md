@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, after plugin `0.2.1` merged and auto-update brought it in, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with plugin `0.3.0` built and tried against Docker, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -28,10 +28,10 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - Build order, approved by the owner on 2026-12-09:
   1. Plugin `0.2.0`, the core kit: the `/nen:kit` hatsu in [skills/kit/](../skills/kit/), with `SKILL.md`, the Bun script `kit.ts` and its templates, tested in [scripts/kit.test.ts](../scripts/kit.test.ts). Merged in pull request #13 on 2026-12-09.
   2. Plugin `0.2.1`, the fixes from the first trial, chosen by the owner on 2026-12-09 to come before `0.3.0`. Merged in pull request #15 on 2026-12-09.
-  3. Plugin `0.3.0`, the stack variants: the frontend rule and its token test, the Docker settings, and the three `scripts/dev/` scripts. Docker needs Docker Desktop on.
+  3. Plugin `0.3.0`, the stack variants: the frontend rule and its token test, the Docker settings, the three `scripts/dev/` scripts, and plugins per project. Built on the `kit-stack-variants` branch as flags on `kit.ts`, the design the owner chose on 2026-12-09 over templates that Claude copies by hand.
   4. Trial runs: a throwaway repo, done on 2026-12-09, then a dry run on piti. A real run on piti, SAPERE or gestion-emhm is a change in that repo, when the owner chooses.
 - Start the next session here:
-  1. Build `0.3.0`, the stack variants, on a new branch from `main`.
+  1. Once `0.3.0` is merged and installed, the dry run on piti, with the flags its stack needs. It writes nothing; a real run on piti is the owner's call.
 - Done on the core kit, on 2026-12-09:
   - `/nen:kit` ran end to end in a session, on a throwaway Bun repo with no commits: the dry run, the four questions, `--write`, `check.sh` and `check.yml` filled in, `CLAUDE.md`, `openspec init` and `vision.md`. Then a second dry run found nothing to add, `check.sh` passed, and the first commit went through the gitleaks hook. A staged fake token blocked a commit, with gitleaks' `github-pat` rule.
   - `openspec init --tools claude`, on the machine scope, wrote 10 skills, the saved `custom` profile's, to `~/.agents/skills/`, with relative links in `~/.claude/skills/`, and added their entries to `~/.agents/.skill-lock.json` without changing the others. Inside the sandbox it fails before writing anything in the repo.
@@ -40,14 +40,22 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
   - The dry run on piti, which wrote nothing, would add two `.gitignore` lines, the settings entry, `check.sh`, `check.yml`, the hook and `core.hooksPath`. It found `.worktreeinclude` and the OpenSpec setup complete, and reported that piti's `CLAUDE.md` doesn't mention `scripts/check.sh` or `core.hooksPath`.
   - The lock: a sandboxed command can't create `~/.cache/nen/heavy.lock`, but it can open an existing one read-only and wait on it, and an outside run holding it blocks the sandboxed one. Tested on WSL.
   - The `.gitignore` check reads only the repo's own ignore files. WSL's global `~/.config/git/ignore`, written by Claude Code, already ignores `**/.claude/settings.local.json`, which other clones don't have.
+- Done on the stack variants, on 2026-12-09:
+  - `kit.ts` takes `--frontend <glob>`, `--docker`, `--dev` and `--plugin <id>`, and `scripts/kit.test.ts` covers each one, the dev script frames, and the raw color test reference: 78 tests across `scripts/`.
+  - `check.sh` and `scripts/dev/test.sh` share one lock snippet. The held lock passes to child scripts through `NEN_HEAVY_LOCK`, so `check.sh` calling `test.sh` doesn't wait on itself.
+  - The Docker trial, with Docker Desktop on, in a throwaway repo with one Postgres service: inside the sandbox `docker` fails on the socket. A `claude -p` session in that repo ran `docker compose ps` and `scripts/dev/test.sh` through the project's `excludedCommands`, and failed on the socket once they were removed. The dev scripts worked against Postgres: `up.sh` from the main checkout only, `check.sh` through `test.sh`, a test database per checkout, and `clean.sh` with and without `--all`. The trial's containers, volume and network were removed afterwards.
+  - The same session printed `Ignoring 5 permissions.allow entries from .claude/settings.json: this workspace has not been trusted`: project allow rules need the folder's trust dialog, and the README now says so.
+  - In `clean.sh`, a `while read` loop over the databases dropped only the first one, because `docker compose exec` read the loop's input. `</dev/null` fixed it, and `SKILL.md` says so.
 - Auto-update works in a VS Code session: `0.2.1` merged at 15:15 UTC on 2026-12-09, a resumed session got its first message around 15:21, and the marketplace and plugin updated at 15:24, with no `claude plugin update`. Why it missed `0.2.0` isn't known.
 - Fixed in `0.2.1`, from the trial:
   - `openspec init` with `--tools`, or outside a terminal, removes what OpenSpec before 1.0 left behind, such as marker blocks in `CLAUDE.md`, with any edits inside them, without asking ([setup](https://github.com/fission-ai/openspec/blob/main/docs-lab/start/setup.md)). `kit.ts` now reports those leftovers, and `openspec/project.md`, which init leaves, and the skill shows them to the owner before running init. The owner chose detection in the script over a warning in `SKILL.md` alone.
   - `SKILL.md` says that `openspec init` on the machine scope runs outside the sandbox, since it writes to `~/.agents/skills/` and `~/.claude/skills/`.
   - `SKILL.md` passes `--language "<language>"` to init for a project that isn't in English. On a new project it writes three lines into the `context`: the language, that every artifact is written in it, and that OpenSpec's headings and SHALL/MUST keywords stay in English.
   - `SKILL.md` skips the default-branch check in a repo with no remote, since the git rules run it before the first push, and opens a pull request only when there's a remote.
-- Still open from the trial:
+- Still open from the trials:
   - The OpenSpec skills now on the machine show up in piti too, and their descriptions also match "opsx apply" and the like, next to piti's own `/opsx:` commands, until piti moves to 2.x.
+  - gestion-emhm's `scripts/dev/clean.sh` has the same loop, so each run drops only one test database. The fix is a change in that repo, when the owner chooses.
+  - A session started inside a worktree under `.claude/worktrees/` has only a trusted parent folder, and the docs say project allow rules aren't used there until its own trust dialog is accepted. Not checked yet.
 - Waiting on the owner:
   - piti's `main` ruleset is active since 2026-12-09, but still asks for one approval and a code-owner review, which a solo owner can't give, and nothing can bypass it. The drafted steps also set approvals to 0 and dropped the code-owner review.
   - When the kit gives piti its project settings with `vercel` enabled, run `claude plugin disable vercel@claude-plugins-official --scope user` on WSL, so the plugin loads only where a project enables it.

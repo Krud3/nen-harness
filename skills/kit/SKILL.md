@@ -56,7 +56,7 @@ Show each diff before writing it.
 - **Dev scripts**, with `--dev`: replace each script's "no steps yet" lines with the project's commands, and keep the frame around them. gestion-emhm's scripts are the reference:
   - `up.sh` runs `docker compose up -d --wait` and the migrations.
   - `test.sh` runs the tests in a throwaway container, `docker compose run --rm --no-deps`, against `$TEST_DB_NAME`, which the project's test settings read. Cap the test runner's workers.
-  - `clean.sh` removes the project's one-off containers, by the labels `com.docker.compose.project` and `com.docker.compose.oneoff=True`, drops the test databases, removes the project's dangling images, and with `--all` recreates the development database empty.
+  - `clean.sh` removes the project's one-off containers, by the labels `com.docker.compose.project` and `com.docker.compose.oneoff=True`, drops the test databases, removes the project's dangling images, and with `--all` recreates the development database empty. In a `while read` loop over the databases, give `docker compose exec` a `</dev/null`: otherwise it reads the loop's input, and only the first database is dropped.
   - A stack that can't give each worktree its own test run, like one local Supabase, says so in `CLAUDE.md`.
   - With Docker Desktop on, run each one once.
 - **Plugins**, with `--plugin`: if a plugin the project turns on is also on at user scope on this machine, offer `claude plugin disable <id> --scope user`, so it loads only where a project turns it on.
