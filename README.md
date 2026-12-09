@@ -201,6 +201,16 @@ Settled in phase 4, on 2026-12-08:
   - `.gitignore` gets, when missing: `.claude/worktrees/` ([worktrees](https://code.claude.com/docs/en/worktrees)); the personal files `.claude/settings.local.json`, which Claude Code ignores only when it creates the file itself ([settings](https://code.claude.com/docs/en/settings)), and `CLAUDE.local.md` ([memory](https://code.claude.com/docs/en/memory)); and `.env*` with `!.env.example`.
   - The rest of `.claude/` stays tracked. A repo that ignores all of it, like gestion-emhm, is reported and left to the owner.
   - A `.worktreeinclude` lists the project's ignored `.env` files, so each worktree Claude creates gets a copy ([worktrees](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees)). The skill creates it only when the project has such files.
+- **OpenSpec.** Version 2.1 or later, with its skills installed once per machine.
+  - From 2.0, the workflow is a set of skills, typed as `/openspec-propose`, `/openspec-apply-change` and so on, instead of the `/opsx:*` commands ([upgrade to 2.0](https://github.com/fission-ai/openspec/blob/main/docs-lab/help/upgrade-to-2.md)). From 2.1, `openspec init` in a new repo installs those skills on the machine, so the repo carries only `openspec/` ([upgrade to 2.1](https://github.com/fission-ai/openspec/blob/main/docs-lab/help/upgrade-to-2-1.md)).
+  - A repo shared with a team or CI gets `--scope project`, which keeps the skills in the repo. The skill asks which case applies.
+  - The skill checks the OpenSpec version and asks the owner to upgrade when it's older than 2.1. The owner upgrades with `npm install -g @fission-ai/openspec@latest`, which needs Node 22.20 or later ([installation](https://github.com/fission-ai/openspec/blob/main/docs/installation.md)). Before that, Claude checks in a throwaway copy that piti's custom `/opsx:apply` still works with the new CLI.
+  - Existing repos move one at a time, when the owner chooses, each as its own change. In each one, `openspec update` removes the generated command files, keeps the edited ones, and replaces each built-in skill folder whole, so an edit inside one is lost.
+  - Phase 6 installs the skills on a new machine with `openspec init --scope global --tools claude`.
+- **OpenSpec schema.** The owner's schema lives in this repo. `apply.ts` links it into OpenSpec's user folder, `~/.local/share/openspec/schemas/`, or `$XDG_DATA_HOME/openspec/schemas/` when that's set, the same way it links the rules, so each machine has one copy that a `git pull` updates.
+  - A project that needs its own variant forks it into `openspec/schemas/`, which takes priority over the user copy ([schema location](https://github.com/fission-ai/openspec/blob/main/docs-lab/reference/schemas/schema-yaml.md)). A copy in every project would be a snapshot that stops getting improvements ([schemas](https://github.com/fission-ai/openspec/blob/main/docs-lab/customize/schemas.md)).
+  - The plugin can't carry it, because OpenSpec looks only in the project, that user folder and its own package.
+  - Today's `tdd-orquestado` is tied to gestion-emhm: Spanish, Django, Docker and `scripts/dev/`. The phase 5 hatsu makes it general, pointing at the check script and the cleanup from this phase. Until it ships, the kit sets OpenSpec's built-in `spec-driven`.
 
 Still open, for later phases:
 

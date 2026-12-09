@@ -23,10 +23,10 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-08
 ## Next: phase 4, per-repo kit
 
 - Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks. The items under [Carried to later phases](#carried-to-later-phases) are its starting list, one decision at a time.
-- Decisions are recorded in the README under "Settled in phase 4", on the `phase-4-kit` branch, as they're made. Settled so far: the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`.
+- Decisions are recorded in the README under "Settled in phase 4", on the `phase-4-kit` branch, as they're made. Settled so far: the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
-- Order of the remaining decisions: OpenSpec's version and where its skills and the owner's schema live; the check script; git hooks; stack variants; cleanup of local test environments; machine load.
-- OpenSpec on WSL is 1.3.0, and the latest is 2.3.0. From 2.1, `openspec init` installs the Claude skills on the machine instead of in the repo, unless `--scope project` is given ([upgrade to 2.1](https://github.com/fission-ai/openspec/blob/main/docs-lab/help/upgrade-to-2-1.md)). Decide the version before building the OpenSpec part of the kit.
+- Order of the remaining decisions: the check script; git hooks; stack variants; cleanup of local test environments; machine load.
+- OpenSpec on WSL is 1.3.0, and the latest is 2.3.0. The owner upgrades after Claude checks, in a throwaway copy, that piti's custom `/opsx:apply` works with the new CLI.
 - Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
