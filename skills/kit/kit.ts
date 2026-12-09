@@ -1,13 +1,19 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { applyBase, describe, isObject, type Json, type JsonObject } from "../../scripts/settings-merge.ts";
 
-const USAGE = `Usage: bun kit.ts [--write] [repo]
+const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>]... [--docker] [--dev] [--plugin <id>]... [repo]
 
   Shows what the per-repo kit would add to <repo>, the current folder by
   default. With --write it adds it. It never overwrites a file: the project's
-  settings are merged, and every other file is created only when it's missing.`;
+  settings are merged, and every other file is created only when it's missing.
+
+  --frontend <glob>  a rule for the frontend's files: semantic tokens and the mockup checklist
+  --docker           allow docker compose, and run Docker and scripts/check.sh outside the sandbox
+  --dev              scripts/dev/up.sh, test.sh and clean.sh, for a project with local services
+  --plugin <id>      turn on a plugin for this project, such as vercel@claude-plugins-official`;
 
 const TEMPLATES = join(import.meta.dir, "templates");
 const README = "https://github.com/Krud3/nen-harness";
@@ -19,6 +25,12 @@ const OPENSPEC_LEGACY_MARKER = "OPENSPEC:START";
 const OPENSPEC_LEGACY_PROJECT = "openspec/project.md";
 const SETTINGS = ".claude/settings.json";
 const HOOKS = ".githooks";
+const PLUGIN_ID = /^[^@\s]+@[^@\s]+$/;
+const DEV_SCRIPTS = [
+  { name: "up.sh", detail: "the template: start the services and apply the migrations, from the main checkout" },
+  { name: "test.sh", detail: "the template: run the tests named, or the full suite with none, on this checkout's test database" },
+  { name: "clean.sh", detail: "the template: remove this project's test leftovers, and with --all reset the development database" },
+];
 
 const IGNORE_RULES = [
   { line: ".claude/worktrees/", probes: [".claude/worktrees/x"] },
@@ -38,6 +50,10 @@ export type Item =
 
 export type ApplyResult = { done: string[]; failed: { target: string; reason: string }[] };
 
+export type Variants = { frontend: string[]; docker: boolean; dev: boolean; plugins: string[] };
+
+export const NO_VARIANTS: Variants = { frontend: [], docker: false, dev: false, plugins: [] };
+
 function git(root: string, args: string[], config: string[] = []): { status: number; stdout: string } {
   const result = spawnSync("git", [...config, "-C", root, ...args], { encoding: "utf8" });
   return { status: result.status ?? 1, stdout: result.stdout ?? "" };
@@ -53,7 +69,7 @@ function readText(root: string, path: string): string | undefined {
 }
 
 function template(name: string): string {
-  return readFileSync(join(TEMPLATES, name), "utf8");
+  return readFileSync(join(TEMPLATES, name), "utf8").replace(/^# nen:include (\S+)\n/gm, (_, included: string) => template(included));
 }
 
 function writeFile(root: string, path: string, text: string, mode?: number): void {
@@ -117,7 +133,15 @@ function worktreeIncludeItems(root: string, addingEnvRule: boolean): Item[] {
   ];
 }
 
-function settingsItems(root: string): Item[] {
+function settingsBase(variants: Variants): JsonObject {
+  const parts: JsonObject[] = [JSON.parse(template("settings.json"))];
+  if (variants.docker) parts.push(JSON.parse(template("settings.docker.json")));
+  if (variants.dev) parts.push(JSON.parse(template("settings.dev.json")));
+  if (variants.plugins.length > 0) parts.push({ enabledPlugins: Object.fromEntries(variants.plugins.map((plugin) => [plugin, true])) });
+  return parts.reduce<JsonObject>((base, part) => applyBase(base, part, []).settings, {});
+}
+
+function settingsItems(root: string, variants: Variants): Item[] {
   const text = readText(root, SETTINGS);
   let current: Json = {};
   if (text !== undefined) {
@@ -128,8 +152,7 @@ function settingsItems(root: string): Item[] {
     }
   }
   if (!isObject(current)) throw new KitError(`${SETTINGS} isn't a JSON object: fix it, then run the kit again.`);
-  const base = JSON.parse(template("settings.json")) as JsonObject;
-  const result = applyBase(current, base, []);
+  const result = applyBase(current, settingsBase(variants), []);
   const items: Item[] = result.conflicts.map((conflict) => ({
     kind: "note",
     text: `${SETTINGS}: ${conflict.path.join(".")} is ${JSON.stringify(conflict.machine)}, and the kit's value is ${JSON.stringify(conflict.base)}. The project's value stays.`,
@@ -145,13 +168,26 @@ function templateItem(root: string, target: string, name: string, detail: string
   return { kind: "add", target, detail, write: () => writeFile(root, target, template(name), mode) };
 }
 
-function checkScriptItems(root: string): Item[] {
-  const target = "scripts/check.sh";
-  const item = templateItem(root, target, "check.sh", "the template: fill in the steps CI runs", 0o755);
+function scriptItems(root: string, target: string, name: string, detail: string): Item[] {
+  const item = templateItem(root, target, name, detail, 0o755);
   if (item.kind === "present" && (statSync(join(root, target)).mode & 0o111) === 0) {
     return [item, { kind: "note", text: `${target} isn't executable: run chmod +x ${target}.` }];
   }
   return [item];
+}
+
+function devScriptItems(root: string, variants: Variants): Item[] {
+  if (!variants.dev) return [];
+  return DEV_SCRIPTS.flatMap(({ name, detail }) => scriptItems(root, `scripts/dev/${name}`, `dev/${name}`, detail));
+}
+
+function frontendRuleItems(root: string, variants: Variants): Item[] {
+  if (variants.frontend.length === 0) return [];
+  const target = ".claude/rules/frontend.md";
+  if (existsSync(join(root, target))) return [{ kind: "present", target }];
+  const paths = variants.frontend.map((glob) => `  - ${JSON.stringify(glob)}\n`).join("");
+  const write = () => writeFile(root, target, template("frontend.md").replace("# nen:paths\n", paths));
+  return [{ kind: "add", target, detail: `semantic tokens and the mockup checklist, for ${variants.frontend.join(", ")}`, write }];
 }
 
 function workflowItems(root: string): Item[] {
@@ -291,7 +327,7 @@ function openspecItems(root: string): Item[] {
   return items;
 }
 
-function claudeMdItems(root: string): Item[] {
+function claudeMdItems(root: string, variants: Variants): Item[] {
   const file = ["CLAUDE.md", ".claude/CLAUDE.md"].find((path) => existsSync(join(root, path)));
   if (file === undefined) {
     return [{ kind: "note", text: "There's no CLAUDE.md yet: draft one with the owner, in the project's language, from the kit's template." }];
@@ -304,23 +340,48 @@ function claudeMdItems(root: string): Item[] {
   if (!text.includes("core.hooksPath")) {
     items.push({ kind: "note", text: `${file} doesn't say to run git config core.hooksPath ${HOOKS} after a fresh clone.` });
   }
+  if (variants.dev && !text.includes("scripts/dev/")) {
+    items.push({
+      kind: "note",
+      text: `${file} doesn't mention the dev scripts: list scripts/dev/up.sh, test.sh and clean.sh under Commands, and say whether test runs from different worktrees can run side by side.`,
+    });
+  }
+  for (const plugin of variants.plugins.filter((plugin) => !text.includes(plugin))) {
+    items.push({
+      kind: "note",
+      text: `${file} doesn't say that a clone without ${plugin} runs claude plugin install ${plugin} --scope project once.`,
+    });
+  }
   return items;
 }
 
-export function planKit(root: string, tools: Tools): Item[] {
+function checkVariants(variants: Variants): void {
+  const unnamed = variants.plugins.filter((plugin) => !PLUGIN_ID.test(plugin));
+  if (unnamed.length > 0) {
+    throw new KitError(`${unnamed.join(", ")}: name each plugin with its marketplace, such as vercel@claude-plugins-official.`);
+  }
+  if (variants.frontend.some((glob) => glob.trim() === "")) {
+    throw new KitError("--frontend needs a glob for the frontend's files, such as \"src/**/*.{ts,tsx}\".");
+  }
+}
+
+export function planKit(root: string, tools: Tools, variants: Variants = NO_VARIANTS): Item[] {
+  checkVariants(variants);
   const ignoreLines = missingIgnoreLines(root);
   return [
     ...gitignoreItems(root, ignoreLines),
     ...worktreeIncludeItems(root, ignoreLines.includes(".env*")),
-    ...settingsItems(root),
-    ...checkScriptItems(root),
+    ...settingsItems(root, variants),
+    ...scriptItems(root, "scripts/check.sh", "check.sh", "the template: fill in the steps CI runs"),
+    ...devScriptItems(root, variants),
+    ...frontendRuleItems(root, variants),
     ...workflowItems(root),
     ...preCommitItems(root),
     ...hooksPathItems(root),
     ...toolItems(tools),
     ...legacyOpenSpecItems(root),
     ...openspecItems(root),
-    ...claudeMdItems(root),
+    ...claudeMdItems(root, variants),
   ];
 }
 
@@ -363,20 +424,50 @@ function print(title: string, lines: string[]): void {
   for (const line of lines) console.log(`  ${line}`);
 }
 
-function main(): void {
-  const args = process.argv.slice(2);
-  if (args.includes("--help") || args.includes("-h")) {
-    console.log(USAGE);
-    return;
+function parseCommandLine(): { help: boolean; write: boolean; variants: Variants; repo: string } | undefined {
+  try {
+    const { values, positionals } = parseArgs({
+      args: process.argv.slice(2),
+      options: {
+        help: { type: "boolean", short: "h" },
+        write: { type: "boolean" },
+        frontend: { type: "string", multiple: true },
+        docker: { type: "boolean" },
+        dev: { type: "boolean" },
+        plugin: { type: "string", multiple: true },
+      },
+      allowPositionals: true,
+    });
+    if (positionals.length > 1) return undefined;
+    return {
+      help: values.help ?? false,
+      write: values.write ?? false,
+      variants: {
+        frontend: values.frontend ?? [],
+        docker: values.docker ?? false,
+        dev: values.dev ?? false,
+        plugins: values.plugin ?? [],
+      },
+      repo: positionals[0] ?? ".",
+    };
+  } catch {
+    return undefined;
   }
-  const write = args.includes("--write");
-  const rest = args.filter((arg) => arg !== "--write");
-  if (rest.length > 1 || rest.some((arg) => arg.startsWith("-"))) {
+}
+
+function main(): void {
+  const command = parseCommandLine();
+  if (command === undefined) {
     console.error(USAGE);
     process.exitCode = 2;
     return;
   }
-  const start = resolve(rest[0] ?? ".");
+  if (command.help) {
+    console.log(USAGE);
+    return;
+  }
+  const { write, variants } = command;
+  const start = resolve(command.repo);
   const top = git(start, ["rev-parse", "--show-toplevel"]);
   if (top.status !== 0) {
     console.error(`Stopped: ${start} isn't in a git repository. Run git init there first.`);
@@ -387,7 +478,7 @@ function main(): void {
 
   let items: Item[];
   try {
-    items = planKit(root, machineTools());
+    items = planKit(root, machineTools(), variants);
   } catch (error) {
     if (!(error instanceof KitError)) throw error;
     console.error(`Stopped: ${error.message}`);

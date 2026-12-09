@@ -26,16 +26,21 @@ It lists what it would add, what's already in place, and what's left for you and
 One question at a time, each with a recommendation:
 
 - **Stack.** The commands CI runs, in order: lint, typecheck, build and the full test suite, for every part of the project. What `check.yml` has to set up before them, such as Bun or Python. How many workers the test runner may use.
+- **Stack variants**, which set the flags for step 3:
+  - **A frontend:** the globs of its files, one `--frontend` each.
+  - **A backend in Docker:** `--docker`.
+  - **Local services the tests need**, such as a database: `--dev`. A stack whose own CLI drives Docker, such as Supabase's, also needs that CLI in `sandbox.excludedCommands`: add it to `.claude/settings.json` with the owner.
+  - **Plugins the project needs**, such as `vercel@claude-plugins-official` for a repo that deploys to Vercel: one `--plugin` each.
 - **Backlog.** OpenSpec, or a tracker (GitHub issues, Jira, Azure Boards) with its project and divisions.
 - **Language.** The project's language, for `CLAUDE.md`, the decision log and OpenSpec's artifacts.
 - **Who shares the repo.** A repo shared with a team or CI keeps OpenSpec's skills in the repo.
 
 ## 3. Write
 
-With the owner's OK:
+With the owner's OK, and the flags the stack variants chose, before the repo:
 
 ```bash
-bun "${CLAUDE_SKILL_DIR}/kit.ts" --write $ARGUMENTS
+bun "${CLAUDE_SKILL_DIR}/kit.ts" --write [--frontend <glob>]... [--docker] [--dev] [--plugin <id>]... $ARGUMENTS
 ```
 
 The sandbox protects `.claude/settings.json`. If the output says a write was blocked, run the same command again outside the sandbox.
@@ -44,9 +49,19 @@ The sandbox protects `.claude/settings.json`. If the output says a write was blo
 
 Show each diff before writing it.
 
-- **`scripts/check.sh`:** replace its "no steps yet" lines with one `step "Name" command args` line per command CI runs, in order. Keep the lock at the top. Run it once.
+- **`scripts/check.sh`:** replace its "no steps yet" lines with one `step "Name" command args` line per command CI runs, in order. Keep the lock at the top. It can call `scripts/dev/test.sh` for the suite: the lock isn't taken twice. Run it once.
+- **Frontend**, with `--frontend`:
+  - For a project that isn't in English, translate `.claude/rules/frontend.md`, keeping its `paths:`.
+  - Write the raw color test for the project's runner and folders, starting from `${CLAUDE_SKILL_DIR}/templates/no-raw-colors.template.ts`: a `bun:test` file in `tests/`, for `src/` with the theme in `src/theme/`. Make sure `scripts/check.sh` runs it, and run it once: it passes, or it lists the raw colors to move into the theme.
+- **Dev scripts**, with `--dev`: replace each script's "no steps yet" lines with the project's commands, and keep the frame around them. gestion-emhm's scripts are the reference:
+  - `up.sh` runs `docker compose up -d --wait` and the migrations.
+  - `test.sh` runs the tests in a throwaway container, `docker compose run --rm --no-deps`, against `$TEST_DB_NAME`, which the project's test settings read. Cap the test runner's workers.
+  - `clean.sh` removes the project's one-off containers, by the labels `com.docker.compose.project` and `com.docker.compose.oneoff=True`, drops the test databases, removes the project's dangling images, and with `--all` recreates the development database empty.
+  - A stack that can't give each worktree its own test run, like one local Supabase, says so in `CLAUDE.md`.
+  - With Docker Desktop on, run each one once.
+- **Plugins**, with `--plugin`: if a plugin the project turns on is also on at user scope on this machine, offer `claude plugin disable <id> --scope user`, so it loads only where a project turns it on.
 - **`.github/workflows/check.yml`:** add the stack's setup steps before the `scripts/check.sh` step. If the repo's CI already writes its steps inline, propose moving them into `scripts/check.sh`, as a change in that repo.
-- **`CLAUDE.md`:** start from `${CLAUDE_SKILL_DIR}/templates/CLAUDE.template.md`. Write it in the project's language, under 200 lines, with only what Claude can't work out from the code. On an existing file, add only the missing parts: the Backlog and Decisions lines, `scripts/check.sh` under Commands, and the `core.hooksPath` step after a fresh clone.
+- **`CLAUDE.md`:** start from `${CLAUDE_SKILL_DIR}/templates/CLAUDE.template.md`. Write it in the project's language, under 200 lines, with only what Claude can't work out from the code. On an existing file, add only the missing parts: the Backlog and Decisions lines, `scripts/check.sh` and any dev scripts under Commands, and what to run after a fresh clone: `core.hooksPath`, and the install line for each plugin the project turns on.
 - **OpenSpec:** if it isn't set up:
   - If the dry run reported leftovers from OpenSpec before 1.0, show the owner each file and block it names, since init removes them without asking. Run init only with the owner's OK.
   - Run `openspec init --tools claude`. Add `--scope project` for a shared repo, and `--language "<language>"` for a project that isn't in English: it writes the language lines into the `context`. On the machine scope, init writes the skills to `~/.agents/skills/` and `~/.claude/skills/`, outside the repo, so run it outside the sandbox.
@@ -55,4 +70,4 @@ Show each diff before writing it.
 
 ## 5. Finish
 
-Run the dry run again: it should have nothing left to add. Run `scripts/check.sh`. If gitleaks isn't installed, point the owner to https://github.com/Krud3/nen-harness#gitleaks. Then commit by explicit path, and open the pull request if the repo has a remote.
+Run the dry run again, with the same flags: it should have nothing left to add. Run `scripts/check.sh`. If gitleaks isn't installed, point the owner to https://github.com/Krud3/nen-harness#gitleaks. Then commit by explicit path, and open the pull request if the repo has a remote.
