@@ -192,6 +192,15 @@ Settled in phase 4, on 2026-12-08:
   - It asks for what needs judgment: the project's stack, where its backlog and decision log live, and what goes in its `CLAUDE.md`. Then it runs a Bun script with templates, both shipped in the plugin and reached through `${CLAUDE_PLUGIN_ROOT}`, which Claude Code fills in a plugin skill's content and its `allowed-tools` rules ([skills](https://code.claude.com/docs/en/skills#available-string-substitutions)).
   - It works on new and existing repos alike: it shows what a repo is missing and adds only that. JSON files are merged the way `apply.ts` merges settings, and any other file is created only when it's missing.
   - It's the plugin's first component, so its pull request bumps the version to `0.2.0`, and the version check grows to cover its templates and script.
+- **`CLAUDE.md`.** Written in the project's language, under 200 lines, with only what Claude can't work out from the code ([memory](https://code.claude.com/docs/en/memory)).
+  - Its sections, after piti's: what the project is, Structure, Commands, and How work is done.
+  - Every project also gets two lines. **Backlog** says "OpenSpec is the backlog", or names the tracker (GitHub issues, Jira, Azure Boards) with its project and divisions; the line is written even when it's OpenSpec, so the default is visible. **Decisions** says where the decision log lives.
+  - On an existing repo, the skill adds only what's missing and shows the diff before writing.
+- **Decision log.** `openspec/context/vision.md`, the owner's pattern in piti and SAPERE: the vision, the decisions with their reasons, and the roadmap. The `context` in `openspec/config.yaml` points to it, and OpenSpec adds that text to every artifact's instructions and to apply and archive ([config.yaml](https://github.com/fission-ai/openspec/blob/main/docs-lab/reference/configuration/config-yaml.md)). Decisions about a single change stay in that change's `design.md`.
+- **Ignored and copied files.**
+  - `.gitignore` gets, when missing: `.claude/worktrees/` ([worktrees](https://code.claude.com/docs/en/worktrees)); the personal files `.claude/settings.local.json`, which Claude Code ignores only when it creates the file itself ([settings](https://code.claude.com/docs/en/settings)), and `CLAUDE.local.md` ([memory](https://code.claude.com/docs/en/memory)); and `.env*` with `!.env.example`.
+  - The rest of `.claude/` stays tracked. A repo that ignores all of it, like gestion-emhm, is reported and left to the owner.
+  - A `.worktreeinclude` lists the project's ignored `.env` files, so each worktree Claude creates gets a copy ([worktrees](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees)). The skill creates it only when the project has such files.
 
 Still open, for later phases:
 
