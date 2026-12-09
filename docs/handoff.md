@@ -1,34 +1,33 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-08 near the end of phase 3, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-08 at the end of phase 3, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
-- Phases 0, 1 and 2 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
+- Phases 0 to 3 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
 - Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
-- Phase 3 built, with the decisions in the README under "Settled in phase 3":
+- Phase 3 added, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
   - a new rule in [user/rules/git.md](../user/rules/git.md): check that the default branch is protected before the first push
   - [.github/workflows/version-check.yml](../.github/workflows/version-check.yml), which runs [scripts/check-version.ts](../scripts/check-version.ts) on every pull request
   - `bun scripts/apply.ts prune`, which leaves the permission lists exactly the base's
+  - the sandbox, on in the base after a trial in a throwaway config
+  - two production rules in [user/rules/production.md](../user/rules/production.md): Claude never changes production, and reads it only through read-only access set up per project
+- On GitHub, the `main` ruleset is active, with `Plugin version bumped` as a required check. WSL has the base applied, sandbox included, and its old allow rules are gone.
 - Tests: `bun test scripts/`. Applying and then removing the base on a copy of WSL's `settings.json` gave back the identical file.
 - This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
-## Next: finish phase 3
+## Next: phase 4, per-repo kit
 
-- Built and merged: the settings base and its merge (PR #7), the production rule (PR #8) and `apply.ts prune` (PR #9). The `main` ruleset is active, with `Plugin version bumped` as a required check. WSL has the base applied, and the rules the sort dropped are gone.
-- The sandbox section of the base is on the `phase-3-sandbox` branch. After its merge, the owner runs `bun scripts/apply.ts` from the main checkout. `bubblewrap` and `socat` are installed on WSL.
-- The sandbox trial ran on 2026-12-08 in `~/.claude-trial`, a throwaway config the owner logged in to; the README records what it showed. A fresh config does install `nen` and `skill-creator` from the settings alone: the files arrived in the first session, and the install record after the second.
-- **Last decision of phase 3:** how Claude gets read-only access to production, per project. Agreed: Claude reads but never changes production, and changes go out as a script or commands the owner runs. Today SAPERE and gestion-emhm are reached only by SSH as `deploy`, with `~/.ssh/sapere_deploy` and `~/.ssh/gestion_deploy`, and that user can run anything on the droplet. Their secrets live only on the droplets. `~/.ssh/azure` is for Azure DevOps, not production. Inside the sandbox, `ssh` has no route out.
-- Then delete `~/.claude-trial`, login included, and phase 3 is done.
+- Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks. The items under [Carried to later phases](#carried-to-later-phases) are its starting list, one decision at a time.
 - Plugin components go at the repo root, never in a top-level `bin/`. `user/` stays the user-scope base.
 
 ## Carried to later phases
 
-Decided or raised during phases 1 and 2, to pick up when the roadmap gets there.
+Decided or raised during phases 1 to 3, to pick up when the roadmap gets there.
 
 - **From phase 3, when the need shows:**
   - A user-level `Explore` agent with `model: haiku`, the model backstop for subagents. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
@@ -41,6 +40,8 @@ Decided or raised during phases 1 and 2, to pick up when the roadmap gets there.
   - Frontends run on the machine and backends in Docker.
   - From the phase 3 sort: `Bash(docker compose *)` goes in the settings of projects with a backend in Docker, not in the global base.
   - From phase 3: private repos get a git `pre-commit` hook that scans for secrets, since GitHub's push protection doesn't cover them on GitHub Free. Pick the scanner then.
+  - From the sandbox trial: projects with a backend in Docker add `docker *` to `sandbox.excludedCommands`; Docker wasn't tested in the sandbox, since Docker Desktop wasn't running. A dev server or test that needs `.env` values runs outside the sandbox, because the sandbox blocks Bun's own `.env` loading.
+  - From phase 3: read access to production follows the README pattern, built per project as a change in that project's repo. SAPERE comes first: a key restricted on its droplet, a Postgres role with only read rights, views without personal fields. Today SAPERE and gestion-emhm are reached only by SSH as `deploy` (`~/.ssh/sapere_deploy`, `~/.ssh/gestion_deploy`), and their secrets live only on the droplets. `~/.ssh/azure` is for Azure DevOps.
   - Local test environments get cleaned up, starting from the cleanup scripts the owner already uses in one project.
   - Frontend projects get a template: semantic design tokens instead of hardcoded colors, and a mockup checklist (list every detail first, then build against the list).
 - **Phase 5, hatsus:**
@@ -55,13 +56,13 @@ Decided or raised during phases 1 and 2, to pick up when the roadmap gets there.
 
 ## WSL config today
 
-Re-read on 2026-12-08. It is a baseline to review with the owner, not the target.
+Re-read on 2026-12-08, before phase 3 applied the base. The base has since added `language`, the subagent effort variable, the sandbox, the sorted permissions and auto-update; the rest is as listed.
 
 | | |
 |---|---|
 | Claude Code | CLI 2.1.334, installed with npm under nvm |
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
-| Permissions | 13 allow rules and 3 additional directories |
+| Permissions | Before phase 3: 13 allow rules and 3 additional directories. Now the base's rules, and the same 3 directories |
 | Personal skills | `context7-mcp`, `humanizador`, `security-audit` |
 | Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
 | User MCP servers | Context7, over HTTP, with its API key sent as a header |
@@ -70,7 +71,6 @@ Re-read on 2026-12-08. It is a baseline to review with the owner, not the target
 | Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
 
 - There's no user-level `CLAUDE.md`, hooks, subagents, commands or keybindings.
-- The 13 allow rules fall into three groups: general tool rules worth keeping everywhere, rules tied to one project, and one-off literal commands that were accepted once. Two of the additional directories are tied to projects too. Sorting them is where phase 3 starts.
 - `humanizador` is the owner's own work and the first hatsu candidate. `dibujos-examen`, also the owner's, lives only in the Windows desktop app.
 - The Windows desktop app keeps its own `.claude` folder (`fable[1m]`, 2 allow rules, 2 skills). It is out of scope, and the harness doesn't touch it.
 - Project repos were not audited.
