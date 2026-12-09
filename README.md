@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, and the sandbox is on. Phase 4 is under way: the plugin's first hatsu, `/nen:kit`, sets up a repo's common files and its stack variants, and the trial runs on real repos come next.
+**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, and the sandbox is on. Phase 4 is under way: the plugin's first hatsu, `/nen:kit`, sets up a repo's common files and its stack variants, and it has run on a throwaway repo and as a dry run on piti. A real run on a project repo is the owner's call.
 
 ## Scope
 
