@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-08 at the end of phase 3, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, once the phase 4 decisions were settled, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -22,10 +22,10 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-08
 
 ## Next: phase 4, per-repo kit
 
-- Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks. The items under [Carried to later phases](#carried-to-later-phases) are its starting list, one decision at a time.
-- Decisions are recorded in the README under "Settled in phase 4", on the `phase-4-kit` branch, as they're made. Settled so far: the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks. The stack variants: a path-scoped frontend rule with a token test and a mockup checklist; Docker backends with `docker compose` allowed and Docker excluded from the sandbox; plugins enabled per project. `scripts/dev/up.sh`, `test.sh` and `clean.sh` in projects with local services.
+- Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks.
+- Every phase 4 decision is settled, in the README under "Settled in phase 4": the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks. The stack variants: a path-scoped frontend rule with a token test and a mockup checklist; Docker backends with `docker compose` allowed and Docker excluded from the sandbox; plugins enabled per project. `scripts/dev/up.sh`, `test.sh` and `clean.sh` in projects with local services. Machine load: Claude Code's default subagent cap, a `flock` lock for heavy runs, and `.wslconfig` left to the owner.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
-- Remaining decision: machine load.
+- Next: build the kit. The skill's name is still the owner's call.
 - Waiting on the owner:
   - piti's `main` ruleset is disabled, and piti deploys on every push to `main`; the owner sets it later. It asks for one approval and a code-owner review, which a solo owner can't give. Steps drafted on 2026-12-09: set approvals to 0, drop the code-owner review, then set enforcement to Active.
   - When the kit gives piti its project settings with `vercel` enabled, run `claude plugin disable vercel@claude-plugins-official --scope user` on WSL, so the plugin loads only where a project enables it.
@@ -37,29 +37,20 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-08
 
 ## Carried to later phases
 
-Decided or raised during phases 1 to 3, to pick up when the roadmap gets there.
+Decided or raised during phases 1 to 4, to pick up when the roadmap gets there.
 
 - **From phase 3, when the need shows:**
   - A user-level `Explore` agent with `model: haiku`, the model backstop for subagents. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
   - A Claude Code hook that blocks Claude's own pushes to the default branch, for a repo whose host can't protect it, such as a private repo on GitHub Free. The owner has GitHub Pro through the student plan (confirmed on 2026-12-09), so their own private repos can be protected; the hook is for a host or plan that can't.
-- **Phases 3 and 4, machine load:** per-machine limits for memory and parallel subagents. WSL's `.wslconfig` is a Windows file, outside the Linux-only scope; how to handle it is still open.
-- **Phase 4, per-repo kit:**
-  - Every new project starts with OpenSpec and the owner's schema.
-  - Each project's `CLAUDE.md` declares its backlog and its decision log.
-  - Ignore only `.claude/worktrees/` and personal files, not the whole `.claude/`, and protect the default branch.
-  - Frontends run on the machine and backends in Docker.
-  - From the phase 3 sort: `Bash(docker compose *)` goes in the settings of projects with a backend in Docker, not in the global base.
-  - From phase 3: private repos get a git `pre-commit` hook that scans for secrets, since GitHub's push protection doesn't cover them on GitHub Free. Pick the scanner then.
-  - From the sandbox trial: projects with a backend in Docker add `docker *` to `sandbox.excludedCommands`; Docker wasn't tested in the sandbox, since Docker Desktop wasn't running. A dev server or test that needs `.env` values runs outside the sandbox, because the sandbox blocks Bun's own `.env` loading.
+- **Per project, outside the kit:**
   - From phase 3: read access to production follows the README pattern, built per project as a change in that project's repo. SAPERE comes first: a key restricted on its droplet, a Postgres role with only read rights, views without personal fields. Today SAPERE and gestion-emhm are reached only by SSH as `deploy` (`~/.ssh/sapere_deploy`, `~/.ssh/gestion_deploy`), and their secrets live only on the droplets. `~/.ssh/azure` is for Azure DevOps.
-  - Local test environments get cleaned up, starting from the cleanup scripts the owner already uses in one project.
-  - Frontend projects get a template: semantic design tokens instead of hardcoded colors, and a mockup checklist (list every detail first, then build against the list).
 - **Phase 5, hatsus:**
   - The owner's OpenSpec flow becomes the first hatsu. Each task carries a model tag next to its effort tag, chosen with criteria based on Anthropic's measurements, and the wave plan shows both for approval. The flow also covers:
     - TDD proof: a new test fails against the old code.
     - Reproducing review findings.
     - Docs and specs in the same pull request as the change.
     - The backlog mapping: one backlog item is one change, and its ID goes in the proposal, branch, commits and pull request.
+    - From phase 4: the owner's schema, `tdd-orquestado` made general, linked by `apply.ts` into OpenSpec's user folder; the dev scripts at the start and end of each change; a check of free memory before each wave of subagents.
   - `humanizador` stays invocable by Claude, as it is today.
   - Once Context7 ships in the plugin, decide whether `~/.claude/rules/context7.md` goes as a duplicate.
 - **Other repos, not this one:** a few candidate rules belong in specific repos' own `CLAUDE.md`, such as not compiling LaTeX where the editor builds on save.
@@ -79,6 +70,8 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 | User rules | `~/.claude/rules/context7.md`; nen's rules get linked as `rules/nen` after the phase 1 merge |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
 | Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
+| Tools, from phase 4 | OpenSpec 2.3.0, global npm install; gitleaks 8.30.1 in `~/.local/bin` |
+| `.wslconfig`, Windows side | On 2026-12-09: `memory=22GB`, `swap=8GB`. WSL shows 21 GiB of RAM, 8 GiB of swap and 24 cores. The harness leaves the file alone |
 
 - There's no user-level `CLAUDE.md`, hooks, subagents, commands or keybindings.
 - `humanizador` is the owner's own work and the first hatsu candidate. `dibujos-examen`, also the owner's, lives only in the Windows desktop app.

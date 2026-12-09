@@ -77,9 +77,6 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 
 ### Raised for later phases
 
-- **Phases 3 and 4:** agents that start local servers or run tests in parallel can exhaust WSL's memory and process limits. The rules ask for one heavy suite at a time; per-machine limits come later.
-- **Phase 4:** local test environments slow down as leftovers pile up, such as orphaned test databases, Docker leftovers, or running the whole suite on every task.
-- **Phase 4:** every new project starts with OpenSpec, and its `CLAUDE.md` declares its backlog and its decision log. Frontend projects get a template with design tokens and a mockup checklist.
 - **Phase 5:** the owner's OpenSpec flow becomes the first hatsu, with a model and an effort tagged on each task.
 
 ## Decisions
@@ -236,6 +233,10 @@ Settled in phase 4, from 2026-12-08:
   - `scripts/dev/clean.sh [--all]` removes only this project's leftovers: throwaway containers, test databases and dangling images. `--all` also resets the development database, which is disposable under [user/rules/production.md](user/rules/production.md).
   - Claude runs `clean.sh` after its own test runs, under [user/rules/machine.md](user/rules/machine.md); the phase 5 hatsu runs them at the start and end of each change. They call Docker, so they're excluded from the sandbox.
   - A project with no local services, such as a plain frontend or a CLI, gets no dev scripts: `scripts/check.sh` is enough.
+- **Machine load.**
+  - Parallel subagents keep Claude Code's default cap, at least 20 running at once in a session ([sub-agents](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit)), so `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` stays out of the base. The orchestrator decides how many to launch from the machine's free memory: the phase 5 hatsu checks it before each wave and launches fewer when it's low.
+  - One heavy run at a time across the machine. `scripts/check.sh`, and `scripts/dev/test.sh` on the full suite, take a machine-wide lock with `flock`; a second run says it's waiting and starts when the first ends. Scoped runs skip the lock, so parallel TDD tasks still run side by side. The skill caps the test runner's workers in each project's scripts. Where the lock file lives, writable both inside and outside the sandbox, is tested during the build.
+  - WSL's `.wslconfig` is a Windows file, outside the Linux-only scope, so the harness leaves it alone.
 
 Still open, for later phases:
 
