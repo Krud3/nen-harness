@@ -211,6 +211,10 @@ Settled in phase 4, on 2026-12-08:
   - A project that needs its own variant forks it into `openspec/schemas/`, which takes priority over the user copy ([schema location](https://github.com/fission-ai/openspec/blob/main/docs-lab/reference/schemas/schema-yaml.md)). A copy in every project would be a snapshot that stops getting improvements ([schemas](https://github.com/fission-ai/openspec/blob/main/docs-lab/customize/schemas.md)).
   - The plugin can't carry it, because OpenSpec looks only in the project, that user folder and its own package.
   - Today's `tdd-orquestado` is tied to gestion-emhm: Spanish, Django, Docker and `scripts/dev/`. The phase 5 hatsu makes it general, pointing at the check script and the cleanup from this phase. Until it ships, the kit sets OpenSpec's built-in `spec-driven`.
+- **Check script.** `scripts/check.sh`, a Bash script at the same path in every project, runs what CI runs: lint, typecheck, build and the full test suite of every part of the project, in order. It stops at the first failure, says which step failed, and exits with the real code. The skill writes each project's steps with the owner, and `CLAUDE.md` lists it under Commands.
+  - On GitHub, the kit adds `.github/workflows/check.yml`, which runs on every pull request, sets up the stack and calls `scripts/check.sh`. The ruleset steps the kit drafts make it a required status check.
+  - In repos whose CI writes the steps inline, such as SAPERE and gestion-emhm, the skill proposes moving them into the script, as a change in that repo.
+  - Project settings allow `Bash(scripts/check.sh *)`, so Claude runs it without a prompt; a trailing ` *` also matches the bare command ([permissions](https://code.claude.com/docs/en/permissions)). It runs inside the sandbox. A check that needs Docker or `.env` values is settled with the Docker variant.
 
 Still open, for later phases:
 
