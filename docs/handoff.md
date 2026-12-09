@@ -1,12 +1,12 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with the phase 4 core kit built, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, after plugin `0.2.0` merged and its first trial, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0 to 3 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has it installed from GitHub, version `0.1.0`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.2.0` from GitHub since 2026-12-09, brought in by hand with `claude plugin update nen@nen-harness`; WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied, but it hadn't fetched the marketplace since 2026-12-08, and there were no debug logs to say why.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
 - Phase 3 added, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
@@ -26,14 +26,27 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - Every phase 4 decision is settled, in the README under "Settled in phase 4": the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks. The stack variants: a path-scoped frontend rule with a token test and a mockup checklist; Docker backends with `docker compose` allowed and Docker excluded from the sandbox; plugins enabled per project. `scripts/dev/up.sh`, `test.sh` and `clean.sh` in projects with local services. Machine load: Claude Code's default subagent cap, a `flock` lock for heavy runs, and `.wslconfig` left to the owner.
 - Default-branch protection needs no new decision: the skill runs the check from [user/rules/git.md](../user/rules/git.md) and drafts the steps.
 - Build order, approved by the owner on 2026-12-09:
-  1. Plugin `0.2.0`, the core kit: the `/nen:kit` hatsu in [skills/kit/](../skills/kit/), with `SKILL.md`, the Bun script `kit.ts` and its templates, tested in [scripts/kit.test.ts](../scripts/kit.test.ts). Built on the `phase-4-kit-core` branch.
+  1. Plugin `0.2.0`, the core kit: the `/nen:kit` hatsu in [skills/kit/](../skills/kit/), with `SKILL.md`, the Bun script `kit.ts` and its templates, tested in [scripts/kit.test.ts](../scripts/kit.test.ts). Merged in pull request #13 on 2026-12-09.
   2. Plugin `0.3.0`, the stack variants: the frontend rule and its token test, the Docker settings, and the three `scripts/dev/` scripts. Docker needs Docker Desktop on.
-  3. Trial runs: a throwaway repo, then a dry run on piti. A real run on piti, SAPERE or gestion-emhm is a change in that repo, when the owner chooses.
+  3. Trial runs: a throwaway repo, done on 2026-12-09, then a dry run on piti. A real run on piti, SAPERE or gestion-emhm is a change in that repo, when the owner chooses.
+- Start the next session here:
+  1. The owner decides whether the trial's findings, below, are fixed in `0.3.0` or in a `0.2.1` first.
+  2. Build `0.3.0`, the stack variants, on a new branch from `main`.
 - Done on the core kit, on 2026-12-09:
+  - `/nen:kit` ran end to end in a session, on a throwaway Bun repo with no commits: the dry run, the four questions, `--write`, `check.sh` and `check.yml` filled in, `CLAUDE.md`, `openspec init` and `vision.md`. Then a second dry run found nothing to add, `check.sh` passed, and the first commit went through the gitleaks hook. A staged fake token blocked a commit, with gitleaks' `github-pat` rule.
+  - `openspec init --tools claude`, on the machine scope, wrote 10 skills, the saved `custom` profile's, to `~/.agents/skills/`, with relative links in `~/.claude/skills/`, and added their entries to `~/.agents/.skill-lock.json` without changing the others. Inside the sandbox it fails before writing anything in the repo.
+  - The `context` in `openspec/config.yaml` is a string, so it points to `vision.md` with a line of text, as piti and SAPERE do.
   - A throwaway repo got every file in one `--write` run, and a second run found nothing to add.
   - The dry run on piti, which wrote nothing, would add two `.gitignore` lines, the settings entry, `check.sh`, `check.yml`, the hook and `core.hooksPath`. It found `.worktreeinclude` and the OpenSpec setup complete, and reported that piti's `CLAUDE.md` doesn't mention `scripts/check.sh` or `core.hooksPath`.
   - The lock: a sandboxed command can't create `~/.cache/nen/heavy.lock`, but it can open an existing one read-only and wait on it, and an outside run holding it blocks the sandboxed one. Tested on WSL.
   - The `.gitignore` check reads only the repo's own ignore files. WSL's global `~/.config/git/ignore`, written by Claude Code, already ignores `**/.claude/settings.local.json`, which other clones don't have.
+- Found in the trial, not fixed yet:
+  - `SKILL.md` doesn't say that `openspec init` on the machine scope must run outside the sandbox, since it writes to `~/.agents/skills/` and `~/.claude/skills/`.
+  - `SKILL.md` has no step for a repo without a remote: `gh ruleset check --default` stops with "no git remotes found".
+  - `openspec init` with `--tools` removes what OpenSpec before 1.0 left behind, such as marker blocks in `CLAUDE.md`, with any edits inside them, without asking ([setup](https://github.com/fission-ai/openspec/blob/main/docs-lab/start/setup.md)). The skill doesn't warn before running it on an older repo.
+  - The OpenSpec skills now on the machine show up in piti too, and their descriptions also match "opsx apply" and the like, next to piti's own `/opsx:` commands, until piti moves to 2.x.
+  - Auto-update didn't bring in `0.2.0`. Find out why before a release relies on it.
+  - OpenSpec's `init --language` writes new artifacts in another language; the skill's Language question could pass it.
 - Waiting on the owner:
   - piti's `main` ruleset is active since 2026-12-09, but still asks for one approval and a code-owner review, which a solo owner can't give, and nothing can bypass it. The drafted steps also set approvals to 0 and dropped the code-owner review.
   - When the kit gives piti its project settings with `vercel` enabled, run `claude plugin disable vercel@claude-plugins-official --scope user` on WSL, so the plugin loads only where a project enables it.
@@ -72,13 +85,13 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 | Claude Code | CLI 2.1.334, installed with npm under nvm |
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | Before phase 3: 13 allow rules and 3 additional directories. Now the base's rules, and the same 3 directories |
-| Personal skills | `context7-mcp`, `humanizador`, `security-audit` |
-| Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
+| Personal skills | `context7-mcp`, `humanizador`, `security-audit`; from 2026-12-09, 10 `openspec-*` links into `~/.agents/skills/`, which also holds `context7-mcp`, `find-skills` and `skill-creator` from another skills installer, without links |
+| Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen` `0.2.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
 | User MCP servers | Context7, over HTTP, with its API key sent as a header |
 | User rules | `~/.claude/rules/context7.md`; nen's rules get linked as `rules/nen` after the phase 1 merge |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
 | Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
-| Tools, from phase 4 | OpenSpec 2.3.0, global npm install; gitleaks 8.30.1 in `~/.local/bin` |
+| Tools, from phase 4 | OpenSpec 2.3.0, global npm install; gitleaks 8.30.1 in `~/.local/bin`; the heavy-run lock `~/.cache/nen/heavy.lock`, from 2026-12-09 |
 | `.wslconfig`, Windows side | On 2026-12-09: `memory=22GB`, `swap=8GB`. WSL shows 21 GiB of RAM, 8 GiB of swap and 24 cores. The harness leaves the file alone |
 
 - There's no user-level `CLAUDE.md`, hooks, subagents, commands or keybindings.
