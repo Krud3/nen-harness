@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, and the sandbox is on. Phase 4 is under way: the plugin's first hatsu, `/nen:kit`, sets up a repo's common files, and the stack variants come next.
+**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, and the sandbox is on. Phase 4 is under way: the plugin's first hatsu, `/nen:kit`, sets up a repo's common files and its stack variants, and the trial runs on real repos come next.
 
 ## Scope
 
@@ -83,14 +83,20 @@ In a repo, type `/nen:kit`. Claude runs the kit's dry run, asks what needs judgm
 ```bash
 bun skills/kit/kit.ts [repo]           # show what the repo is missing; writes nothing
 bun skills/kit/kit.ts --write [repo]   # add it
+bun skills/kit/kit.ts --write --frontend "src/**/*.{ts,tsx}" --docker --dev --plugin vercel@claude-plugins-official [repo]
 ```
 
+- **The stack variants** are flags, chosen with the skill's stack question. Pass the same ones to a later dry run.
+  - `--frontend <glob>`, once per glob: `.claude/rules/frontend.md`, scoped to those files, with the semantic tokens rule and the mockup checklist. The skill writes the raw color test for the project's runner from `skills/kit/templates/no-raw-colors.template.ts`.
+  - `--docker`: allows `docker compose`, and runs `docker` and `scripts/check.sh` outside the sandbox.
+  - `--dev`: `scripts/dev/up.sh`, `test.sh` and `clean.sh`, with the frame they share: the repo root, a check that Docker responds, `up.sh` refusing a worktree, `test.sh` naming a test database per checkout and taking the lock for the full suite. The skill fills in the stack's commands. The three are allowed and run outside the sandbox.
+  - `--plugin <id>`, once per plugin: turns it on in `enabledPlugins`.
 - **What it adds when missing:** the `.gitignore` lines, a `.worktreeinclude` for ignored `.env` files, an allow rule for `scripts/check.sh` in `.claude/settings.json`, `scripts/check.sh` with the machine-wide lock, `.github/workflows/check.yml`, and `.githooks/pre-commit` with gitleaks, with `core.hooksPath` pointing at it.
 - **What it reports:** a missing or old OpenSpec, a missing gitleaks, a missing `CLAUDE.md` or decision log, a repo that ignores all of `.claude/`, and anything it won't touch, such as an existing hook. The skill takes those up with you.
 - **Leftovers from OpenSpec before 1.0**, such as `.claude/commands/openspec/` or an OpenSpec block in `CLAUDE.md`, are reported too: `openspec init` removes them without asking when it runs with `--tools` or outside a terminal, edits inside the blocks included ([setup](https://github.com/fission-ai/openspec/blob/main/docs-lab/start/setup.md)). The skill shows them to you and runs init only with your OK.
 - **It never overwrites:** `.claude/settings.json` is merged like the global settings, and every other file is created only when it's missing.
 - **The sandbox protects** a session's `.claude/settings.json`, so `--write` may have to run outside it. The kit lists any write it couldn't make. `openspec init` on the machine scope writes to `~/.agents/skills/` and `~/.claude/skills/`, so it runs outside the sandbox too.
-- **The lock** in `scripts/check.sh` lives at `~/.cache/nen/heavy.lock`. Inside the sandbox the script can only open the file, not create it, so it runs without the lock until one run outside the sandbox creates it.
+- **The lock** in `scripts/check.sh` lives at `~/.cache/nen/heavy.lock`. Inside the sandbox the script can only open the file, not create it, so it runs without the lock until one run outside the sandbox creates it. `scripts/dev/test.sh` takes the same lock for the full suite, and when `check.sh` calls it, the held lock passes down through `NEN_HEAVY_LOCK`, so it isn't taken twice.
 
 The decisions behind each part are under **Settled in phase 4**, below.
 
