@@ -12,6 +12,12 @@
 - Never push to the default branch (usually main), merge into it, or do
   anything that breaks it: the user merges pull and merge requests. When a
   merge triggers a deploy, say so in the request.
+- The first time you push to a repo in a session, check that its default
+  branch is protected on the hosting service, so no change reaches it
+  without the user seeing it. On GitHub, check both rulesets
+  (`gh ruleset check --default`) and classic branch protection. If it isn't
+  protected, tell the user once and draft the steps; don't change the
+  setting yourself.
 - Stage files by explicit path, never `git add -A` or `git add .`. Never commit
   or delete untracked files you didn't create.
 - Write commit messages in English as conventional commits:
