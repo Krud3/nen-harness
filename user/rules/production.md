@@ -3,8 +3,10 @@
 - Never test in production. Verification happens locally, before deploying: write
   verification steps that way, and don't ask the user to check something in production.
 - Never change production yourself, even when asked in the moment: write a script or the
-  exact commands, such as with the provider's CLI, and the user runs them. Read-only checks
-  are fine, through read-only access the user set up for that project.
+  exact commands, such as with the provider's CLI, and the user runs them. Read production
+  only through the read-only access the user set up for that project, never with the user's
+  own or deploy credentials. Where a project has none, write the read commands and the user
+  runs them.
 - When the user asks for a change in production that the app can't do on its own, say once
   that it could become a feature of the app.
 - Local development data is disposable: reset or migrate it without asking, unless the

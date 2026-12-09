@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 2 are done: the global rules install with one command, and the empty plugin installs from GitHub. Next is phase 3, permissions and guardrails.
+**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the empty plugin installs from GitHub, and the sandbox is on. Next is phase 4, the per-repo kit.
 
 ## Scope
 
@@ -67,7 +67,7 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 | 0 | Repo base | The phase 0 decisions are settled and this README holds the roadmap | Done |
 | 1 | Global instructions | The working rules are in `~/.claude/rules/` and a new session applies them | Done |
 | 2 | Empty plugin | It installs from GitHub on every machine in use | Done |
-| 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | |
+| 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | Done |
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and Context7 ships in the plugin | |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | |
@@ -79,7 +79,6 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 
 - **Phases 3 and 4:** agents that start local servers or run tests in parallel can exhaust WSL's memory and process limits. The rules ask for one heavy suite at a time; per-machine limits come later.
 - **Phase 4:** local test environments slow down as leftovers pile up, such as orphaned test databases, Docker leftovers, or running the whole suite on every task.
-- **Phase 3, last step:** how Claude gets read-only access to production.
 - **Phase 4:** every new project starts with OpenSpec, and its `CLAUDE.md` declares its backlog and its decision log. Frontend projects get a template with design tokens and a mockup checklist.
 - **Phase 5:** the owner's OpenSpec flow becomes the first hatsu, with a model and an effort tagged on each task.
 
@@ -172,7 +171,14 @@ Settled in phase 3, on 2026-12-08:
   - `~/.bun` is writable, for Bun's cache. GitHub, the npm registry and PyPI are pre-allowed; any other domain prompts the first time.
   - Prompts stay as before, since `autoAllowBashIfSandboxed` is off. When a command fails inside, Claude can ask to rerun it outside, behind a prompt, since `allowUnsandboxedCommands` keeps its default.
   - Bun loads `.env` on its own, and the sandbox blocks that, so a dev server or test that needs `.env` values runs outside it. Docker wasn't tested: projects with a backend in Docker get `docker *` as an excluded command in phase 4.
-- **Production.** Claude may read production but never changes it, even when asked in the moment: it writes a script or the exact commands and the owner runs them ([user/rules/production.md](user/rules/production.md)). A change the app can't make on its own is a candidate feature for the app. How Claude gets read-only access, per project, is the last phase 3 decision: today the only way into the two production servers is SSH as `deploy`, which can run any `docker compose` command there.
+- **Production.** Claude may read production but never changes it, even when asked in the moment: it writes a script or the exact commands and the owner runs them ([user/rules/production.md](user/rules/production.md)). A change the app can't make on its own is a candidate feature for the app. Today the only way into the two production servers is SSH as `deploy`, which can run anything there, and the sandbox keeps `ssh` from reaching them.
+- **Read access to production.** One pattern for any provider. Each project builds its own access when it needs it, as a change in its own repo, SAPERE first. Until then, Claude writes the read commands and the owner runs them.
+  - Claude gets its own identity, separate from the owner's credentials and the deploy keys, and the provider enforces that it can only read:
+    - a server reached by SSH, on any cloud: a key tied to a dedicated user with `restrict,command="…"`, so the server runs only a script that allows a fixed list of reads ([sshd](https://github.com/openssh/openssh-portable/blob/master/sshd.8))
+    - a cloud API: an account with a read-only role, such as Azure's built-in Reader ([Azure built-in roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles)) or a narrow Google Cloud viewer role such as `roles/logging.viewer` instead of the legacy `roles/viewer` ([Google Cloud roles](https://docs.cloud.google.com/iam/docs/roles-overview))
+    - a database: a role with read rights only, such as Postgres's `pg_read_all_data` ([predefined roles](https://www.postgresql.org/docs/16/predefined-roles.html))
+  - It sees only what the task needs. By default that means views without personal fields, and the owner widens them when a task needs more.
+  - Claude never reads the secret. The sandbox denies or masks the credential file. The command that uses it either goes through the sandbox proxy, with the real value added only for that provider's hosts, or runs as an excluded command behind a prompt. Masking worked for `gh` but not for git's own login, so each project tests its case.
 - **Settings merge.** The base lives in [user/settings.json](user/settings.json). Each run of [scripts/apply.ts](scripts/apply.ts) links the rules and merges the base into `<config>/settings.json`.
   - Lists, such as `permissions.allow`, get the base's missing entries, without duplicates. Objects get their missing keys, level by level.
   - When a single value differs, the machine's value stays and apply prints the conflict for the owner. It also prints any machine allow rule that a base deny cancels, since the deny wins without a word.
