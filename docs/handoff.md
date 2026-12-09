@@ -1,10 +1,10 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with plugin `0.3.0` merged and installed, and the dry run on piti done, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 4 closed and phase 5 started, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
-- Phases 0 to 3 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
+- Phases 0 to 4 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
 - Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.3.0` from GitHub, installed by hand on 2026-12-09 with `claude plugin update nen@nen-harness`, which fails inside the sandbox and runs outside it; `0.2.1` had come in by auto-update. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
@@ -20,7 +20,16 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
-## Next: phase 4, per-repo kit
+## Next: phase 5, hatsus and MCP
+
+- Done when the existing personal skills worth keeping become hatsus, and the base enables Context7's plugin.
+- Scope and order, approved by the owner on 2026-12-09, in the README under "Settled in phase 5":
+  1. Context7: the base enables `context7@claude-plugins-official` and allows its tools, on the `context7-plugin` branch. After the merge and `bun scripts/apply.ts`, the owner signs in through `/mcp`. Once its tools answer, `claude mcp remove context7 --scope user` takes out the old server and its key. Still to decide with the owner: which of `~/.claude/rules/context7.md`, the personal `context7-mcp` skill and [user/rules/docs.md](../user/rules/docs.md) stay, since all three ask for Context7.
+  2. The OpenSpec flow as a hatsu: one general version of gestion-emhm's `tdd-orquestado` schema and piti's `flujo-de-trabajo.md` with its custom `/opsx:apply`, with the items under "Carried to later phases". Its design goes one decision at a time.
+  3. `humanizador` as `/nen:humanizador`, after a review with the owner, then `security-audit`, once the owner says where it came from: if someone else wrote it, its license decides whether this public repo can carry it.
+- Start the next session here: item 1.
+
+## Phase 4, per-repo kit, closed on 2026-12-09
 
 - Done when a new project starts with its `CLAUDE.md`, settings, check script and git hooks.
 - Every phase 4 decision is settled, in the README under "Settled in phase 4": the kit is a hatsu that runs a Bun script with templates, on new and existing repos; the `CLAUDE.md` sections, with a Backlog and a Decisions line; the decision log in `openspec/context/vision.md`; the ignored files and `.worktreeinclude`; OpenSpec 2.1 or later with its skills on the machine; the owner's schema linked into OpenSpec's user folder, with `spec-driven` until the phase 5 hatsu ships it; `scripts/check.sh`, called by CI on every pull request and allowed in project settings. Git hooks in a tracked `.githooks/`, with one `pre-commit` hook that runs gitleaks. The stack variants: a path-scoped frontend rule with a token test and a mockup checklist; Docker backends with `docker compose` allowed and Docker excluded from the sandbox; plugins enabled per project. `scripts/dev/up.sh`, `test.sh` and `clean.sh` in projects with local services. Machine load: Claude Code's default subagent cap, a `flock` lock for heavy runs, and `.wslconfig` left to the owner.
@@ -30,7 +39,6 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
   2. Plugin `0.2.1`, the fixes from the first trial, chosen by the owner on 2026-12-09 to come before `0.3.0`. Merged in pull request #15 on 2026-12-09.
   3. Plugin `0.3.0`, the stack variants: the frontend rule and its token test, the Docker settings, the three `scripts/dev/` scripts, and plugins per project. Built as flags on `kit.ts`, the design the owner chose on 2026-12-09 over templates that Claude copies by hand. Merged in pull request #17 on 2026-12-09.
   4. Trial runs: a throwaway repo and a dry run on piti, both done on 2026-12-09. A real run on piti, SAPERE or gestion-emhm is a change in that repo, when the owner chooses.
-- Start the next session here: every step of the build order is done. Next is the owner's call: a real run on piti, SAPERE or gestion-emhm, or closing phase 4 and moving to phase 5.
 - Done on the core kit, on 2026-12-09:
   - `/nen:kit` ran end to end in a session, on a throwaway Bun repo with no commits: the dry run, the four questions, `--write`, `check.sh` and `check.yml` filled in, `CLAUDE.md`, `openspec init` and `vision.md`. Then a second dry run found nothing to add, `check.sh` passed, and the first commit went through the gitleaks hook. A staged fake token blocked a commit, with gitleaks' `github-pat` rule.
   - `openspec init --tools claude`, on the machine scope, wrote 10 skills, the saved `custom` profile's, to `~/.agents/skills/`, with relative links in `~/.claude/skills/`, and added their entries to `~/.agents/.skill-lock.json` without changing the others. Inside the sandbox it fails before writing anything in the repo.

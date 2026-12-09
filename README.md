@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 3 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, and the sandbox is on. Phase 4 is under way: the plugin's first hatsu, `/nen:kit`, sets up a repo's common files and its stack variants, and it has run on a throwaway repo and as a dry run on piti. A real run on a project repo is the owner's call.
+**Status:** phases 0 to 4 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the plugin's first hatsu, `/nen:kit`, sets up a repo's common files and its stack variants. Phase 5 is under way, starting with Context7.
 
 ## Scope
 
@@ -57,6 +57,7 @@ bun scripts/apply.ts remove      # take out the link and the settings apply adde
 - The rules are linked, not copied, so a `git pull` updates them. Claude Code reads rule folders recursively and follows the link ([memory](https://code.claude.com/docs/en/memory)); this was tested on 2026-12-08.
 - The script never overwrites. If `rules/nen` is already something else, it stops and says why. It also lists the machine's own rules, which load next to these: neither set overrides the other, so they have to agree.
 - The settings are merged into `settings.json`, never overwritten: see **Settings merge** under [Decisions](#decisions). Run the script again after a `git pull` that changes `user/settings.json`.
+- The settings enable Context7's plugin. Sign in once per machine: run `/mcp`, select `plugin:context7:context7` and follow the browser sign-in. See **Context7** under [Decisions](#decisions).
 - The settings turn on the sandbox, which needs `sudo apt-get install bubblewrap socat` first. Without those packages Claude Code falls back to running commands unsandboxed ([sandboxing](https://code.claude.com/docs/en/sandboxing)).
 - `prune` is the one mode that deletes what the machine had: it leaves `permissions.allow`, `ask` and `deny` exactly the base's, deny rules included. Run it with `--dry-run` first; only `settings.json.nen-backup` brings the pruned rules back.
 
@@ -109,8 +110,8 @@ The decisions behind each part are under **Settled in phase 4**, below.
 | 1 | Global instructions | The working rules are in `~/.claude/rules/` and a new session applies them | Done |
 | 2 | Empty plugin | It installs from GitHub on every machine in use | Done |
 | 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | Done |
-| 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | In progress |
-| 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and Context7 ships in the plugin | |
+| 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | Done |
+| 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | In progress |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | |
 
 - Phases 1 to 4 are what a new project needs.
@@ -163,7 +164,7 @@ Settled in phase 3, on 2026-12-08:
   - `gh ruleset check *`, `gh ruleset list *` and `gh ruleset view *`, for the default-branch check below ([gh ruleset](https://cli.github.com/manual/gh_ruleset))
   - `openspec show *`, `openspec schemas *` and `openspec templates *`
   - `free -h` and `nproc`, for the rule on checking memory before parallel work
-  - every Context7 tool, `mcp__context7`, since the rules ask for Context7 before using any library; the rule changes when Context7 moves into the plugin in phase 5
+  - every Context7 tool, since the rules ask for Context7 before using any library: `mcp__context7` in phase 3, then `mcp__plugin_context7_context7__*` from phase 5, under **Context7** below
   - `WebFetch(domain:code.claude.com)`, the docs this repo checks its Claude Code facts against
 
   Left out on purpose:
@@ -175,7 +176,7 @@ Settled in phase 3, on 2026-12-08:
   Claude Code already runs a built-in set of read-only commands, such as `grep`, `cat` and read-only `git`, without asking ([permissions](https://code.claude.com/docs/en/permissions#read-only-commands)).
 - **Deny rules.** The base denies:
   - reads of `.env` files anywhere on disk, by name: `.env`, `.env.local`, `.env.*.local`, `.env.development`, `.env.production`, `.env.staging` and `.env.test`, written as `Read(//**/<name>)`. A catch-all `.env.*` would also block `.env.example`, which Claude keeps up to date, and an allow can't undo a deny.
-  - reads of credential files in the home folder: `~/.ssh/**`, `~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.claude/.credentials.json`, `~/.claude.json`, which holds the Context7 API key, `~/.docker/config.json` and `~/.netrc`
+  - reads of credential files in the home folder: `~/.ssh/**`, `~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.claude/.credentials.json`, `~/.claude.json`, which holds personal MCP servers and any keys they carry, `~/.docker/config.json` and `~/.netrc`
   - `gh pr merge *`, because the owner merges
 
   A `Read` deny covers Claude's file tools and shell commands that name the file, such as `cat .env`. It doesn't cover `grep -r` over a folder or a script that opens files itself; the sandbox is what blocks those ([permissions](https://code.claude.com/docs/en/permissions#read-and-edit)). Pushes to `main` are left to the hosting side, under **Default branch** below, since no prefix rule catches them all: `Bash(git push *)` doesn't match `git -C . push`.
@@ -184,7 +185,7 @@ Settled in phase 3, on 2026-12-08:
   - `nen-harness`, with `"autoUpdate": true`
   - `claude-plugins-official`, from `anthropics/claude-plugins-official`, because Claude Code only adds it by itself in the first interactive terminal session, not from the VS Code extension or the `claude plugin` commands ([Anthropic's marketplaces](https://code.claude.com/docs/en/plugins/anthropic-marketplaces))
 
-  `enabledPlugins` turns on `nen@nen-harness` and `skill-creator@claude-plugins-official`, about 114 tokens a session. Claude Code fetches a plugin that user settings set to `true`, so a new machine gets both in its first session ([plugin loading](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)). The `vercel` plugin stays out: about 5,650 tokens in every session, worth it only in projects that deploy to Vercel, so the phase 4 kit enables it per project. `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` stays out too: only a machine without a GitHub SSH key needs it, in its shell profile.
+  `enabledPlugins` turns on `nen@nen-harness` and `skill-creator@claude-plugins-official`, about 114 tokens a session. Claude Code fetches a plugin that user settings set to `true`, so a new machine gets both in its first session ([plugin loading](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)). The `vercel` plugin stays out: about 5,650 tokens in every session, worth it only in projects that deploy to Vercel, so the phase 4 kit enables it per project. `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` stays out too: only a machine without a GitHub SSH key needs it, in its shell profile. Phase 5 adds `context7@claude-plugins-official`, under **Context7** below.
 - **Attribution.** The defaults stay, so the base has no `attribution` key: commits keep the `Co-Authored-By` trailer that names the model, and PR descriptions keep the Claude Code line ([settings reference](https://code.claude.com/docs/en/settings-reference#attribution)).
 - **Model and effort.** The base sets no `model` and no effort level, so a new machine starts on Claude Code's defaults until the owner picks them in `/model` and `/effort`. Effort is saved per model in `modelSettings`; a top-level `effortLevel` in user settings is ignored by Opus 5.5 and later ([model config](https://code.claude.com/docs/en/model-config#adjust-effort-level)).
 - **Subagent effort.** The base sets `"env": { "CLAUDE_CODE_SUBAGENT_EFFORT": "medium" }`, a backstop for the rule in [user/rules/subagents.md](user/rules/subagents.md). Without it, a subagent on the session's model that gets no effort level runs at the session's level, `xhigh` on WSL, the built-in Explore and Plan included. An `effort` passed on the call or set in the agent's definition still wins, and forks, forked skills and teammates keep their own ([sub-agents](https://code.claude.com/docs/en/sub-agents#choose-an-effort-level), [env vars](https://code.claude.com/docs/en/env-vars)). The model backstop, a user-level Explore agent on Haiku, waits until the need shows.
@@ -280,10 +281,17 @@ Settled in phase 4, from 2026-12-08:
   - One heavy run at a time across the machine. `scripts/check.sh`, and `scripts/dev/test.sh` on the full suite, take a machine-wide lock with `flock`; a second run says it's waiting and starts when the first ends. Scoped runs skip the lock, so parallel TDD tasks still run side by side. The skill caps the test runner's workers in each project's scripts. Where the lock file lives, writable both inside and outside the sandbox, is tested during the build.
   - WSL's `.wslconfig` is a Windows file, outside the Linux-only scope, so the harness leaves it alone.
 
+Settled in phase 5, from 2026-12-09:
+
+- **Scope and order.** First Context7, then the owner's OpenSpec flow as a hatsu, then `humanizador` and `security-audit`. `dibujos-examen` stays out: it lives only in the Windows desktop app.
+- **Context7.** The base enables `context7@claude-plugins-official`, Upstash's plugin in Anthropic's official marketplace, instead of a copy in `nen`.
+  - It connects to Context7's hosted server and signs in once per machine through `/mcp`, in the browser, so no API key lives in this repo or in `~/.claude.json`. The plugin doesn't read `CONTEXT7_API_KEY`, whatever its README in the marketplace says ([Context7 for Claude Code](https://github.com/upstash/context7/blob/master/docs/clients/claude-code.mdx)).
+  - A plugin's server tools are named `mcp__plugin_<plugin>_<server>__<tool>`, so the base allows `mcp__plugin_context7_context7__*` ([permissions](https://code.claude.com/docs/en/permissions)). The next apply takes the old `mcp__context7` out of a machine's settings, as with any entry the base drops.
+  - The user-level `context7` server, which sends the key as a header, goes once the plugin works, with `claude mcp remove context7 --scope user`. Until then both connect: Claude Code treats a plugin server as a duplicate only when its URL matches, and the plugin's adds a query string ([MCP scopes](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)).
+
 Still open, for later phases:
 
 - Skill names. Plugin skills are invoked as `/<plugin>:<skill>` ([plugin components](https://code.claude.com/docs/en/plugins/components)).
-- How the Context7 API key reaches the plugin without being stored here.
 
 ## Docs
 
