@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 4 closed and phase 5 started, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 5's Context7 item done, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -24,10 +24,10 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 
 - Done when the existing personal skills worth keeping become hatsus, and the base enables Context7's plugin.
 - Scope and order, approved by the owner on 2026-12-09, in the README under "Settled in phase 5":
-  1. Context7: the base enables `context7@claude-plugins-official` and allows its tools, on the `context7-plugin` branch. After the merge and `bun scripts/apply.ts`, the owner signs in through `/mcp`. Once its tools answer, `claude mcp remove context7 --scope user` takes out the old server and its key, and `~/.claude/rules/context7.md` and the personal `context7-mcp` skill move to a backup folder outside `~/.claude`: the owner chose on 2026-12-09 to keep only [user/rules/docs.md](../user/rules/docs.md), with the server's own instructions.
+  1. Context7, done on 2026-12-09. The base enables `context7@claude-plugins-official` and allows its tools, merged in pull request #19, and blocks the `claude.ai context7` connector, on the `context7-connector` branch: the owner chose the block on 2026-12-09 over removing the connector from claude.ai or keeping both. On WSL the plugin is signed in, the user-level server and its key are gone, and `~/.claude/rules/context7.md` and the personal `context7-mcp` skill are in `~/.local/share/nen/backup/2026-12-09/`: the owner chose on 2026-12-09 to keep only [user/rules/docs.md](../user/rules/docs.md), with the server's own instructions. After the merge, `bun scripts/apply.ts` from the main checkout adds the block.
   2. The OpenSpec flow as a hatsu: one general version of gestion-emhm's `tdd-orquestado` schema and piti's `flujo-de-trabajo.md` with its custom `/opsx:apply`, with the items under "Carried to later phases". Its design goes one decision at a time.
   3. `humanizador` as `/nen:humanizador`, after a review with the owner, then `security-audit`, once the owner says where it came from: if someone else wrote it, its license decides whether this public repo can carry it.
-- Start the next session here: item 1.
+- Start the next session here: item 2, its design, one decision at a time.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
@@ -97,7 +97,6 @@ Decided or raised during phases 1 to 4, to pick up when the roadmap gets there.
     - From phase 4: the owner's schema, `tdd-orquestado` made general, linked by `apply.ts` into OpenSpec's user folder; the dev scripts at the start and end of each change; a check of free memory before each wave of subagents.
   - From phase 4: piti's eight OpenSpec project skills share their names with the ones `openspec init` put on the machine on 2026-12-09, and a personal skill wins over a project one of the same name ([skills](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)). Seven are stock skills, so nothing is lost there, and SAPERE and gestion-emhm have only stock ones. But piti's `openspec-apply-change` is the owner's orchestrator, so when Claude picks the skill on its own in piti, it gets the stock one; piti's `/opsx:apply` command still runs the orchestrator. The owner chose on 2026-12-09 to leave it until the hatsu replaces piti's flow, rather than rename the skill only to drop it later: until then, use `/opsx:apply` in piti. Read from the docs and the files, not seen in a piti session.
   - `humanizador` stays invocable by Claude, as it is today.
-  - Once Context7 ships in the plugin, decide whether `~/.claude/rules/context7.md` goes as a duplicate.
 - **Other repos, not this one:** a few candidate rules belong in specific repos' own `CLAUDE.md`, such as not compiling LaTeX where the editor builds on save.
 
 ## WSL config today
@@ -109,10 +108,10 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 | Claude Code | CLI 2.1.334, installed with npm under nvm |
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | Before phase 3: 13 allow rules and 3 additional directories. Now the base's rules, and the same 3 directories |
-| Personal skills | `context7-mcp`, `humanizador`, `security-audit`; from 2026-12-09, 10 `openspec-*` links into `~/.agents/skills/`, which also holds `context7-mcp`, `find-skills` and `skill-creator` from another skills installer, without links |
-| Plugins | `skill-creator` and `vercel`, from the official marketplace; `nen` `0.3.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
-| User MCP servers | Context7, over HTTP, with its API key sent as a header |
-| User rules | `~/.claude/rules/context7.md`; nen's rules get linked as `rules/nen` after the phase 1 merge |
+| Personal skills | `humanizador`, `security-audit`, with `context7-mcp` moved to the backup folder on 2026-12-09; from 2026-12-09, 10 `openspec-*` links into `~/.agents/skills/`, which also holds `context7-mcp`, `find-skills` and `skill-creator` from another skills installer, without links |
+| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.3.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
+| User MCP servers | None: on 2026-12-09 the Context7 server, with its API key, was already gone. The claude.ai account's connectors also load: Claude Docs, Piti, Google Drive, Google Calendar, Gmail, and Context7, which the base blocks |
+| User rules | nen's rules, linked as `rules/nen`; `context7.md` moved to the backup folder on 2026-12-09 |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
 | Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
 | Tools, from phase 4 | OpenSpec 2.3.0, global npm install; gitleaks 8.30.1 in `~/.local/bin`; the heavy-run lock `~/.cache/nen/heavy.lock`, from 2026-12-09 |
