@@ -186,6 +186,13 @@ Settled in phase 3, on 2026-12-08:
   - Before writing, apply copies the file to `settings.json.nen-backup`, then writes through a temporary file. `--dry-run` prints the changes and conflicts and writes nothing.
   - `prune` is an opt-in exception to never overwriting: it does what apply does, then takes every rule that isn't in the base out of `permissions.allow`, `ask` and `deny`, so a machine's permissions can go back to nen's alone. Everything else stays, `additionalDirectories` included.
 
+Settled in phase 4, on 2026-12-08:
+
+- **Delivery.** The kit is a hatsu, a skill in the `nen` plugin.
+  - It asks for what needs judgment: the project's stack, where its backlog and decision log live, and what goes in its `CLAUDE.md`. Then it runs a Bun script with templates, both shipped in the plugin and reached through `${CLAUDE_PLUGIN_ROOT}`, which Claude Code fills in a plugin skill's content and its `allowed-tools` rules ([skills](https://code.claude.com/docs/en/skills#available-string-substitutions)).
+  - It works on new and existing repos alike: it shows what a repo is missing and adds only that. JSON files are merged the way `apply.ts` merges settings, and any other file is created only when it's missing.
+  - It's the plugin's first component, so its pull request bumps the version to `0.2.0`, and the version check grows to cover its templates and script.
+
 Still open, for later phases:
 
 - Skill names. Plugin skills are invoked as `/<plugin>:<skill>` ([plugin components](https://code.claude.com/docs/en/plugins/components)).
