@@ -361,14 +361,17 @@ Settled in phase 5, from 2026-12-09:
   - **Evals**, with skill-creator on 2026-12-10:
     - Output: four cases, each run with the hatsu and with the personal skill, as subagents on Opus at medium effort: a pasted report, a thesis chapter in LaTeX in file mode, an informal message, and review mode on a Markdown file. Both versions passed all 28 checks, and the LaTeX chapter came out byte-identical from both, so the port lost nothing. The cases didn't separate the two versions: the personal skill also left the informal message alone, without the ported rule.
     - Trigger: 18 of 20 queries, 2 runs each, on the owner's default model. The ten that should pick it did in both runs, among them a request in English about a Spanish paragraph and a PR description Claude had drafted. Eight of the ten near-misses didn't: translation, a spelling-only fix, a summary, shortening an email, a LaTeX compile error, an English text that sounds like ChatGPT, a commit message and a code review. Two did: making a casual message formal, in one run of two, and asking which writing patterns give ChatGPT away in Spanish, for a talk, in both, where the skill's list arguably helps. skill-creator's `run_eval` can't pass `--settings`, and the personal copy, with nearly the same description, would take the triggers, so a small runner gave each run its own folder and hid the personal copy with `skillOverrides` in `--settings` ([skills](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings)).
-- **Backend architecture.** Designed with the owner on 2026-12-10, so backend code follows one declared architecture: hexagonal by default, and the project's own choice wins.
+- **Backend architecture.** Designed with the owner on 2026-12-10, so backend code follows one declared architecture: hexagonal by default where the backend has business logic worth isolating, and the project's own choice wins.
   - **Where it's declared.** Each repo with a backend declares its architecture in `.claude/rules/architecture.md`, a rule scoped with `paths:` to the backend's files. It loads when Claude reads, writes or edits one of them ([memory](https://code.claude.com/docs/en/memory#path-specific-rules)). It names the architecture, its parts and their folders, what each part may depend on, and where framework code goes. Everything else reads this file and nothing in the harness hardcodes an architecture, so the project's choice wins by construction. The owner chose this over a global rule in `user/rules/` with hexagonal as the fallback, which would load in every session, frontend-only and LaTeX repos included, and leave Claude two rules to reconcile.
   - **Choosing it.** `/nen:kit` asks which architecture a repo's backend follows, with three starting points:
     - the framework's own, when a framework already sets the structure, such as Django or NestJS: the file says to follow its conventions and lists the project's own additions, with no hexagonal on top;
-    - hexagonal, from the kit's template, the default when nothing else sets one;
+    - hexagonal, from the kit's template;
     - another architecture, such as layered or vertical slices, written with the owner, with or without a framework.
 
-    It recommends the framework's when it sees one, and hexagonal otherwise. The choice goes in the repo's decision log, with its reason.
+    It recommends the framework's architecture when a framework sets the structure. Otherwise it recommends hexagonal for a backend with business logic worth isolating, and the framework's conventions or another architecture for a thin CRUD backend, or one whose logic lives in the database, such as row-level security policies and SQL functions. The choice goes in the repo's decision log, with its reason. The owner narrowed the default to this on 2026-12-10, from hexagonal for every backend without a framework:
+    - In this flow hexagonal pays off: in-memory adapters let most `tdd` tasks test without the shared database, so more of them run in parallel; each part's folder lets the design split tasks with `touches` that don't overlap; and a test catches the main violation on every task.
+    - On a backend that mostly reads and writes rows, its ports, mapping and in-memory fakes protect little, and agents told to apply it everywhere add ports that aren't needed.
+    - Logic in the database sits outside the hexagon, and an opinionated framework already sets a structure that hexagonal would fight.
   - **Reaching subagents.** A subagent in a worktree under `.claude/worktrees/` doesn't load that worktree's `.claude/rules/` as it reads files there ([worktrees](https://code.claude.com/docs/en/worktrees#isolate-subagents-with-worktrees)). The task guide already has each task subagent read the rules that apply to its files, and `nen:task-reviewer` checks them.
   - **The design.** When the repo has `.claude/rules/architecture.md`, a change's design places each new backend file in one of its parts, and its tasks are split by part. This comes from text in the core schema that applies only when the file exists. Each task subagent also runs the project's architecture test, where there is one, in its own worktree before its task merges. The owner chose this on 2026-12-10 over an `architecture` layer:
     - the file stays the only switch, where a layer would have a repo choose twice, the file and a schema, and the two could disagree;
@@ -382,7 +385,25 @@ Settled in phase 5, from 2026-12-09:
     - What needs judgment, such as business logic in a controller, goes to `nen:task-reviewer` through the rule.
 
     The owner chose this on 2026-12-10 over the stack's own import-boundary tool in every repo, which reads aliases and re-exports natively but adds a dependency to each project and differs per language, and over the reviewer alone, which runs only on tasks at `high` effort or more.
-  - **Still open, one at a time:** the hexagonal rule template, then the test template.
+  - **The hexagonal template.** The rule the kit installs for hexagonal, approved by the owner on 2026-12-10. The owner asked that it follow the pattern's source, Alistair Cockburn's [article](https://alistair.cockburn.us/hexagonal-architecture/) from 2005, which the rule cites. A first draft's split of the inside into domain and application, its `in` and `out` folders and its "composition root" aren't in the article, so they were dropped or renamed.
+    - **Parts.** The application, in `application/`: the use cases, written at its boundary, and its ports, each one a purposeful conversation with the outside. Driving adapters, in `adapters/driving/`, which drive the application through a port, such as HTTP handlers, CLI commands and queue consumers. Driven adapters, in `adapters/driven/`, which the application drives through a port, such as the database, external APIs and email. Startup, the entry point, which creates the adapters and passes them in.
+    - **Dependencies.** The application depends only on itself, the standard library and the pure libraries the test allows. Both kinds of adapter depend only on the application, and startup on everything.
+    - **Inside the application.** The article sets no layers inside the hexagon, so the template sets none. A project that wants a split, such as a domain apart from its use cases, adds it to its own `architecture.md` and test table.
+    - **Folders.** Named with the source's terms, driving and driven, in English in every project, so the test and the reviewer see the same names everywhere. A line per repo says whether each module has these folders or they sit at the backend's root.
+    - **Rules:**
+      - decide a new file's part before writing it, and ask when it fits none, or, in an orchestrated task, say so in the report;
+      - framework, ORM, HTTP and SDK code lives only in adapters and at startup, and only the application's own types cross a port;
+      - driving ports are the use cases callers invoke, and driven ports are interfaces the application declares and driven adapters implement;
+      - a port is named by its purpose, not by the technology behind it, and changing the database doesn't change it;
+      - an adapter converts between its port and its device and makes no business decisions, which includes turning a database or API error into one of the application's errors, and the application's errors into its protocol's, such as an HTTP status, without exposing internal details;
+      - the application never creates an adapter.
+    - **Tests.** The application is tested through its ports, driven from the tests, with an in-memory adapter in place of each driven one, never replacing the project's own modules.
+    - **Conventions,** labeled in the rule as not from the source:
+      - a driving adapter checks that input is well formed, and the application checks the business rules;
+      - the clock, randomness and new IDs come through driven ports, so tests control them;
+      - a use case that changes several things at once gets its transaction through a driven port;
+      - each driven adapter has an integration test against what it wraps.
+  - **Still open:** the test template.
 
 ## Docs
 
