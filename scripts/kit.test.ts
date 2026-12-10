@@ -418,6 +418,48 @@ group("stack variants", () => {
   test("a plugin without its marketplace stops the run", () => {
     expect(() => planKit(repo(), ready, { ...NO_VARIANTS, plugins: ["vercel"] })).toThrow(KitError);
   });
+
+  const hexagonal: Variants = { ...NO_VARIANTS, backend: ["src/**/*.ts", "server/**/*.ts"], architecture: "hexagonal" };
+  const rulePaths = '---\npaths:\n  - "src/**/*.ts"\n  - "server/**/*.ts"\n---\n';
+
+  test("--architecture hexagonal writes the hexagonal rule scoped to the backend's files, and a second run finds nothing to add", () => {
+    const root = repo();
+    expect(adds(planKit(root, ready, hexagonal))).toContain(".claude/rules/architecture.md");
+    apply(root, ready, hexagonal);
+    expect(adds(planKit(root, ready, hexagonal))).toEqual([]);
+    const rule = read(root, ".claude/rules/architecture.md");
+    expect(rule.startsWith(rulePaths)).toBe(true);
+    expect(rule).toContain("https://alistair.cockburn.us/hexagonal-architecture/");
+    expect(rule).toContain("`adapters/driving/`");
+    expect(rule).toContain("`adapters/driven/`");
+    expect(rule).toContain("This project's conventions (not from the source)");
+  });
+
+  test.each(["framework", "other"])("--architecture %s writes a stub scoped to the backend's files, to write with the owner", (architecture) => {
+    const root = repo();
+    apply(root, ready, { ...hexagonal, architecture });
+    const rule = read(root, ".claude/rules/architecture.md");
+    expect(rule.startsWith(rulePaths)).toBe(true);
+    expect(rule).toContain("# Architecture");
+    expect(rule).not.toContain("Cockburn");
+  });
+
+  test("a project's own architecture rule is kept", () => {
+    const root = repo({ ".claude/rules/architecture.md": "# Ours\n" });
+    const items = planKit(root, ready, hexagonal);
+    expect(items).toContainEqual({ kind: "present", target: ".claude/rules/architecture.md" });
+    apply(root, ready, hexagonal);
+    expect(read(root, ".claude/rules/architecture.md")).toBe("# Ours\n");
+  });
+
+  test.each([
+    ["--backend without --architecture", { ...NO_VARIANTS, backend: ["src/**/*.ts"] }, "--architecture"],
+    ["--architecture without --backend", { ...NO_VARIANTS, architecture: "hexagonal" }, "--backend"],
+    ["an unknown architecture", { ...hexagonal, architecture: "onion" }, "hexagonal, framework or other"],
+    ["an empty backend glob", { ...hexagonal, backend: [" "] }, "--backend needs a glob"],
+  ])("%s stops the run", (_, variants, message) => {
+    expect(() => planKit(repo(), ready, variants)).toThrow(message);
+  });
 });
 
 group("dev script templates", () => {
