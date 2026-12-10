@@ -1,0 +1,145 @@
+name: tdd-orchestrated
+version: 1
+description: OpenSpec's spec-driven workflow, with TDD on every task and an apply run by /nen:orchestrate - proposal → specs → design → tasks
+base: spec-driven
+
+add:
+  proposal: |
+    BACKLOG. If this change comes from a backlog item, such as an issue or a
+    ticket, put its ID on the proposal's first line as `Backlog: <ID>`. The
+    branch, the commits and the pull request carry the same ID. When OpenSpec
+    is the project's backlog, leave the line out.
+
+  specs: |
+    TESTS FIRST. A change made with this schema is built with TDD: each
+    scenario becomes at least one automated test before the code exists. So:
+    - Give each scenario one observable, unambiguous outcome.
+    - One scenario, one behavior. A scenario with two independent outcomes
+      becomes two scenarios.
+    - Keep scenario names unique within their capability. Tasks cite them as
+      `capability › scenario name`, and the tests that cover them carry the
+      scenario's name.
+    - A scenario that only a command or a person can check, such as an image
+      build, a deploy or a test on a phone, is fine: an infra, integration or
+      user task covers it with its `verify`. Make clear what is observed.
+
+  design: |
+    SUBAGENTS READ ONLY THE ARTIFACTS. Each task is carried out by a subagent
+    that reads this change's artifacts and nothing else: what isn't written
+    here or in the specs, it doesn't know. Make the file structure precise
+    enough that every task can list the files it creates or changes.
+
+replace:
+  tasks:
+    description: Task list with the tags the orchestrator plans from
+    template: tasks.md
+    instruction: |
+      Create the task list. The apply phase is run by the `/nen:orchestrate`
+      skill: an orchestrator that hands each task to a subagent, so every task
+      has to stand on its own, in its own context, and carry the tags the
+      orchestrator plans from.
+
+      Before writing tasks, check design.md for Open Questions. If any of them
+      would change what gets built, resolve them with the user first.
+
+      FORMAT. Follow the template exactly: OpenSpec tracks progress by counting
+      the `- [ ]` checkboxes. Each task is `- [ ] X.Y Description`, and its tags
+      go in indented bullets below it, one tag per bullet, never as checkboxes.
+      Tag names and values stay in English in every project; the description
+      follows the project's language.
+
+      Tags:
+      - `type`: required. One of:
+        - `tdd`: has logic. Done red, then green, then refactor. Needs `scenarios`.
+        - `infra`: configuration or tooling with no logic for automated tests to
+          cover. Needs `verify`.
+        - `docs`: documentation only. Needs `verify`.
+        - `integration`: done by the orchestrator itself, with no other task
+          running, such as installing dependencies or the final verification.
+          Needs `verify`.
+        - `user`: done by the user, from the exact commands or steps the
+          orchestrator gives. Needs `verify`.
+      - `model`: `haiku`, `sonnet`, `opus` or `fable`. Required on `tdd`, `infra`
+        and `docs` tasks. Pick the cheapest model you expect to pass the task's
+        check: `haiku` for mechanical work with exact instructions, `sonnet` for
+        product code with a clear spec, `opus` for security, money, concurrency,
+        data migrations, or design with several open options. `fable` only when
+        the user asks for it.
+      - `effort`: `low`, `medium`, `high`, `xhigh` or `max`. Required on the same
+        tasks. `low` for mechanical work, `medium` for logic with a clear spec,
+        `high` for the delicate cases above. `xhigh` and `max` only for new
+        integrations with a lot of uncertainty, or when the user asks. The
+        orchestrator shows every task's model and effort for approval before it
+        launches anything.
+      - `agent`: optional. A subagent the project defines for this kind of work,
+        in `.claude/agents/`. Without it, a general-purpose subagent does the task.
+      - `touches`: required on every type but `user`. Every file or glob the task
+        creates or changes, separated by commas: tests, migrations, generated
+        files and shared files such as settings, routes and dependency
+        manifests included. An `integration` task that changes no file, such
+        as the final verification, writes `—`.
+      - `resources`: optional. Things only one running task can use at a time,
+        such as a shared local database, separated by commas.
+      - `after`: required. The ids of the tasks that must be done first,
+        separated by commas, or `—`.
+      - `scenarios`: required on `tdd` tasks. The spec scenarios the task covers
+        with tests, written `capability › scenario name` and separated by `;`.
+        An infra, integration or user task whose `verify` checks a scenario
+        names it here too.
+      - `verify`: required on `infra`, `docs`, `integration` and `user` tasks.
+        The command or observable check that shows the task is done.
+
+      Planning rules:
+      - No separate "write tests" tasks. In a `tdd` task the tests come first,
+        inside the same task.
+      - Every scenario in this change's specs appears in some task's `scenarios`.
+      - Two tasks run in parallel only if their `touches` don't overlap, they
+        share no `resources`, and neither is `after` the other. Shape the tasks
+        so that happens: split by module and by file, and move what every task
+        needs into an early one.
+      - Changes to dependency manifests or to the development environment
+        affect every copy of the repo: they go in an `integration` task.
+      - Size: a task fits in one subagent session, 2 to 4 hours of human work at
+        most. Split it otherwise.
+      - The last task is an `integration` task, the final verification, and it
+        is the only one that runs the project's full check, `scripts/check.sh`.
+        Every other task's `verify` runs only the tests of what it touches.
+      - Group tasks under `## N. Name` headings, ordered by dependency.
+
+      Example:
+      ```
+      ## 2. Accounts
+
+      - [ ] 2.1 User model and account management in the admin
+        - type: tdd
+        - model: sonnet
+        - effort: medium
+        - touches: accounts/**, config/settings.py
+        - after: 1.2
+        - scenarios: user-accounts › Superuser created from the console; user-accounts › Create an account
+
+      ## 3. Documentation
+
+      - [ ] 3.1 Describe accounts and roles in the setup guide
+        - type: docs
+        - model: haiku
+        - effort: low
+        - touches: docs/setup.md
+        - after: 2.1
+        - verify: the guide explains how to create an account and give it a role
+      ```
+
+      The specs say what to build and the design says how. Each task can be
+      checked: it's clear when it's done.
+
+apply:
+  instruction: |
+    This change is implemented through the `nen:orchestrate` skill, from the
+    `nen` plugin: an orchestrator that hands each task to a subagent in its own
+    worktree, with TDD, review of the delicate tasks, and the project's full
+    check at the start and the end.
+
+    Don't work through the tasks here. Invoke the `nen:orchestrate` skill with
+    this change's name and follow it. If that skill isn't available, stop and
+    tell the user that the `tdd-orchestrated` schema needs the `nen` plugin,
+    version 0.5.0 or later.
