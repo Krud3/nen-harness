@@ -27,19 +27,25 @@ import {
   type Json,
   type JsonObject,
 } from "./settings-merge.ts";
+import { dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
 
-  apply      Link the harness rules as <config>/rules/nen and merge
-             user/settings.json into <config>/settings.json (the default).
+  apply      Link the harness rules as <config>/rules/nen, merge
+             user/settings.json into <config>/settings.json, and build each
+             OpenSpec schema in user/openspec/schemas into <data>/openspec/schemas,
+             from the installed OpenSpec's own schema (the default).
   prune      Do what apply does, then take every rule that isn't in the base
              out of permissions.allow, ask and deny. Only the backup brings
              them back.
-  remove     Delete that link, only if it points to this repo, and take out
-             the settings apply added, only where they still hold its value.
+  remove     Delete that link, only if it points to this repo, take out the
+             settings apply added, only where they still hold its value, and
+             delete the schemas apply built, unless they changed since.
   --dry-run  Print what would happen and change nothing.
 
-<config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.`;
+<config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.
+<data> is $XDG_DATA_HOME when it is set, otherwise ~/.local/share.
+Run apply again after upgrading OpenSpec, to rebuild the schemas from it.`;
 
 const RECORD_FILE = "nen-harness.applied.json";
 const BACKUP_SUFFIX = ".nen-backup";
@@ -298,6 +304,22 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
   writeRecord(recordPath, result.record);
 }
 
+function buildSchemas(mode: Mode, dryRun: boolean, repo: string): void {
+  const data = dataDir();
+  console.log(`\nOpenSpec schemas: ${join(data, "openspec", "schemas")}`);
+  const outcomes = syncSchemas(mode === "remove" ? "remove" : "apply", {
+    overlaysDir: join(repo, "user", "openspec", "schemas"),
+    dataDir: data,
+    dryRun,
+    source: openspecSource(),
+  });
+  if (outcomes.length === 0) console.log(mode === "remove" ? "Nothing to remove: apply built no schema here." : "The harness has no schemas.");
+  for (const outcome of outcomes) {
+    if (outcome.status === "failed") stop(outcome.message);
+    else console.log(outcome.message);
+  }
+}
+
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args === "help") {
@@ -315,6 +337,7 @@ function main(): void {
   console.log(`Config folder: ${config}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
   linkRules(args.mode, args.dryRun, repo, config);
   mergeSettings(args.mode, args.dryRun, repo, config);
+  buildSchemas(args.mode, args.dryRun, repo);
 }
 
 main();
