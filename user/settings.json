@@ -74,6 +74,9 @@
     "skill-creator@claude-plugins-official": true,
     "context7@claude-plugins-official": true
   },
+  "worktree": {
+    "baseRef": "head"
+  },
   "sandbox": {
     "enabled": true,
     "filesystem": {
