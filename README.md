@@ -361,6 +361,20 @@ Settled in phase 5, from 2026-12-09:
   - **Evals**, with skill-creator on 2026-12-10:
     - Output: four cases, each run with the hatsu and with the personal skill, as subagents on Opus at medium effort: a pasted report, a thesis chapter in LaTeX in file mode, an informal message, and review mode on a Markdown file. Both versions passed all 28 checks, and the LaTeX chapter came out byte-identical from both, so the port lost nothing. The cases didn't separate the two versions: the personal skill also left the informal message alone, without the ported rule.
     - Trigger: 18 of 20 queries, 2 runs each, on the owner's default model. The ten that should pick it did in both runs, among them a request in English about a Spanish paragraph and a PR description Claude had drafted. Eight of the ten near-misses didn't: translation, a spelling-only fix, a summary, shortening an email, a LaTeX compile error, an English text that sounds like ChatGPT, a commit message and a code review. Two did: making a casual message formal, in one run of two, and asking which writing patterns give ChatGPT away in Spanish, for a talk, in both, where the skill's list arguably helps. skill-creator's `run_eval` can't pass `--settings`, and the personal copy, with nearly the same description, would take the triggers, so a small runner gave each run its own folder and hid the personal copy with `skillOverrides` in `--settings` ([skills](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings)).
+- **Backend architecture.** Designed with the owner on 2026-12-10, so backend code follows one declared architecture: hexagonal by default, and the project's own choice wins.
+  - **Where it's declared.** Each repo with a backend declares its architecture in `.claude/rules/architecture.md`, a rule scoped with `paths:` to the backend's files. It loads when Claude reads, writes or edits one of them ([memory](https://code.claude.com/docs/en/memory#path-specific-rules)). It names the architecture, its parts and their folders, what each part may depend on, and where framework code goes. Everything else reads this file and nothing in the harness hardcodes an architecture, so the project's choice wins by construction. The owner chose this over a global rule in `user/rules/` with hexagonal as the fallback, which would load in every session, frontend-only and LaTeX repos included, and leave Claude two rules to reconcile.
+  - **Choosing it.** `/nen:kit` asks which architecture a repo's backend follows, with three starting points:
+    - the framework's own, when a framework already sets the structure, such as Django or NestJS: the file says to follow its conventions and lists the project's own additions, with no hexagonal on top;
+    - hexagonal, from the kit's template, the default when nothing else sets one;
+    - another architecture, such as layered or vertical slices, written with the owner, with or without a framework.
+
+    It recommends the framework's when it sees one, and hexagonal otherwise. The choice goes in the repo's decision log, with its reason.
+  - **Reaching subagents.** A subagent in a worktree under `.claude/worktrees/` doesn't load that worktree's `.claude/rules/` as it reads files there ([worktrees](https://code.claude.com/docs/en/worktrees#isolate-subagents-with-worktrees)). The task guide already has each task subagent read the rules that apply to its files, and `nen:task-reviewer` checks them.
+  - **Still open, one at a time:**
+    - how the design places each new file in the declared parts: a layer, or text in the core schema that applies when the file exists;
+    - the check: Claude Code doesn't enforce rules ([.claude directory](https://code.claude.com/docs/en/claude-directory)), so a test of the dependency direction is proposed, a table of the parts and what each may depend on, with hexagonal as one preset, and judgment calls left to `nen:task-reviewer`;
+    - the hexagonal template's content;
+    - the test for each stack, which needs each repo's backend stack.
 
 ## Docs
 
