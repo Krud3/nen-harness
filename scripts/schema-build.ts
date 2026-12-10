@@ -12,6 +12,14 @@ export type Files = Record<string, string>;
 export const SCHEMA_FILE = "schema.yaml";
 export const OVERLAY_FILE = "overlay.yaml";
 export const TEMPLATES = "templates/";
+export const COMBINATIONS_FILE = "combinations.yaml";
+export const HOOK_POINTS = ["after-task", "before-final"] as const;
+type HookPoint = (typeof HOOK_POINTS)[number];
+
+const HOOK_POINT_WHEN: Record<HookPoint, string> = {
+  "after-task": "right after each task merges into the change and its tests pass, before another task merges",
+  "before-final": "after every other task has merged, before the final verification",
+};
 
 type Overlay = {
   name: string;
@@ -23,7 +31,15 @@ type Overlay = {
   apply: JsonObject;
 };
 
+type Layer = {
+  name: string;
+  description: string;
+  add: Record<string, string>;
+  steps: Partial<Record<HookPoint, string>>;
+};
+
 const REPLACEABLE = ["description", "template", "instruction"];
+const LAYER_KEYS = ["name", "description", "add", "steps"];
 
 function parseYaml(text: string, what: string): JsonObject {
   let parsed: unknown;
@@ -79,6 +95,60 @@ export function readOverlay(text: string): Overlay {
   };
 }
 
+export function readLayer(text: string): Layer {
+  const raw = parseYaml(text, `A layer's ${OVERLAY_FILE}`);
+  for (const key of ["name", "description"]) {
+    if (typeof raw[key] !== "string" || raw[key] === "") throw new SchemaBuildError(`A layer's ${OVERLAY_FILE} needs a "${key}".`);
+  }
+  const where = `The ${raw.name} layer's ${OVERLAY_FILE}`;
+  const extra = Object.keys(raw).filter((key) => !LAYER_KEYS.includes(key));
+  if (extra.length > 0) {
+    throw new SchemaBuildError(`${where} has ${extra.map((key) => `"${key}"`).join(", ")}, but a layer only adds: it takes ${LAYER_KEYS.join(", ")}.`);
+  }
+  const steps = stringMap(raw.steps, `${where} steps`);
+  for (const point of Object.keys(steps)) {
+    if (!(HOOK_POINTS as readonly string[]).includes(point)) {
+      throw new SchemaBuildError(`${where} has steps for "${point}", which isn't a hook point. The orchestrator has ${HOOK_POINTS.join(" and ")}.`);
+    }
+  }
+  return { name: raw.name as string, description: raw.description as string, add: stringMap(raw.add, `${where} add`), steps };
+}
+
+function readLayerFiles(files: Files): Layer {
+  const text = files[OVERLAY_FILE];
+  if (text === undefined) throw new SchemaBuildError(`A layer has no ${OVERLAY_FILE}.`);
+  const layer = readLayer(text);
+  const others = Object.keys(files).filter((path) => path !== OVERLAY_FILE);
+  if (others.length > 0) {
+    throw new SchemaBuildError(`The ${layer.name} layer has ${others.join(", ")}; a layer holds only an ${OVERLAY_FILE}.`);
+  }
+  return layer;
+}
+
+function appendText(artifact: JsonObject, addition: string, id: string, baseName: string): void {
+  if (typeof artifact.instruction !== "string") {
+    throw new SchemaBuildError(`OpenSpec's ${baseName} schema has no instruction for "${id}" to add to.`);
+  }
+  artifact.instruction = `${artifact.instruction.trimEnd()}\n\n${addition.trim()}\n`;
+}
+
+function layerSteps(layers: Layer[], coreName: string): string | null {
+  const sections = HOOK_POINTS.flatMap((point) => {
+    const steps = layers.filter((layer) => layer.steps[point] !== undefined);
+    if (steps.length === 0) return [];
+    return [
+      `\`${point}\`, ${HOOK_POINT_WHEN[point]}:`,
+      ...steps.map((layer) => `From the ${layer.name} layer:\n${layer.steps[point]!.trim()}`),
+    ];
+  });
+  if (sections.length === 0) return null;
+  const names = layers.map((layer) => layer.name).join(", ");
+  return [
+    `LAYER STEPS. This schema is ${coreName} with these layers: ${names}. The \`nen:orchestrate\` skill, from the \`nen\` plugin version 0.6.0 or later, runs the steps below in the change worktree, at their hook points, in the order given.`,
+    ...sections,
+  ].join("\n\n");
+}
+
 function artifactsOf(schema: JsonObject, baseName: string): JsonObject[] {
   const artifacts = schema.artifacts;
   if (!Array.isArray(artifacts) || !artifacts.every((artifact) => isObject(artifact) && typeof artifact.id === "string")) {
@@ -95,7 +165,7 @@ function findArtifact(artifacts: JsonObject[], id: string, baseName: string): Js
   return artifact;
 }
 
-export function buildSchema(base: Files, overlayFiles: Files): Files {
+export function buildSchema(base: Files, overlayFiles: Files, layerFiles: Files[] = []): Files {
   const overlayText = overlayFiles[OVERLAY_FILE];
   if (overlayText === undefined) throw new SchemaBuildError(`The overlay has no ${OVERLAY_FILE}.`);
   const overlay = readOverlay(overlayText);
@@ -104,27 +174,39 @@ export function buildSchema(base: Files, overlayFiles: Files): Files {
   const baseSchema = parseYaml(baseText, `OpenSpec's ${overlay.base} ${SCHEMA_FILE}`);
   const artifacts = structuredClone(artifactsOf(baseSchema, overlay.base));
 
+  const layers = layerFiles.map(readLayerFiles);
+  const names = layers.map((layer) => layer.name);
+  const repeated = names.find((name, index) => names.indexOf(name) !== index);
+  if (repeated !== undefined) throw new SchemaBuildError(`The ${repeated} layer is listed twice.`);
+
   for (const [id, addition] of Object.entries(overlay.add)) {
-    const artifact = findArtifact(artifacts, id, overlay.base);
-    if (typeof artifact.instruction !== "string") {
-      throw new SchemaBuildError(`OpenSpec's ${overlay.base} schema has no instruction for "${id}" to add to.`);
-    }
-    artifact.instruction = `${artifact.instruction.trimEnd()}\n\n${addition.trim()}\n`;
+    appendText(findArtifact(artifacts, id, overlay.base), addition, id, overlay.base);
   }
   for (const [id, fields] of Object.entries(overlay.replace)) {
     Object.assign(findArtifact(artifacts, id, overlay.base), fields);
+  }
+  for (const layer of layers) {
+    for (const [id, addition] of Object.entries(layer.add)) {
+      appendText(findArtifact(artifacts, id, overlay.base), addition, id, overlay.base);
+    }
   }
 
   if (!isObject(baseSchema.apply)) {
     throw new SchemaBuildError(`OpenSpec's ${overlay.base} schema has no apply section. Its format changed: update the overlay.`);
   }
+  const apply: JsonObject = { ...baseSchema.apply, ...overlay.apply };
+  const steps = layerSteps(layers, overlay.name);
+  if (steps !== null) {
+    if (typeof apply.instruction !== "string") throw new SchemaBuildError("The schema has no apply instruction for the layers' steps.");
+    apply.instruction = `${apply.instruction.trimEnd()}\n\n${steps}\n`;
+  }
   const schema: JsonObject = {
     ...baseSchema,
-    name: overlay.name,
+    name: layers.length === 0 ? overlay.name : `${overlay.name}-${names.join("-")}`,
     version: overlay.version,
-    description: overlay.description,
+    description: layers.length === 0 ? overlay.description : `${overlay.description}; layers: ${names.join(", ")}`,
     artifacts,
-    apply: { ...baseSchema.apply, ...overlay.apply },
+    apply,
   };
 
   const files: Files = { [SCHEMA_FILE]: toYaml(schema) };
@@ -226,7 +308,16 @@ export type BaseSource = {
 
 export type SchemaStatus = "built" | "updated" | "current" | "removed" | "absent" | "skipped" | "failed";
 export type SchemaOutcome = { name: string; target: string; status: SchemaStatus; message: string };
-export type SyncOptions = { overlaysDir: string; dataDir: string; dryRun: boolean; source: BaseSource };
+export type SyncOptions = {
+  overlaysDir: string;
+  dataDir: string;
+  dryRun: boolean;
+  source: BaseSource;
+  layersDir?: string;
+  combinationsFile?: string;
+};
+
+type Target = { name: string; core: string; layers: string[] };
 
 type Marker = { builtBy: string; base: string; openspec: string; sha256: string };
 
@@ -334,18 +425,49 @@ function removeSchema(name: string, target: string, dryRun: boolean): SchemaOutc
   return { name, target, status: "removed", message: `${dryRun ? "Would remove" : "Removed"} ${target}` };
 }
 
-function buildOne(name: string, overlayDir: string, target: string, options: SyncOptions, version: string): SchemaOutcome {
+export function readCombinations(text: string): { core: string; layers: string[] }[] {
+  const raw = parseYaml(text, COMBINATIONS_FILE);
+  const combinations: { core: string; layers: string[] }[] = [];
+  for (const [core, list] of Object.entries(raw)) {
+    if (!Array.isArray(list)) throw new SchemaBuildError(`${COMBINATIONS_FILE}: "${core}" must be a list of combinations, such as [[docs]].`);
+    for (const layers of list) {
+      if (!Array.isArray(layers) || layers.length === 0 || !layers.every((name) => typeof name === "string" && name !== "")) {
+        throw new SchemaBuildError(`${COMBINATIONS_FILE}: each combination under "${core}" must be a list of layer names, such as [docs].`);
+      }
+      const repeated = layers.find((name, index) => layers.indexOf(name) !== index);
+      if (repeated !== undefined) throw new SchemaBuildError(`${COMBINATIONS_FILE}: a combination under "${core}" lists ${repeated} twice.`);
+      combinations.push({ core, layers: layers as string[] });
+    }
+  }
+  return combinations;
+}
+
+function buildOne(spec: Target, target: string, options: SyncOptions, version: string): SchemaOutcome {
+  const { name, core } = spec;
   const fail = (message: string): SchemaOutcome => ({ name, target, status: "failed", message });
+  const overlayDir = join(options.overlaysDir, core);
+  if (!existsSync(join(overlayDir, OVERLAY_FILE))) return fail(`The harness has no core schema named "${core}" in ${options.overlaysDir}.`);
   const overlayFiles = readFiles(overlayDir);
   let files: Files;
   let base: string;
   try {
     const overlay = readOverlay(overlayFiles[OVERLAY_FILE]);
-    if (overlay.name !== name) return fail(`${join(overlayDir, OVERLAY_FILE)} is named "${overlay.name}", but its folder is "${name}".`);
+    if (overlay.name !== core) return fail(`${join(overlayDir, OVERLAY_FILE)} is named "${overlay.name}", but its folder is "${core}".`);
+    const layerFiles: Files[] = [];
+    for (const layerName of spec.layers) {
+      const layerDir = join(options.layersDir ?? "", layerName);
+      if (options.layersDir === undefined || !existsSync(join(layerDir, OVERLAY_FILE))) {
+        return fail(`The harness has no layer named "${layerName}" in ${options.layersDir ?? "its layers folder"}.`);
+      }
+      const files = readFiles(layerDir);
+      const layer = readLayer(files[OVERLAY_FILE]);
+      if (layer.name !== layerName) return fail(`${join(layerDir, OVERLAY_FILE)} is named "${layer.name}", but its folder is "${layerName}".`);
+      layerFiles.push(files);
+    }
     base = overlay.base;
     const basePath = options.source.locate(base);
     if (basePath === null) return fail(`OpenSpec ${version} has no ${base} schema of its own. Its schemas changed: update the overlay.`);
-    files = buildSchema(readFiles(basePath), overlayFiles);
+    files = buildSchema(readFiles(basePath), overlayFiles, layerFiles);
   } catch (error) {
     if (error instanceof SchemaBuildError) return fail(error.message);
     throw error;
@@ -378,32 +500,53 @@ function buildOne(name: string, overlayDir: string, target: string, options: Syn
   };
 }
 
+function targetsOf(options: SyncOptions, mode: "apply" | "remove"): { targets: Target[]; failure: SchemaOutcome | null } {
+  const targets: Target[] = overlayNames(options.overlaysDir).map((name) => ({ name, core: name, layers: [] }));
+  const file = options.combinationsFile;
+  if (file === undefined || !existsSync(file)) return { targets, failure: null };
+  try {
+    for (const { core, layers } of readCombinations(readFileSync(file, "utf8"))) {
+      targets.push({ name: `${core}-${layers.join("-")}`, core, layers });
+    }
+  } catch (error) {
+    if (!(error instanceof SchemaBuildError)) throw error;
+    const consequence = mode === "apply" ? "No combination was built or taken out." : "Every schema apply built is still taken out.";
+    return { targets, failure: { name: COMBINATIONS_FILE, target: file, status: "failed", message: `${error.message} ${consequence}` } };
+  }
+  return { targets, failure: null };
+}
+
 export function syncSchemas(mode: "apply" | "remove", options: SyncOptions): SchemaOutcome[] {
   const schemasDir = join(options.dataDir, "openspec", "schemas");
-  const overlays = overlayNames(options.overlaysDir);
+  const { targets: all, failure } = targetsOf(options, mode);
+  const targets = failure === null ? all : all.filter((target) => target.layers.length === 0);
+  const names = targets.map((target) => target.name);
   const marked = markedSchemas(schemasDir);
   if (mode === "remove") {
-    return [...new Set([...overlays, ...marked])].sort().map((name) => removeSchema(name, join(schemasDir, name), options.dryRun));
+    const removed = [...new Set([...names, ...marked])].map((name) => removeSchema(name, join(schemasDir, name), options.dryRun));
+    return failure === null ? removed : [failure, ...removed];
   }
 
-  const outcomes = marked
-    .filter((name) => !overlays.includes(name))
-    .map((name) => {
-      const outcome = removeSchema(name, join(schemasDir, name), options.dryRun);
-      return outcome.status === "removed" ? { ...outcome, message: `${outcome.message}, no longer in the harness` } : outcome;
-    });
-  if (overlays.length === 0) return outcomes;
+  const outcomes = failure === null
+    ? marked
+        .filter((name) => !names.includes(name))
+        .map((name) => {
+          const outcome = removeSchema(name, join(schemasDir, name), options.dryRun);
+          return outcome.status === "removed" ? { ...outcome, message: `${outcome.message}, no longer in the harness` } : outcome;
+        })
+    : [failure];
+  if (targets.length === 0) return outcomes;
   const version = options.source.version();
   if (version === null) {
     return [
       ...outcomes,
-      ...overlays.map((name) => ({
-        name,
-        target: join(schemasDir, name),
+      ...targets.map((target) => ({
+        name: target.name,
+        target: join(schemasDir, target.name),
         status: "skipped" as const,
-        message: `Skipped the ${name} schema: OpenSpec isn't installed. Install it and run this again.`,
+        message: `Skipped the ${target.name} schema: OpenSpec isn't installed. Install it and run this again.`,
       })),
     ];
   }
-  return [...outcomes, ...overlays.map((name) => buildOne(name, join(options.overlaysDir, name), join(schemasDir, name), options, version))];
+  return [...outcomes, ...targets.map((target) => buildOne(target, join(schemasDir, target.name), options, version))];
 }
