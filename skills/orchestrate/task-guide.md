@@ -26,6 +26,12 @@ Only your task's: the tests you write, and the tests that already exist for the 
 
 The orchestrator checks out your test commit and runs your test command there: it must fail. So the test commit is the first commit on your branch, and it holds only tests.
 
+A test is worth keeping when it would catch the bug and survive the next refactor:
+- It tests behavior through the public interface the scenario describes: it calls what a caller would call and checks what the caller would see. A test that breaks when an internal function is renamed, with the behavior unchanged, is testing the implementation.
+- Its expected values come from the scenario, or from a worked example you can check by hand, written as literals. An expected value computed the way the code computes it passes by construction, so it can never catch a bug.
+- It checks the result through that same interface, not through a side channel such as a database query or a private field.
+- It mocks only the system's boundaries: external services, the clock, randomness, and a database or file system that can't run in the test. Never the project's own modules: a test against mocks of your own code only tests the mocks.
+
 Rules:
 - Never edit a test just to make it pass. If a test was wrong, fix it, show the red again, and say so in your report.
 - Leave no test skipped or disabled.

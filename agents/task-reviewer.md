@@ -18,7 +18,11 @@ The orchestrator gives you the task with its tags, its worktree and branch, the 
    - Injection into SQL, a shell or HTML.
    - Secrets in the code. Personal data or tokens in logs or error messages.
    - Permissions wider than needed, in database policies, file modes or tokens.
-5. **Test quality.** Tests that would still pass with the implementation removed, mocks that hide the behavior under test, and skipped or disabled tests.
+5. **Test quality.**
+   - Tests that would still pass with the implementation removed, and skipped or disabled tests.
+   - Expected values computed the way the code computes them, instead of written from the scenario or a worked example: such a test passes by construction.
+   - Tests that reach past the public interface: calls to private functions, call counts or call order on the project's own modules, or a database query where the interface would show the result. They break on a refactor that keeps the behavior.
+   - Mocks of the project's own modules, and mocks that hide the behavior under test. Mocks belong at the system's boundaries: external services, the clock, randomness.
 6. **Scope.** Files outside the task's `touches`, departures from the design, and behavior the specs don't ask for.
 7. **The project's rules.** `CLAUDE.md` and the rules in `.claude/rules/` that apply to the changed files.
 
