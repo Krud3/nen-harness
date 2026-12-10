@@ -20,7 +20,7 @@ Only your task's: the tests you write, and the tests that already exist for the 
 
 ## A tdd task
 
-1. **Red.** Write the tests for your task's `scenarios`: at least one per scenario, with the scenario's exact name in the test's name, so the orchestrator can find it. Run them. They must fail because the behavior doesn't exist yet, not because of a typo, a syntax error or a missing import of a file you'll create anyway. A test that passes before the code exists tests nothing: fix it. Keep the command and the failure. Commit the tests alone, with any fixtures or helpers they need and no implementation: `test(<change>): <what it tests>`.
+1. **Red.** Write the tests for your task's `scenarios`: at least one per scenario, with the scenario's exact name in the test's name, so the orchestrator can find it. Run them. They must fail because the behavior doesn't exist yet: for a new module, its missing import is that reason, but a typo or a syntax error in the test isn't. A test that passes before the code exists tests nothing: fix it. Keep the command and the failure. Commit the tests alone, with any fixtures or helpers they need and no implementation: `test(<change>): <what it tests>`.
 2. **Green.** Write the least code that makes those tests pass, and run your tests. Keep the output. Commit: `feat(<change>): <what it does>`, or `fix(...)` for a fix.
 3. **Refactor.** Clean up without changing behavior, with your tests green. If you changed anything, commit: `refactor(<change>): <what>`.
 

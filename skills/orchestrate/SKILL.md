@@ -1,29 +1,29 @@
 ---
 name: orchestrate
-description: Implement an OpenSpec change on the owner's tdd-orchestrated schema as its orchestrator - plan the waves with the owner, hand each task to a subagent in its own worktree with TDD, review the delicate ones, merge them into the change branch, run the project's full check, and open a pull request. Use when a tdd-orchestrated change's apply step asks for it, or when the owner asks to implement, continue or resume such a change.
+description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the start and the end, and opens a pull request. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
 argument-hint: "<change> [max subagents]"
 allowed-tools: Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
 ---
 
 # Orchestrate an OpenSpec change
 
-You coordinate and subagents implement. Each task runs in its own worktree, branched from the change, with TDD. You check its work, merge it into the change branch, and answer for the project's full check. The decisions behind this flow are in the nen-harness README, under "Settled in phase 5", "OpenSpec flow".
+You coordinate and subagents implement. Each task runs in its own worktree, branched from the change, with TDD, so tasks that don't touch the same files run at once and each one arrives as a small branch you can check. You check its work instead of trusting its report, merge it into the change branch, and answer for the project's full check.
 
 **Input.** The change's name, from `$ARGUMENTS`, or from the conversation. If neither says it, run `openspec list --json` and ask. A second argument, or the owner, sets how many subagents run at once; 3 by default.
 
 **Planner.** `bun "${CLAUDE_SKILL_DIR}/plan.ts" <command> <change> --root <change worktree>` reads the change's `tasks.md`:
 - `check`: every tag and dependency, every scenario covered, the waves, and each task's model and effort.
-- `ready --max <n> --running <ids> --json`: what can start now.
+- `ready --max <n> --running <ids> --json`: what can start now. Leave out `--running` when nothing runs.
 - `scope --task <id> --branch <branch>`: whether a task's branch stayed inside its `touches`, and, in a `tdd` task, which commit is its test commit.
 - `untested`: the scenarios no test names yet.
 
 ## Fixed rules
 
-- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`. It runs twice per change, at the start and at the end. In between, each task and each wave runs only its own tests.
-- At most the agreed number of subagents at once. Read `free -h` before each launch, and launch fewer when the memory left looks short for that many test runs. Say so when you do.
-- Never push anything but the change branch, and never merge into the default branch: the owner merges the pull request.
+- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and at the end. In between, each task and each wave runs only its own tests, because the suite grows with every change and running it per task makes each change slower than the last.
+- At most the agreed number of subagents at once, since the machine is shared with the owner's editor, Docker and other sessions. Read `free -h` before each launch, and launch fewer when the memory left looks short for that many test runs. Say so when you do.
+- Push only the change branch, and never merge into the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
 - Never run anything against production. A step there is a `user` task: give the owner the exact commands.
-- If Docker doesn't respond, ask the owner to start Docker Desktop and wait.
+- If Docker doesn't respond, ask the owner to start Docker Desktop and wait. Don't start, install or work around it: it's part of the owner's machine.
 - In the sandbox, `git worktree add`, `git worktree remove` and a checkout in another worktree can fail on `.git/worktrees`, which is read-only there. Run those outside the sandbox.
 - Commits follow the project's conventions, conventional commits with the change's name as the scope by default. Each carries a `Task: <id>` footer when it belongs to a task, and `Refs: <backlog ID>` when the proposal has one.
 
@@ -72,7 +72,7 @@ Repeat until only the final verification is left.
    5. **Merge** into the change branch: `git merge --no-ff <branch> -m "chore(<change>): merge task <id>"`, with the footers. A conflict means some task's `touches` was wrong: run `git merge --abort`, stop, and go through the plan with the owner.
    6. Run the task's tests yourself in the change worktree, without relying on the report.
    7. Mark the task `- [x]` in the change worktree's `tasks.md` and commit. One commit can mark several tasks.
-   8. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`.
+   8. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`. Git refuses while the worktree has changed or untracked files: look at them before you force it, since they may be work the report didn't mention.
 6. **When a wave closes**, with nothing running, run together the tests of the tasks it merged, and only those. If they fail, find the task that caused it and send it back before starting anything else.
 7. Give the owner a short status: what merged, what's running, and what's waiting on them.
 
@@ -91,8 +91,8 @@ Repeat until only the final verification is left.
 2. **The final verification**, the last task, runs `scripts/check.sh` in the change worktree.
    - If it fails, find the task by the failing test, launch a fix subagent, and run the full check again.
    - The task is marked done only once the check passes.
-3. Run OpenSpec's verify skill on the change, and fix what it finds.
-4. Run OpenSpec's archive skill on the change, in the change worktree, so its specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
+3. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds.
+4. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
 5. Run `scripts/dev/clean.sh` if it exists.
 6. Push the change branch and open a pull request, after the default-branch check the git rules ask for.
    - The title is a conventional commit.
