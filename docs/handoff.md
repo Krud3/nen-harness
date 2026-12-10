@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 5's Context7 item done, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 5's Context7 item done and the OpenSpec flow designed, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -25,9 +25,13 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - Done when the existing personal skills worth keeping become hatsus, and the base enables Context7's plugin.
 - Scope and order, approved by the owner on 2026-12-09, in the README under "Settled in phase 5":
   1. Context7, done on 2026-12-09. The base enables `context7@claude-plugins-official` and allows its tools, merged in pull request #19, and blocks the `claude.ai context7` connector, on the `context7-connector` branch: the owner chose the block on 2026-12-09 over removing the connector from claude.ai or keeping both. On WSL the plugin is signed in, the user-level server and its key are gone, and `~/.claude/rules/context7.md` and the personal `context7-mcp` skill are in `~/.local/share/nen/backup/2026-12-09/`: the owner chose on 2026-12-09 to keep only [user/rules/docs.md](../user/rules/docs.md), with the server's own instructions. After the merge, `bun scripts/apply.ts` from the main checkout adds the block.
-  2. The OpenSpec flow as a hatsu: one general version of gestion-emhm's `tdd-orquestado` schema and piti's `flujo-de-trabajo.md` with its custom `/opsx:apply`, with the items under "Carried to later phases". Its design goes one decision at a time.
+  2. The OpenSpec flow as a hatsu, designed with the owner on 2026-12-09, in the README under "OpenSpec flow": the schema `tdd-orchestrated` plans and the `/nen:orchestrate` hatsu applies. Build order, approved the same day:
+     1. Plugin `0.4.0`: the schema in `user/openspec/schemas/`, its link from `apply.ts`, and `plan.ts`.
+     2. Plugin `0.5.0`: the hatsu, its task guide, the `task-reviewer` agent, `worktree.baseRef: "head"` in the base, and the kit's switch to the schema.
+     3. A trial on a throwaway repo, with two tasks in parallel and one through review.
+     4. gestion-emhm and piti, each as a change in its repo, when the owner chooses.
   3. `humanizador` as `/nen:humanizador`, after a review with the owner, then `security-audit`, once the owner says where it came from: if someone else wrote it, its license decides whether this public repo can carry it.
-- Start the next session here: item 2, its design, one decision at a time.
+- Start the next session here: item 2, plugin `0.4.0`.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
@@ -89,12 +93,7 @@ Decided or raised during phases 1 to 4, to pick up when the roadmap gets there.
 - **Per project, outside the kit:**
   - From phase 3: read access to production follows the README pattern, built per project as a change in that project's repo. SAPERE comes first: a key restricted on its droplet, a Postgres role with only read rights, views without personal fields. Today SAPERE and gestion-emhm are reached only by SSH as `deploy` (`~/.ssh/sapere_deploy`, `~/.ssh/gestion_deploy`), and their secrets live only on the droplets. `~/.ssh/azure` is for Azure DevOps.
 - **Phase 5, hatsus:**
-  - The owner's OpenSpec flow becomes the first hatsu. Each task carries a model tag next to its effort tag, chosen with criteria based on Anthropic's measurements, and the wave plan shows both for approval. The flow also covers:
-    - TDD proof: a new test fails against the old code.
-    - Reproducing review findings.
-    - Docs and specs in the same pull request as the change.
-    - The backlog mapping: one backlog item is one change, and its ID goes in the proposal, branch, commits and pull request.
-    - From phase 4: the owner's schema, `tdd-orquestado` made general, linked by `apply.ts` into OpenSpec's user folder; the dev scripts at the start and end of each change; a check of free memory before each wave of subagents.
+  - The OpenSpec flow, designed on 2026-12-09: every item carried here is in the README under "OpenSpec flow".
   - From phase 4: piti's eight OpenSpec project skills share their names with the ones `openspec init` put on the machine on 2026-12-09, and a personal skill wins over a project one of the same name ([skills](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)). Seven are stock skills, so nothing is lost there, and SAPERE and gestion-emhm have only stock ones. But piti's `openspec-apply-change` is the owner's orchestrator, so when Claude picks the skill on its own in piti, it gets the stock one; piti's `/opsx:apply` command still runs the orchestrator. The owner chose on 2026-12-09 to leave it until the hatsu replaces piti's flow, rather than rename the skill only to drop it later: until then, use `/opsx:apply` in piti. Read from the docs and the files, not seen in a piti session.
   - `humanizador` stays invocable by Claude, as it is today.
 - **Other repos, not this one:** a few candidate rules belong in specific repos' own `CLAUDE.md`, such as not compiling LaTeX where the editor builds on save.
