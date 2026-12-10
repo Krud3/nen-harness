@@ -34,7 +34,7 @@ function repo(files: Record<string, string> = {}, remote = "git@github.com:someo
   return root;
 }
 
-const ready: Tools = { has: () => true, openspecVersion: () => "2.3.0" };
+const ready: Tools = { has: () => true, openspecVersion: () => "2.3.0", schemaBuilt: () => true };
 
 function adds(items: Item[]): string[] {
   return items.flatMap((item) => (item.kind === "add" ? [item.target] : []));
@@ -232,13 +232,13 @@ group("CI workflow", () => {
 
 group("tools and judgment calls", () => {
   test("a missing gitleaks and an old OpenSpec are reported", () => {
-    const text = notes(planKit(repo(), { has: (name) => name !== "gitleaks", openspecVersion: () => "1.3.0" }));
+    const text = notes(planKit(repo(), { ...ready, has: (name) => name !== "gitleaks", openspecVersion: () => "1.3.0" }));
     expect(text).toContain("gitleaks isn't installed");
     expect(text).toContain("2.1");
   });
 
   test("a missing OpenSpec is reported", () => {
-    expect(notes(planKit(repo(), { has: (name) => name !== "openspec", openspecVersion: () => undefined }))).toContain(
+    expect(notes(planKit(repo(), { ...ready, has: (name) => name !== "openspec", openspecVersion: () => undefined }))).toContain(
       "OpenSpec isn't installed",
     );
   });
@@ -250,12 +250,37 @@ group("tools and judgment calls", () => {
     expect(text).not.toContain("openspec init");
   });
 
-  test("an OpenSpec setup with context and vision needs nothing", () => {
+  test("an OpenSpec setup on the flow's schema, with context and vision, needs nothing", () => {
     const root = repo({
-      "openspec/config.yaml": "schema: spec-driven\ncontext: |\n  Vision: openspec/context/vision.md\n",
+      "openspec/config.yaml": "schema: tdd-orchestrated\ncontext: |\n  Vision: openspec/context/vision.md\n",
       "openspec/context/vision.md": "# Vision\n",
     });
     expect(notes(planKit(root, ready))).not.toContain("OpenSpec");
+    expect(notes(planKit(root, ready))).not.toContain("schema");
+  });
+
+  test("a combination of the flow's schema with layers needs nothing", () => {
+    const root = repo({
+      "openspec/config.yaml": "schema: tdd-orchestrated-docs\ncontext: |\n  Vision: openspec/context/vision.md\n",
+      "openspec/context/vision.md": "# Vision\n",
+    });
+    expect(notes(planKit(root, ready))).not.toContain("schema");
+  });
+
+  test("an OpenSpec setup on another schema is reported, without moving it", () => {
+    for (const config of ["schema: spec-driven\n", "context: |\n  Vision: openspec/context/vision.md\n"]) {
+      const root = repo({ "openspec/config.yaml": config, "openspec/context/vision.md": "# Vision\n" });
+      const text = notes(planKit(root, ready));
+      expect(text).toContain("uses the spec-driven schema");
+      expect(text).toContain("a new repo sets schema: tdd-orchestrated");
+      expect(read(root, "openspec/config.yaml")).toBe(config);
+    }
+  });
+
+  test("a machine without the flow's schema built is told how to build it", () => {
+    const text = notes(planKit(repo(), { ...ready, schemaBuilt: () => false }));
+    expect(text).toContain("tdd-orchestrated OpenSpec schema isn't built on this machine");
+    expect(text).toContain("bun scripts/apply.ts");
   });
 
   test("leftovers from OpenSpec before 1.0 are reported, since init removes them without asking", () => {

@@ -65,7 +65,9 @@ Show each diff before writing it.
 - **OpenSpec:** if it isn't set up:
   - If the dry run reported leftovers from OpenSpec before 1.0, show the owner each file and block it names, since init removes them without asking. Run init only with the owner's OK.
   - Run `openspec init --tools claude`. Add `--scope project` for a shared repo, and `--language "<language>"` for a project that isn't in English: it writes the language lines into the `context`. On the machine scope, init writes the skills to `~/.agents/skills/` and `~/.claude/skills/`, outside the repo, so run it outside the sandbox.
-  - Point the `context` in `openspec/config.yaml` at `openspec/context/vision.md` with a line of text, under any language lines, and start that file from `${CLAUDE_SKILL_DIR}/templates/vision.template.md`, in the project's language. Leave `schema: spec-driven` until the owner's schema ships.
+  - Point the `context` in `openspec/config.yaml` at `openspec/context/vision.md` with a line of text, under any language lines, and start that file from `${CLAUDE_SKILL_DIR}/templates/vision.template.md`, in the project's language.
+  - Set `schema: tdd-orchestrated` in `openspec/config.yaml`: the owner's flow, whose changes `/nen:orchestrate` applies. If the dry run says the schema isn't built on this machine, the owner runs `bun scripts/apply.ts` from a nen-harness clone first.
+- **OpenSpec on another schema:** in a repo that already uses OpenSpec, the dry run reports a schema other than `tdd-orchestrated`. Tell the owner and leave it: moving a repo with work under way is a change in that repo, and each change keeps the schema it started with.
 - **Default branch:** if the repo has no remote yet, skip this: the git rules run the check before the first push. Otherwise run `gh ruleset check --default`. If nothing protects it, draft the steps for the owner: a ruleset with no deletion, no force push, a pull request with 0 approvals, and `Check`, the job in `check.yml`, as a required status check. Don't change the setting yourself.
 
 ## 5. Finish
