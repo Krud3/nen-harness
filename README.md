@@ -374,10 +374,15 @@ Settled in phase 5, from 2026-12-09:
     - the file stays the only switch, where a layer would have a repo choose twice, the file and a schema, and the two could disagree;
     - it adds no combinations;
     - the check needs no hook step, since the test runs before the merge.
-  - **Still open, one at a time:**
-    - the check: Claude Code doesn't enforce rules ([.claude directory](https://code.claude.com/docs/en/claude-directory)), so a test of the dependency direction is proposed, a table of the parts and what each may depend on, with hexagonal as one preset, and judgment calls left to `nen:task-reviewer`;
-    - the hexagonal template's content;
-    - the test for each stack, which needs each repo's backend stack.
+  - **The check.** Claude Code doesn't enforce rules ([.claude directory](https://code.claude.com/docs/en/claude-directory)), so a plain test checks the dependency direction.
+    - The kit adapts it from a template to the project's test runner and folders, as it does the raw color test, and it adds no dependency.
+    - The table of parts and what each may depend on lives in the test. Hexagonal is one preset, and for a framework's architecture the table is optional, per repo.
+    - `architecture.md` names the test's command, so the task guide and `scripts/check.sh` find it there. A repo that already uses an import-boundary tool keeps it, and `architecture.md` names that tool's command instead.
+    - The template handles path aliases and re-exports, since a plain test reads import lines.
+    - What needs judgment, such as business logic in a controller, goes to `nen:task-reviewer` through the rule.
+
+    The owner chose this on 2026-12-10 over the stack's own import-boundary tool in every repo, which reads aliases and re-exports natively but adds a dependency to each project and differs per language, and over the reviewer alone, which runs only on tasks at `high` effort or more.
+  - **Still open, one at a time:** the hexagonal rule template, then the test template.
 
 ## Docs
 
