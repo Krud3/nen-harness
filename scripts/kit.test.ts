@@ -631,17 +631,24 @@ group("architecture test reference", () => {
     expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → adapters/driven ("@/orders/adapters/driven/client")');
   });
 
-  test("lets the application import built-in modules and allowed packages only", () => {
+  test("lets the application import six pure built-in modules and the allowed modules only", () => {
     const files = {
-      "src/orders/application/place-order.ts": 'import { randomUUID } from "node:crypto";\nimport { Decimal } from "decimal.js/decimal";\nimport { z } from "zod";\n',
+      "src/orders/application/place-order.ts":
+        'import { join } from "node:path";\nimport { format } from "util";\nimport { strict } from "node:assert/strict";\nimport { randomUUID } from "node:crypto";\nimport { readFileSync } from "fs";\nimport { Database } from "bun:sqlite";\nimport { Decimal } from "decimal.js/decimal";\nimport { z } from "zod";\n',
     };
     const strict = runTest(backendProject(files));
     expect(strict.status).not.toBe(0);
-    expect(strict.stderr).toContain('src/orders/application/place-order.ts:2: application → package ("decimal.js/decimal")');
-    expect(strict.stderr).toContain('src/orders/application/place-order.ts:3: application → package ("zod")');
-    expect(strict.stderr).not.toContain("node:crypto");
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:4: application → built-in ("node:crypto")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:5: application → built-in ("fs")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:6: application → built-in ("bun:sqlite")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:7: application → package ("decimal.js/decimal")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:8: application → package ("zod")');
+    for (const pure of ['("node:path")', '("util")', '("node:assert/strict")']) expect(strict.stderr).not.toContain(pure);
 
-    const allowed = runTest(backendProject(files, [["PACKAGES_THE_APPLICATION_MAY_IMPORT: string[] = []", 'PACKAGES_THE_APPLICATION_MAY_IMPORT: string[] = ["decimal.js", "zod"]']]));
+    const allowed = runTest(
+      backendProject(files, [['"node:buffer"]', '"node:buffer", "node:crypto", "fs", "bun:sqlite", "decimal.js", "zod"]']]),
+    );
+    expect(allowed.stderr).toContain("2 pass");
     expect(allowed.status).toBe(0);
   });
 
