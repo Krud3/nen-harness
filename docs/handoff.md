@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 5's Context7 item done, the OpenSpec flow designed and its plugin `0.4.0` built, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-09, with phase 5's Context7 item done, the OpenSpec flow designed, its plugin `0.4.0` merged and its layer model designed, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -26,12 +26,13 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-09
 - Scope and order, approved by the owner on 2026-12-09, in the README under "Settled in phase 5":
   1. Context7, done on 2026-12-09. The base enables `context7@claude-plugins-official` and allows its tools, merged in pull request #19, and blocks the `claude.ai context7` connector, on the `context7-connector` branch: the owner chose the block on 2026-12-09 over removing the connector from claude.ai or keeping both. On WSL the plugin is signed in, the user-level server and its key are gone, and `~/.claude/rules/context7.md` and the personal `context7-mcp` skill are in `~/.local/share/nen/backup/2026-12-09/`: the owner chose on 2026-12-09 to keep only [user/rules/docs.md](../user/rules/docs.md), with the server's own instructions. After the merge, `bun scripts/apply.ts` from the main checkout adds the block.
   2. The OpenSpec flow as a hatsu, designed with the owner on 2026-12-09, in the README under "OpenSpec flow": the schema `tdd-orchestrated` plans and the `/nen:orchestrate` hatsu applies. Build order, approved the same day:
-     1. Plugin `0.4.0`, on the `plan-schema` branch: the schema's additions in `user/openspec/schemas/tdd-orchestrated/`, its build in `apply.ts` through [scripts/schema-build.ts](../scripts/schema-build.ts), and [skills/orchestrate/plan.ts](../skills/orchestrate/plan.ts), with no `SKILL.md` yet. The owner chose on 2026-12-09 to build the schema on each machine from the installed OpenSpec's `spec-driven`, instead of linking a copy, so upgrades come in and the repo carries no OpenSpec text. Tested in `scripts/schema-build.test.ts` and `scripts/plan.test.ts`: 190 tests across `scripts/`. The build from OpenSpec 2.3.0 passed `openspec schema validate` in a temporary data folder, and a throwaway change with it counted only the task checkboxes. After the merge, `bun scripts/apply.ts` from the main checkout builds it on WSL.
-     2. Plugin `0.5.0`: the hatsu, its task guide, the `task-reviewer` agent, `worktree.baseRef: "head"` in the base, and the kit's switch to the schema.
+     1. Plugin `0.4.0`, merged in pull request #22 on 2026-12-09: the schema's additions in `user/openspec/schemas/tdd-orchestrated/`, its build in `apply.ts` through [scripts/schema-build.ts](../scripts/schema-build.ts), and [skills/orchestrate/plan.ts](../skills/orchestrate/plan.ts), with no `SKILL.md` yet. The owner chose on 2026-12-09 to build the schema on each machine from the installed OpenSpec's `spec-driven`, instead of linking a copy, so upgrades come in and the repo carries no OpenSpec text. Tested in `scripts/schema-build.test.ts` and `scripts/plan.test.ts`: 190 tests across `scripts/`. The build from OpenSpec 2.3.0 passed `openspec schema validate` in a temporary data folder, and a throwaway change with it counted only the task checkboxes. `bun scripts/apply.ts` from the main checkout builds it on WSL; not run yet.
+     2. Plugin `0.5.0`: the hatsu, its task guide, the `task-reviewer` agent, `worktree.baseRef: "head"` in the base, and the kit's switch to the schema. The orchestrator is laid out so the two hook points of the layer model slot in later.
      3. A trial on a throwaway repo, with two tasks in parallel and one through review.
-     4. gestion-emhm and piti, each as a change in its repo, when the owner chooses.
+     4. Plugin `0.6.0`: layers, from the layer model the owner designed on 2026-12-09, in the README under "Layers": `tdd-orchestrated` stays the core, each layer is one folder in `user/openspec/layers/` that only adds, `combinations.yaml` lists the combinations `apply.ts` builds, and the orchestrator gets the `after-task` and `before-final` hook points. It ships with the first layer, `docs`, and its `nen:doc-writer` agent, designed with the owner after the `0.5.0` trial, then tried on a throwaway repo.
+     5. gestion-emhm and piti, each as a change in its repo, when the owner chooses.
   3. `humanizador` as `/nen:humanizador`, after a review with the owner, then `security-audit`, once the owner says where it came from: if someone else wrote it, its license decides whether this public repo can carry it.
-- Start the next session here: item 2, plugin `0.5.0`, once `0.4.0` is merged and applied on WSL.
+- Start the next session here: item 2, plugin `0.5.0`. Before it, the owner runs `bun scripts/apply.ts` from the main checkout, after a `git pull`, so WSL has the schema.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
