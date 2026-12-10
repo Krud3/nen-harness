@@ -28,6 +28,13 @@ One question at a time, each with a recommendation:
 - **Stack.** The commands CI runs, in order: lint, typecheck, build and the full test suite, for every part of the project. What `check.yml` has to set up before them, such as Bun or Python. How many workers the test runner may use.
 - **Stack variants**, which set the flags for step 3:
   - **A frontend:** the globs of its files, one `--frontend` each.
+  - **A backend:** the globs of its files, one `--backend` each, and the architecture it follows, `--architecture`. Whatever the repo picks wins over the kit's default, so recommend from what the backend is:
+    - `framework` when a framework already sets the structure, such as Django or NestJS: putting hexagonal on top would fight it.
+    - `hexagonal` when nothing sets the structure and the backend has business logic worth isolating, rules that decide something beyond storing and fetching rows. In this flow it pays off: in-memory adapters let most `tdd` tasks run without the shared database, each part's folder gives tasks files that don't overlap, and a test catches the main violation on every task.
+    - `framework` when there is one, or `other`, for a thin CRUD backend, or one whose logic lives in the database, such as row-level security policies and SQL functions. Hexagonal's ports, mapping and in-memory fakes would protect little there, and logic in the database sits outside the hexagon.
+    - `other` for another architecture the owner wants, such as layered or vertical slices, with or without a framework.
+
+    Give the reason with the recommendation: it goes in the decision log. If the dry run found `.claude/rules/architecture.md` already in place, the repo has chosen: leave it.
   - **A backend in Docker:** `--docker`.
   - **Local services the tests need**, such as a database: `--dev`. A stack whose own CLI drives Docker, such as Supabase's, also needs that CLI in `sandbox.excludedCommands`: add it to `.claude/settings.json` with the owner.
   - **Plugins the project needs**, such as `vercel@claude-plugins-official` for a repo that deploys to Vercel: one `--plugin` each.
@@ -41,7 +48,7 @@ One question at a time, each with a recommendation:
 With the owner's OK, and the flags the stack variants chose, before the repo:
 
 ```bash
-bun "${CLAUDE_SKILL_DIR}/kit.ts" --write [--frontend <glob>]... [--docker] [--dev] [--plugin <id>]... $ARGUMENTS
+bun "${CLAUDE_SKILL_DIR}/kit.ts" --write [--frontend <glob>]... [--backend <glob>... --architecture <name>] [--docker] [--dev] [--plugin <id>]... $ARGUMENTS
 ```
 
 The sandbox protects `.claude/settings.json`. If the output says a write was blocked, run the same command again outside the sandbox.
@@ -54,6 +61,17 @@ Show each diff before writing it.
 - **Frontend**, with `--frontend`:
   - For a project that isn't in English, translate `.claude/rules/frontend.md`, keeping its `paths:`.
   - Write the raw color test for the project's runner and folders, starting from `${CLAUDE_SKILL_DIR}/templates/no-raw-colors.template.ts`: a `bun:test` file in `tests/`, for `src/` with the theme in `src/theme/`. Make sure `scripts/check.sh` runs it, and run it once: it passes, or it lists the raw colors to move into the theme.
+- **Backend architecture**, with `--architecture`. Task subagents, the reviewer and each change's design all read `.claude/rules/architecture.md`, so it has to say exactly what this backend follows.
+  - **hexagonal:** fill in the rule's placeholders: the startup file, the layout line, whether each module has the parts' folders or they sit at the backend's root, and the test's command and file. For a project that isn't in English, translate the prose, keeping `paths:`, the folder names and the code: the folders keep their English names in every project, so the test and the reviewer see the same names everywhere.
+  - **The test,** for hexagonal: start from `${CLAUDE_SKILL_DIR}/templates/architecture.template.ts`, a `bun:test` file in `tests/`.
+    - Set `BACKEND`, `STARTUP`, relative to `BACKEND`, and `TSCONFIG`.
+    - Each module added to `MODULES_THE_APPLICATION_MAY_IMPORT` is one the hexagon depends on, such as a money or validation library, so add only what the owner agrees to. Built-in modules that reach the file system, the network, a database or the shell stay out: that's a driven adapter's job.
+    - `EXCEPTIONS` takes files or folders, relative to `BACKEND`, that belong to no part, such as generated code.
+    - The template doesn't follow `extends` in `tsconfig.json`: if the aliases live in an extended file, point `TSCONFIG` at it. A catch-all `"*"` alias makes every package look like a backend file.
+    - For another runner, such as pytest, write the same two checks in its language: every backend file belongs to a part, and imports point into the application. If the project already uses an import-boundary tool, keep it and name its command in the rule instead.
+    - Run it once. On a backend whose code doesn't follow the rule yet, it fails: show the owner what it lists. Moving that code is a change in the repo, which adds the test to `scripts/check.sh` once it passes. Otherwise make sure `scripts/check.sh` runs it now.
+  - **framework or other:** the kit wrote a stub. Write it with the owner, in the project's language: the architecture, its parts and their folders, what each part may depend on, and where framework code goes. For a framework, say to follow its conventions and list only the project's own additions. A test is optional: when the owner wants boundaries enforced, adapt the template's parts and table, and name its command in the rule.
+  - **Decision log:** record the architecture and its reason in `openspec/context/vision.md`, once the OpenSpec step below has started it.
 - **Dev scripts**, with `--dev`: replace each script's "no steps yet" lines with the project's commands, and keep the frame around them. gestion-emhm's scripts are the reference:
   - `up.sh` runs `docker compose up -d --wait` and the migrations.
   - `test.sh` runs the tests in a throwaway container, `docker compose run --rm --no-deps`, against `$TEST_DB_NAME`, which the project's test settings read. Cap the test runner's workers.
