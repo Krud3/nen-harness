@@ -331,7 +331,7 @@ function openspecItems(root: string): Item[] {
     if (schema !== FLOW_SCHEMA && !schema.startsWith(`${FLOW_SCHEMA}-`)) {
       items.push({
         kind: "note",
-        text: `openspec/config.yaml uses the ${schema} schema. The owner's flow is ${FLOW_SCHEMA}: a new repo sets schema: ${FLOW_SCHEMA}. Moving a repo with work under way is a change of its own, the owner's call; each change keeps the schema it started with.`,
+        text: `openspec/config.yaml uses the ${schema} schema. The owner's flow is ${FLOW_SCHEMA}: a new repo sets schema: ${FLOW_SCHEMA}, or one of its combinations with layers, such as ${FLOW_SCHEMA}-docs. Moving a repo with work under way is a change of its own, the owner's call; each change keeps the schema it started with.`,
       });
     }
   }
