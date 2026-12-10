@@ -6,12 +6,14 @@ import { dirname, join } from "node:path";
 import {
   checkChange,
   conflict,
+  covered,
   findUntested,
   isTestPath,
   nextLaunch,
   parseTasks,
   pathsOverlap,
   readScenarios,
+  taskScope,
   type Task,
 } from "../skills/orchestrate/plan.ts";
 
@@ -432,6 +434,64 @@ group("findUntested", () => {
   });
 });
 
+group("covered", () => {
+  const cases: [string, string[], boolean][] = [
+    ["src/a.ts", ["src/a.ts"], true],
+    ["src/a.ts", ["src"], true],
+    ["src/a.ts", ["src/**"], true],
+    ["src/lib/a.ts", ["src/*.ts"], false],
+    ["src/ab.ts", ["src/a"], false],
+    ["docs/x.md", ["src/**", "docs/*.md"], true],
+    ["README.md", [], false],
+  ];
+  for (const [file, touches, expected] of cases) {
+    test(`${file} in [${touches.join(", ")}]: ${expected}`, () => expect(covered(file, touches)).toBe(expected));
+  }
+});
+
+group("taskScope", () => {
+  function changeWithTask(commits: [string, Record<string, string>][]): string {
+    const root = writeFiles(temp("plan-scope-"), { "src/base.ts": "base\n" });
+    git(root, "init", "-q", "-b", "change");
+    git(root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "add", ".");
+    git(root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "base");
+    git(root, "checkout", "-q", "-b", "task");
+    for (const [subject, files] of commits) {
+      writeFiles(root, files);
+      git(root, "add", ".");
+      git(root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", subject);
+    }
+    git(root, "checkout", "-q", "change");
+    return root;
+  }
+
+  test("passes a tdd task whose test commit comes first and that stays inside its touches", () => {
+    const root = changeWithTask([
+      ["test(demo): cover login", { "src/login.test.ts": "t" }],
+      ["feat(demo): log in", { "src/login.ts": "f" }],
+    ]);
+    const scope = taskScope(root, task("1.1", { touches: ["src/login*.ts"] }), "task");
+    expect(scope.files).toEqual(["src/login.test.ts", "src/login.ts"]);
+    expect(scope.outside).toEqual([]);
+    expect(scope.commits.map((commit) => commit.subject)).toEqual(["test(demo): cover login", "feat(demo): log in"]);
+    expect(scope.testsFirst).toBe(true);
+    expect(scope.testCommit).toBe(scope.commits[0].hash);
+  });
+
+  test("lists files outside the touches and a tdd task without its test commit first", () => {
+    const root = changeWithTask([["feat(demo): log in", { "src/login.ts": "f", "package.json": "{}" }]]);
+    const scope = taskScope(root, task("1.1", { touches: ["src/**"] }), "task");
+    expect(scope.outside).toEqual(["package.json"]);
+    expect(scope.testsFirst).toBe(false);
+    expect(scope.testCommit).toBeNull();
+  });
+
+  test("doesn't ask other task types for a test commit", () => {
+    const root = changeWithTask([["chore(demo): config", { "config.json": "{}" }]]);
+    expect(taskScope(root, task("1.1", { type: "infra", touches: ["config.json"] }), "task")).toMatchObject({ outside: [], testsFirst: null });
+  });
+});
+
 group("plan.ts command", () => {
   function change(groups: Record<string, TaskSpec[]>, spec = "## ADDED Requirements\n#### Scenario: s\n"): string {
     const root = writeFiles(temp("plan-cli-"), {
@@ -493,6 +553,24 @@ group("plan.ts command", () => {
     expect(run(root, "untested", "demo", "--task", "1.1").status).toBe(1);
     writeFiles(root, { "tests/c.test.ts": 'test("s", () => {});' });
     expect(run(root, "untested", "demo", "--task", "1.1").status).toBe(0);
+  });
+
+  test("scope checks a task branch from the change's worktree", () => {
+    const root = change(sound);
+    git(root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "add", ".");
+    git(root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "plan");
+    git(root, "checkout", "-q", "-b", "task-1.1");
+    writeFiles(root, { "a": "x", "b": "y" });
+    git(root, "add", "a", "b");
+    git(root, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "test(demo): a");
+    git(root, "checkout", "-q", "-");
+    const result = run(root, "scope", "demo", "--task", "1.1", "--branch", "task-1.1");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("Changed outside its touches:\n  b");
+    const output = JSON.parse(run(root, "scope", "demo", "--task", "1.1", "--branch", "task-1.1", "--json").stdout);
+    expect(output).toMatchObject({ ok: false, outside: ["b"], testsFirst: true });
+    expect(run(root, "scope", "demo", "--task", "1.1").status).toBe(2);
+    expect(run(root, "scope", "demo", "--task", "1.1", "--branch", "missing").status).toBe(2);
   });
 
   test("usage errors exit 2 and a missing change exits 1", () => {

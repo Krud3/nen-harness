@@ -16,6 +16,7 @@ A portable Claude Code setup for one person. Skills, hooks, instructions and per
 - Follow Anthropic's official documentation. Check every Claude Code fact against the docs at code.claude.com in the same session, before it goes into the repo, and link the source next to it. Context7 indexes those docs as `/websites/code_claude`.
 - Respect what a machine already has. Detect the existing setup and merge with it; never overwrite it.
 - Repo files and docs are in English, and so is the chat with the owner, even when they write in Spanish: they want the practice.
+- Write or change a hatsu with the `skill-creator` skill, from the `skill-creator@claude-plugins-official` plugin the base enables, as the owner settled on 2026-12-09. Follow its writing guide. Run its trigger evals on the description when Claude picks the hatsu on its own, and its output evals where one run is cheap. A hatsu whose run is a whole workflow, like `/nen:orchestrate`, gets a trial on a throwaway repo as its eval. Keep its workspace outside the repo, in the session's scratch folder, not next to the skill in `skills/`.
 - The owner uses Bun, not npm or pip. Harness scripts are TypeScript for Bun, with no dependencies. Ask about the rest of the stack instead of guessing.
 - The owner codes in WSL (Ubuntu), and that is where their real Claude Code config lives.
 

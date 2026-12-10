@@ -1,0 +1,135 @@
+---
+name: orchestrate
+description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the start and the end, and opens a pull request. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
+argument-hint: "<change> [max subagents]"
+allowed-tools: Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
+---
+
+# Orchestrate an OpenSpec change
+
+You coordinate and subagents implement. Each task runs in its own worktree, branched from the change, with TDD, so tasks that don't touch the same files run at once and each one arrives as a small branch you can check. You check its work instead of trusting its report, merge it into the change branch, and answer for the project's full check.
+
+**Input.** The change's name, from `$ARGUMENTS`, or from the conversation. If neither says it, run `openspec list --json` and ask. A second argument, or the owner, sets how many subagents run at once; 3 by default.
+
+**Planner.** `bun "${CLAUDE_SKILL_DIR}/plan.ts" <command> <change> --root <change worktree>` reads the change's `tasks.md`:
+- `check`: every tag and dependency, every scenario covered, the waves, and each task's model and effort.
+- `ready --max <n> --running <ids> --json`: what can start now. Leave out `--running` when nothing runs.
+- `scope --task <id> --branch <branch>`: whether a task's branch stayed inside its `touches`, and, in a `tdd` task, which commit is its test commit.
+- `untested`: the scenarios no test names yet.
+
+## Fixed rules
+
+- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and at the end. In between, each task and each wave runs only its own tests, because the suite grows with every change and running it per task makes each change slower than the last.
+- At most the agreed number of subagents at once, since the machine is shared with the owner's editor, Docker and other sessions. Read `free -h` before each launch, and launch fewer when the memory left looks short for that many test runs. Say so when you do.
+- Push only the change branch, and never merge into the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
+- Never run anything against production. A step there is a `user` task: give the owner the exact commands.
+- If Docker doesn't respond, ask the owner to start Docker Desktop and wait. Don't start, install or work around it: it's part of the owner's machine.
+- Once you enter the change worktree, Claude Code holds your git commands to it: it refuses `git -C` into the main checkout or another worktree, and git inside a compound command it can't check ([worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)). Run git as plain, separate commands from the change worktree. `git diff <change branch>...<task branch>`, `git merge` and `git worktree remove <path>` work from there; read a task's files with the Read tool.
+- In the sandbox, `.git/config` and `.git/worktrees` are read-only, so `git worktree add`, `git worktree remove` and `git branch -d` on a branch with config entries can fail there. Run those outside the sandbox.
+- Commits follow the project's conventions, conventional commits with the change's name as the scope by default. Each carries a `Task: <id>` footer when it belongs to a task, and `Refs: <backlog ID>` when the proposal has one.
+
+## 1. Start
+
+1. From the repo's main checkout, run `openspec status --change <change> --json` and `openspec instructions apply --change <change> --json`.
+   - If `schemaName` isn't `tdd-orchestrated` or a combination starting with it, stop: the change uses OpenSpec's own apply.
+   - If `state` is `blocked`, artifacts are missing: suggest finishing them, and stop.
+   - If it's `all_done`, go to step 4, Finish.
+2. Read the `contextFiles`: proposal, specs, design and tasks. If the proposal's first line is `Backlog: <ID>`, the ID goes in the branch name, the `Refs:` footers and the pull request.
+3. The project needs `scripts/check.sh`. Without it, stop and propose `/nen:kit` first. The settings in effect need `worktree.baseRef` set to `"head"`, as the nen-harness base sets it: read `~/.claude/settings.json` and the project's `.claude/settings.json` and `.claude/settings.local.json`. Without it, each subagent's worktree would start from `origin`'s default branch, without the change: stop, and ask the owner to run `bun scripts/apply.ts` from a nen-harness clone.
+4. Prepare the environment from the main checkout: `scripts/dev/clean.sh`, then `scripts/dev/up.sh`, each only if it exists.
+5. Set up the change worktree, `.claude/worktrees/<change>`, on the branch `change/<change>`, or `change/<ID>-<change>` with a backlog ID. If it already exists, this is a resume: see "Resume" below.
+   - Otherwise run `git fetch origin` and `git worktree add --no-track -b <branch> .claude/worktrees/<change> origin/<default branch>`. Without `--no-track`, the change branch would track the default branch, and a plain `git push` from it would land there. A worktree made with git doesn't get what Claude Code copies into the ones it makes: copy in the ignored files `.worktreeinclude` lists, from the main checkout, and install the dependencies the way the project's `CLAUDE.md` says.
+   - Each subagent's worktree is a copy of the change branch's last commit, so the change's artifacts must be committed there before any task starts. If they were planned on another branch, start from that branch instead. If they're uncommitted files in the main checkout, copy `openspec/changes/<change>/` into the change worktree and commit it, `docs(<change>): plan the change`. Then tell the owner they can delete the copies in the main checkout.
+   - Enter it with the `EnterWorktree` tool, giving its `path`. From now on you work there, and the base's `worktree.baseRef: "head"` makes every subagent's worktree branch from the change's latest commit.
+6. Run `scripts/check.sh` in the change worktree as the baseline. It must pass: if it doesn't, stop and report, since TDD doesn't start on a broken base.
+
+## 2. Plan
+
+1. Run `plan.ts check`. If it reports problems, uncovered scenarios or tasks that can never start, go through them with the owner. Fix `tasks.md` in the change worktree, commit it, and check again.
+2. Show the owner the waves, with each task's model and effort, and point out the ones the planner flags: `xhigh`, `max` or `fable`. A task's reviewer, when it has one, runs at the same model and effort. Confirm how many subagents run at once.
+3. Wait for an explicit OK. If the owner changes a model or an effort, edit the task's tags, commit, and show the plan again.
+
+## 3. Run the tasks
+
+Repeat until only the final verification is left.
+
+1. **What to start.** Run `plan.ts ready --max <n> --running <ids of what's running> --json`.
+2. **Integration tasks**, which `ready` gives alone, once nothing is running. Do them yourself in the change worktree, such as installing dependencies. Run their `verify`, commit, and mark them done.
+3. **User tasks.** Give the owner the exact steps or commands, gathering the ones that are ready into one message, and carry on with the rest meanwhile. Mark them done when the owner confirms.
+4. **Subagent tasks.** For each one, launch the Agent tool in the background with:
+   - `subagent_type`: the task's `agent` tag, or `general-purpose`. If the tag names an agent the project doesn't have, ask the owner.
+   - `model` and `effort`: the task's tags.
+   - `isolation`: `"worktree"`.
+   - `prompt`: the task brief below.
+   Then tell the owner what's running and stay available. Don't poll: each subagent's notification brings you back.
+5. **When a subagent finishes**, take the finished tasks in id order:
+   1. Read its report. If it's blocked or partial, see "When something fails".
+   2. Run `plan.ts scope --task <id> --branch <its branch>`. If it changed files outside its `touches`, or a `tdd` task's first commit isn't its test commit, send it back: with `SendMessage` while the subagent is still reachable, otherwise as a relaunch.
+   3. **TDD proof**, on `tdd` tasks. Don't take the report's word for the red. In the change worktree, with nothing uncommitted there, check out the test commit `scope` named: `git checkout -q --detach <commit>`. Run the test command from the report: it must fail, for the reason the report gave. Then go back with `git checkout -q <change branch>`. If the tests pass at the test commit, they don't test the new behavior: send the task back.
+      - The change worktree is the place because it has the project's dependencies and ignored files, and the isolation above refuses git in the task's worktree. A copy made with `git archive` has neither, so every test in it fails for the wrong reason.
+   4. **Review**, on tasks at effort `high` or above. Launch the `nen:task-reviewer` agent with the task's model and effort and the review brief below. Blocking and important findings get fixed before the merge, with the same proof as a task: first a test that reproduces the finding and fails, committed alone, then the fix.
+      - Ask the task's subagent with `SendMessage`. If it's gone, launch a new subagent, with `isolation: "worktree"`, whose brief starts with `git reset --hard <task branch>`. Its branch then replaces the task's.
+      - Check the fix with `scope` and the proof, and review again after a blocking finding.
+      - Minor findings go in the change's summary.
+   5. **Merge** into the change branch: `git merge --no-ff <branch> -m "chore(<change>): merge task <id>"`, with the footers. A conflict means some task's `touches` was wrong: run `git merge --abort`, stop, and go through the plan with the owner.
+   6. Run the task's tests yourself in the change worktree, without relying on the report.
+   7. Mark the task `- [x]` in the change worktree's `tasks.md` and commit. One commit can mark several tasks.
+   8. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`. Git refuses while the worktree has changed or untracked files: look at them before you force it, since they may be work the report didn't mention.
+6. **When a wave closes**, with nothing running, run together the tests of the tasks it merged, and only those. If they fail, find the task that caused it and send it back before starting anything else.
+7. Give the owner a short status: what merged, what's running, and what's waiting on them.
+
+**When something fails.**
+- A task comes back blocked or without green: relaunch it once, one step up, effort first and then model, with the previous report in its brief. If it fails again, hold what depends on it, carry on with the rest, and ask the owner.
+- The implementation shows a problem in the design or the specs: stop, and propose updating the artifacts before going on.
+- A task isn't clear: ask. Don't guess.
+
+**Resume.** When the change worktree already exists, enter it with `EnterWorktree` and its `path`, and skip the baseline once some task is marked done.
+- For each leftover task worktree in `git worktree list`: if its branch has the task's commits, `scope` and the proof pass, and its tests pass, carry on from the review.
+- Otherwise remove it and launch the task again.
+
+## 4. Finish
+
+1. Run `plan.ts untested`. Each scenario it lists either gets its test, as a fix task, or the owner confirms that an `infra`, `integration` or `user` task's `verify` checks it.
+2. **The final verification**, the last task, runs `scripts/check.sh` in the change worktree.
+   - If it fails, find the task by the failing test, launch a fix subagent, and run the full check again.
+   - The task is marked done only once the check passes.
+3. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
+4. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
+5. Run `scripts/dev/clean.sh` if it exists.
+6. Push the change branch, `git push origin <change branch>`, and open a pull request, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
+   - The title is a conventional commit.
+   - The body has the change and its backlog ID, the tasks with their model and effort, the reviews' minor findings, the scenarios checked by hand, and the tests run.
+   - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
+7. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
+8. Tell the owner, leading with what needs them: the pull request, pending user tasks, and anything left undone.
+
+## Task brief
+
+Fill in, for each subagent:
+
+```
+Task <id> of the OpenSpec change <change>, in the tdd-orchestrated flow.
+First read the task guide and follow it: ${CLAUDE_SKILL_DIR}/task-guide.md
+
+The task, with its tags:
+<the task's lines from tasks.md>
+
+Your worktree starts from the change branch, <branch>, at its latest commit.
+Read: openspec/changes/<change>/design.md (<sections that apply>)
+      openspec/changes/<change>/specs/<capability>/spec.md (<the scenarios it covers>)
+Commit footers: Task: <id><, Refs: <backlog ID>>
+Notes: <decisions from earlier tasks it needs, test helpers that exist, and anything else it can't find in the artifacts>
+```
+
+## Review brief
+
+```
+Review task <id> of the OpenSpec change <change> before it merges.
+
+The task, with its tags:
+<the task's lines from tasks.md>
+
+Worktree: <path>, on <task branch>. Diff: <change branch>...<task branch>
+Specs: openspec/changes/<change>/specs/<capability>/spec.md (<the scenarios it covers>)
+Design: openspec/changes/<change>/design.md (<sections that apply>)
+```
