@@ -370,8 +370,11 @@ Settled in phase 5, from 2026-12-09:
 
     It recommends the framework's when it sees one, and hexagonal otherwise. The choice goes in the repo's decision log, with its reason.
   - **Reaching subagents.** A subagent in a worktree under `.claude/worktrees/` doesn't load that worktree's `.claude/rules/` as it reads files there ([worktrees](https://code.claude.com/docs/en/worktrees#isolate-subagents-with-worktrees)). The task guide already has each task subagent read the rules that apply to its files, and `nen:task-reviewer` checks them.
+  - **The design.** When the repo has `.claude/rules/architecture.md`, a change's design places each new backend file in one of its parts, and its tasks are split by part. This comes from text in the core schema that applies only when the file exists. Each task subagent also runs the project's architecture test, where there is one, in its own worktree before its task merges. The owner chose this on 2026-12-10 over an `architecture` layer:
+    - the file stays the only switch, where a layer would have a repo choose twice, the file and a schema, and the two could disagree;
+    - it adds no combinations;
+    - the check needs no hook step, since the test runs before the merge.
   - **Still open, one at a time:**
-    - how the design places each new file in the declared parts: a layer, or text in the core schema that applies when the file exists;
     - the check: Claude Code doesn't enforce rules ([.claude directory](https://code.claude.com/docs/en/claude-directory)), so a test of the dependency direction is proposed, a table of the parts and what each may depend on, with hexagonal as one preset, and judgment calls left to `nen:task-reviewer`;
     - the hexagonal template's content;
     - the test for each stack, which needs each repo's backend stack.
