@@ -7,7 +7,7 @@ const ROOT = join(import.meta.dir, "..");
 const BACKEND = join(ROOT, "src");
 const STARTUP: string[] = ["main.ts"];
 const EXCEPTIONS: string[] = [];
-const PACKAGES_THE_APPLICATION_MAY_IMPORT: string[] = [];
+const MODULES_THE_APPLICATION_MAY_IMPORT: string[] = ["node:path", "node:url", "node:util", "node:events", "node:assert", "node:buffer"];
 const TSCONFIG = join(ROOT, "tsconfig.json");
 
 type Part = "application" | "adapters/driving" | "adapters/driven" | "startup";
@@ -35,7 +35,8 @@ const posix = (path: string) => path.split(sep).join("/");
 const bare = (path: string) => path.replace(SOURCE, "");
 const excepted = (rel: string) => EXCEPTIONS.some((entry) => rel === entry || rel.startsWith(`${entry}/`));
 const builtIn = (specifier: string) => specifier.startsWith("node:") || specifier.startsWith("bun:") || specifier === "bun" || builtinModules.includes(specifier);
-const packageName = (specifier: string) => specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
+const moduleName = (specifier: string) => specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/").replace(/^node:/, "");
+const mayImport = (specifier: string) => MODULES_THE_APPLICATION_MAY_IMPORT.some((entry) => moduleName(entry) === moduleName(specifier));
 
 function inBackend(path: string): string | undefined {
   const rel = posix(relative(BACKEND, path));
@@ -71,8 +72,8 @@ function resolveImport(file: string, specifier: string): string | undefined {
 function crossing(from: Part, file: string, specifier: string): string | undefined {
   const target = resolveImport(file, specifier);
   if (target === undefined) {
-    const allowed = from !== "application" || builtIn(specifier) || PACKAGES_THE_APPLICATION_MAY_IMPORT.includes(packageName(specifier));
-    return allowed ? undefined : "package";
+    if (from !== "application" || mayImport(specifier)) return undefined;
+    return builtIn(specifier) ? "built-in" : "package";
   }
   const rel = inBackend(target);
   const to = rel === undefined ? undefined : partOf(rel);
