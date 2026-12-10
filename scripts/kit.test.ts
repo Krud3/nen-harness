@@ -550,6 +550,141 @@ group("raw color test reference", () => {
   });
 });
 
+group("architecture test reference", () => {
+  const HEXAGON = {
+    "src/main.ts": 'import { placeOrder } from "./orders/application/place-order";\nimport { orders } from "./orders/adapters/driven/pg";\nimport { routes } from "./orders/adapters/driving/http";\n',
+    "src/orders/application/place-order.ts": 'import type { Orders } from "./orders";\nimport { join } from "node:path";\nexport const placeOrder = (orders: Orders) => join("a", "b");\n',
+    "src/orders/application/orders.ts": "export interface Orders { save(id: string): void }\n",
+    "src/orders/adapters/driving/http.ts": 'import { Hono } from "hono";\nimport { placeOrder } from "../../application/place-order";\nexport const routes = new Hono();\n',
+    "src/orders/adapters/driven/client.ts": 'import { Pool } from "pg";\nexport const pool = new Pool();\n',
+    "src/orders/adapters/driven/pg.ts": 'import type { Orders } from "../../application/orders";\nimport { pool } from "./client";\nexport const orders: Orders = { save: () => pool };\n',
+    "src/orders/application/place-order.test.ts": 'import { orders } from "../adapters/driven/pg";\nimport { placeOrder } from "./place-order";\n',
+  };
+
+  function backendProject(files: Record<string, string>, edits: [string, string][] = []): string {
+    const root = temp("kit-back-");
+    for (const [path, text] of Object.entries({ ...HEXAGON, ...files })) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    let template = readFileSync(join(import.meta.dir, "../skills/kit/templates/architecture.template.ts"), "utf8");
+    for (const [from, to] of edits) {
+      expect(template).toContain(from);
+      template = template.replace(from, to);
+    }
+    mkdirSync(join(root, "tests"));
+    writeFileSync(join(root, "tests/architecture.test.ts"), template);
+    return root;
+  }
+
+  function runTest(root: string) {
+    return spawnSync("bun", ["test", "./tests/architecture.test.ts"], { cwd: root, encoding: "utf8", timeout: 20_000 });
+  }
+
+  test("passes on a hexagon whose dependencies point into the application", () => {
+    const result = runTest(backendProject({}));
+    expect(result.stderr).toContain("2 pass");
+    expect(result.status).toBe(0);
+  });
+
+  test("fails when the application imports a driven adapter, and names the line and both parts", () => {
+    const root = backendProject({
+      "src/orders/application/place-order.ts": 'import type { Orders } from "./orders";\nimport { pool } from "../adapters/driven/client";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:2: application → adapters/driven ("../adapters/driven/client")');
+  });
+
+  test("counts type-only, multi-line, re-exported, dynamic and required imports", () => {
+    const root = backendProject({
+      "src/orders/application/types.ts": 'import type {\n  Row,\n} from "../adapters/driven/pg";\n',
+      "src/orders/application/index.ts": 'export * from "../adapters/driving/http";\n',
+      "src/orders/application/lazy.ts": 'export const load = () => import("../adapters/driven/pg");\n',
+      "src/orders/application/legacy.ts": 'const pg = require("../adapters/driven/client");\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/types.ts:3: application → adapters/driven ("../adapters/driven/pg")');
+    expect(result.stderr).toContain('src/orders/application/index.ts:1: application → adapters/driving ("../adapters/driving/http")');
+    expect(result.stderr).toContain('src/orders/application/lazy.ts:1: application → adapters/driven ("../adapters/driven/pg")');
+    expect(result.stderr).toContain('src/orders/application/legacy.ts:1: application → adapters/driven ("../adapters/driven/client")');
+  });
+
+  test("resolves path aliases from a tsconfig.json with comments, relative to the file", () => {
+    const root = backendProject({
+      "tsconfig.json": '{\n  // aliases\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },\n}\n',
+      "src/orders/application/place-order.ts": 'import { pool } from "@/orders/adapters/driven/client";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → adapters/driven ("@/orders/adapters/driven/client")');
+  });
+
+  test("resolves path aliases relative to baseUrl, with the longest prefix winning", () => {
+    const root = backendProject({
+      "tsconfig.json": '{ "compilerOptions": { "baseUrl": "./src", "paths": { "@/*": ["unused/*"], "@/orders/*": ["orders/*"] } } }\n',
+      "src/orders/application/place-order.ts": 'import { pool } from "@/orders/adapters/driven/client";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → adapters/driven ("@/orders/adapters/driven/client")');
+  });
+
+  test("lets the application import built-in modules and allowed packages only", () => {
+    const files = {
+      "src/orders/application/place-order.ts": 'import { randomUUID } from "node:crypto";\nimport { Decimal } from "decimal.js/decimal";\nimport { z } from "zod";\n',
+    };
+    const strict = runTest(backendProject(files));
+    expect(strict.status).not.toBe(0);
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:2: application → package ("decimal.js/decimal")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:3: application → package ("zod")');
+    expect(strict.stderr).not.toContain("node:crypto");
+
+    const allowed = runTest(backendProject(files, [["PACKAGES_THE_APPLICATION_MAY_IMPORT: string[] = []", 'PACKAGES_THE_APPLICATION_MAY_IMPORT: string[] = ["decimal.js", "zod"]']]));
+    expect(allowed.status).toBe(0);
+  });
+
+  test("fails on a backend file outside every part, unless it's listed as an exception", () => {
+    const files = {
+      "src/db.ts": 'import { Pool } from "pg";\nexport const pool = new Pool();\n',
+      "src/generated/schema.ts": "export type Row = { id: string };\n",
+    };
+    const strict = runTest(backendProject(files));
+    expect(strict.status).not.toBe(0);
+    expect(strict.stderr).toContain('"src/db.ts"');
+    expect(strict.stderr).toContain('"src/generated/schema.ts"');
+
+    const excepted = runTest(backendProject(files, [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["db.ts", "generated"]']]));
+    expect(excepted.status).toBe(0);
+  });
+
+  test("keeps the application away from files outside every part, and from startup", () => {
+    const root = backendProject(
+      {
+        "src/generated/schema.ts": "export type Row = { id: string };\n",
+        "src/orders/application/place-order.ts": 'import type { Row } from "../../generated/schema";\nimport { start } from "../../main";\n',
+      },
+      [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["generated"]']],
+    );
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → outside every part ("../../generated/schema")');
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:2: application → startup ("../../main")');
+  });
+
+  test("across modules, allows application to application and stops a driving adapter reaching a driven one", () => {
+    const root = backendProject({
+      "src/billing/application/charge.ts": 'import { placeOrder } from "../../orders/application/place-order";\n',
+      "src/billing/adapters/driving/http.ts": 'import { orders } from "../../../orders/adapters/driven/pg";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/billing/adapters/driving/http.ts:1: adapters/driving → adapters/driven ("../../../orders/adapters/driven/pg")');
+    expect(result.stderr).not.toContain("charge.ts");
+  });
+});
+
 group("pre-commit template", () => {
   function hookRepo(): string {
     const root = repo();
