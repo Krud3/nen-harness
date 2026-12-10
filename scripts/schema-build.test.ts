@@ -163,6 +163,110 @@ group("buildSchema", () => {
   });
 });
 
+const DOCS_LAYER = `name: docs
+description: Keeps the docs in step
+add:
+  proposal: |
+    DOCS. List the docs.
+  tasks: |
+    No docs tasks.
+steps:
+  after-task: |
+    Launch the doc-writer.
+  before-final: |
+    Update the decision log.
+`;
+
+const API_LAYER = `name: api
+description: Keeps the API contract
+add:
+  proposal: |
+    API. Name the endpoints.
+steps:
+  after-task: |
+    Regenerate the client.
+`;
+
+function layer(text = DOCS_LAYER, files: Files = {}): Files {
+  return { "overlay.yaml": text, ...files };
+}
+
+function applyText(files: Files): string {
+  return (schemaOf(files).apply as JsonObject).instruction as string;
+}
+
+group("buildSchema with layers", () => {
+  test("names the combination after its core and its layers, in order", () => {
+    const schema = schemaOf(buildSchema(base(), overlay(), [layer(), layer(API_LAYER)]));
+    expect(schema.name).toBe("tdd-orchestrated-docs-api");
+    expect(schema.description).toBe("TDD on every task; layers: docs, api");
+    expect(schema.version).toBe(1);
+  });
+
+  test("adds each layer's text after the core's, in the combination's order", () => {
+    const files = buildSchema(base(), overlay(), [layer(), layer(API_LAYER)]);
+    expect(artifact(files, "proposal").instruction).toBe(
+      "Create the proposal.\n\nKeep it short.\n\nBACKLOG. Put the ID first.\n\nDOCS. List the docs.\n\nAPI. Name the endpoints.\n",
+    );
+  });
+
+  test("adds to an instruction the core replaced", () => {
+    expect(artifact(buildSchema(base(), overlay(), [layer()]), "tasks").instruction).toBe("Tag every task.\n\nNo docs tasks.\n");
+  });
+
+  test("puts each hook point's steps in the apply instruction, in the combination's order", () => {
+    const text = applyText(buildSchema(base(), overlay(), [layer(), layer(API_LAYER)]));
+    expect(text.startsWith("Invoke the orchestrator.\n\n")).toBe(true);
+    const order = ["`after-task`", "From the docs layer:\nLaunch the doc-writer.", "From the api layer:\nRegenerate the client.", "`before-final`", "From the docs layer:\nUpdate the decision log."];
+    const positions = order.map((part) => text.indexOf(part));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(text).toContain("0.6.0");
+  });
+
+  test("leaves out a hook point no layer uses", () => {
+    const text = applyText(buildSchema(base(), overlay(), [layer(API_LAYER)]));
+    expect(text).toContain("`after-task`");
+    expect(text).not.toContain("`before-final`");
+  });
+
+  test("leaves the apply instruction alone when no layer has steps", () => {
+    const quiet = "name: quiet\ndescription: Planning text only\nadd:\n  proposal: |\n    QUIET.\n";
+    expect(applyText(buildSchema(base(), overlay(), [layer(quiet)]))).toBe("Invoke the orchestrator.\n");
+  });
+
+  test("builds the core alone when there are no layers", () => {
+    expect(buildSchema(base(), overlay(), [])).toEqual(buildSchema(base(), overlay()));
+  });
+
+  test("refuses a layer that replaces or sets anything", () => {
+    for (const extra of ["replace:\n  tasks:\n    instruction: x\n", "apply:\n  instruction: x\n", "base: spec-driven\n", "version: 2\n"]) {
+      expect(() => buildSchema(base(), overlay(), [layer(DOCS_LAYER + extra)])).toThrow(/only adds/);
+    }
+  });
+
+  test("refuses a hook point the orchestrator doesn't have", () => {
+    expect(() => buildSchema(base(), overlay(), [layer(API_LAYER.replace("after-task", "before-task"))])).toThrow(/before-task/);
+  });
+
+  test("refuses files other than overlay.yaml in a layer", () => {
+    expect(() => buildSchema(base(), overlay(), [layer(DOCS_LAYER, { "templates/docs.md": "# Docs\n" })])).toThrow(/only an overlay.yaml/);
+  });
+
+  test("needs a name and a description", () => {
+    expect(() => buildSchema(base(), overlay(), [layer(DOCS_LAYER.replace("name: docs\n", ""))])).toThrow(/"name"/);
+    expect(() => buildSchema(base(), overlay(), [layer(DOCS_LAYER.replace("description: Keeps the docs in step\n", ""))])).toThrow(/"description"/);
+  });
+
+  test("stops when a layer adds to an artifact the base doesn't have", () => {
+    expect(() => buildSchema(base(), overlay(), [layer(API_LAYER.replace("proposal:", "nope:"))])).toThrow(/"nope"/);
+  });
+
+  test("refuses the same layer twice", () => {
+    expect(() => buildSchema(base(), overlay(), [layer(), layer()])).toThrow(/twice/);
+  });
+});
+
 group("toYaml", () => {
   const cases: [string, JsonObject][] = [
     ["block text with one final newline", { text: "a\n\nb\n" }],
@@ -317,6 +421,103 @@ group("syncSchemas", () => {
     expect(existsSync(target(options))).toBe(false);
     expect(existsSync(target(options, "mine"))).toBe(true);
     expect(syncSchemas("remove", options)[0].status).toBe("absent");
+  });
+});
+
+function setupLayers(combinations: string | null, overrides: Partial<SyncOptions> = {}): SyncOptions {
+  const root = temp("openspec-");
+  const layersDir = join(root, "layers");
+  writeFiles(join(layersDir, "docs"), layer());
+  writeFiles(join(layersDir, "api"), layer(API_LAYER));
+  const combinationsFile = join(root, "combinations.yaml");
+  if (combinations !== null) writeFileSync(combinationsFile, combinations);
+  return setup({ layersDir, combinationsFile, ...overrides });
+}
+
+function statuses(outcomes: { name: string; status: string }[]): string[][] {
+  return outcomes.map((outcome) => [outcome.name, outcome.status]);
+}
+
+group("syncSchemas with combinations", () => {
+  test("builds the core and each combination, in the file's order", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [docs]\n  - [docs, api]\n");
+    expect(statuses(syncSchemas("apply", options))).toEqual([
+      ["tdd-orchestrated", "built"],
+      ["tdd-orchestrated-docs", "built"],
+      ["tdd-orchestrated-docs-api", "built"],
+    ]);
+    const files = readFiles(target(options, "tdd-orchestrated-docs"));
+    const marker = JSON.parse(files[MARKER_FILE]);
+    delete files[MARKER_FILE];
+    expect(files).toEqual(buildSchema(base(), overlay(), [layer()]));
+    expect(marker).toMatchObject({ base: "spec-driven", openspec: "2.3.0", sha256: hashFiles(files) });
+  });
+
+  test("rebuilds only the combinations whose layer changed", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [docs]\n  - [api]\n");
+    syncSchemas("apply", options);
+    writeFiles(join(options.layersDir!, "api"), layer(API_LAYER.replace("Regenerate", "Rebuild")));
+    expect(statuses(syncSchemas("apply", options))).toEqual([
+      ["tdd-orchestrated", "current"],
+      ["tdd-orchestrated-docs", "current"],
+      ["tdd-orchestrated-api", "updated"],
+    ]);
+  });
+
+  test("takes out a combination that is no longer listed", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [docs]\n");
+    syncSchemas("apply", options);
+    writeFileSync(options.combinationsFile!, "tdd-orchestrated: []\n");
+    expect(statuses(syncSchemas("apply", options))).toEqual([
+      ["tdd-orchestrated-docs", "removed"],
+      ["tdd-orchestrated", "current"],
+    ]);
+    expect(existsSync(target(options, "tdd-orchestrated-docs"))).toBe(false);
+  });
+
+  test("fails a combination whose layer or core doesn't exist, and builds the rest", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [nope]\n  - [docs]\nother:\n  - [docs]\n");
+    const outcomes = syncSchemas("apply", options);
+    expect(statuses(outcomes)).toEqual([
+      ["tdd-orchestrated", "built"],
+      ["tdd-orchestrated-nope", "failed"],
+      ["tdd-orchestrated-docs", "built"],
+      ["other-docs", "failed"],
+    ]);
+    expect(outcomes[1].message).toContain('no layer named "nope"');
+    expect(outcomes[3].message).toContain('no core schema named "other"');
+  });
+
+  test("fails a layer whose name doesn't match its folder", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [docs]\n");
+    writeFiles(join(options.layersDir!, "docs"), layer(DOCS_LAYER.replace("name: docs", "name: documents")));
+    const outcomes = syncSchemas("apply", options);
+    expect(outcomes[1]).toMatchObject({ name: "tdd-orchestrated-docs", status: "failed" });
+    expect(outcomes[1].message).toContain('named "documents"');
+  });
+
+  test("fails an unreadable combinations file and takes nothing out", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [docs]\n");
+    syncSchemas("apply", options);
+    for (const text of ["tdd-orchestrated: docs\n", "tdd-orchestrated:\n  - docs\n", "tdd-orchestrated:\n  - []\n", "tdd-orchestrated:\n  - [docs, docs]\n", ": [\n"]) {
+      writeFileSync(options.combinationsFile!, text);
+      const outcomes = syncSchemas("apply", options);
+      expect(outcomes.find((outcome) => outcome.name === "combinations.yaml")?.status).toBe("failed");
+      expect(existsSync(target(options, "tdd-orchestrated-docs"))).toBe(true);
+    }
+  });
+
+  test("builds only the cores when there is no combinations file", () => {
+    expect(statuses(syncSchemas("apply", setupLayers(null)))).toEqual([["tdd-orchestrated", "built"]]);
+  });
+
+  test("remove deletes the combinations too", () => {
+    const options = setupLayers("tdd-orchestrated:\n  - [docs]\n");
+    syncSchemas("apply", options);
+    expect(statuses(syncSchemas("remove", options))).toEqual([
+      ["tdd-orchestrated", "removed"],
+      ["tdd-orchestrated-docs", "removed"],
+    ]);
   });
 });
 

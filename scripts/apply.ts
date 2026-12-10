@@ -27,14 +27,16 @@ import {
   type Json,
   type JsonObject,
 } from "./settings-merge.ts";
-import { dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
+import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
 
   apply      Link the harness rules as <config>/rules/nen, merge
              user/settings.json into <config>/settings.json, and build each
-             OpenSpec schema in user/openspec/schemas into <data>/openspec/schemas,
-             from the installed OpenSpec's own schema (the default).
+             OpenSpec schema in user/openspec/schemas, and each combination
+             of a schema and layers that user/openspec/combinations.yaml
+             lists, into <data>/openspec/schemas, from the installed
+             OpenSpec's own schema (the default).
   prune      Do what apply does, then take every rule that isn't in the base
              out of permissions.allow, ask and deny. Only the backup brings
              them back.
@@ -309,6 +311,8 @@ function buildSchemas(mode: Mode, dryRun: boolean, repo: string): void {
   console.log(`\nOpenSpec schemas: ${join(data, "openspec", "schemas")}`);
   const outcomes = syncSchemas(mode === "remove" ? "remove" : "apply", {
     overlaysDir: join(repo, "user", "openspec", "schemas"),
+    layersDir: join(repo, "user", "openspec", "layers"),
+    combinationsFile: join(repo, "user", "openspec", COMBINATIONS_FILE),
     dataDir: data,
     dryRun,
     source: openspecSource(),

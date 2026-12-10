@@ -1,0 +1,5 @@
+# The combinations apply.ts builds, by core schema in user/openspec/schemas/.
+# Each is a list of layers from user/openspec/layers/, added in that order,
+# and its schema is named after the core and its layers: tdd-orchestrated-docs.
+tdd-orchestrated:
+  - [docs]

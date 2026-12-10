@@ -32,6 +32,7 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 
 1. From the repo's main checkout, run `openspec status --change <change> --json` and `openspec instructions apply --change <change> --json`.
    - If `schemaName` isn't `tdd-orchestrated` or a combination starting with it, stop: the change uses OpenSpec's own apply.
+   - A combination, such as `tdd-orchestrated-docs`, adds layers. Its apply `instruction` ends with `LAYER STEPS`: steps for two hook points, `after-task` and `before-final`. Keep them: you run them at those points, in the order given.
    - If `state` is `blocked`, artifacts are missing: suggest finishing them, and stop.
    - If it's `all_done`, go to step 4, Finish.
 2. Read the `contextFiles`: proposal, specs, design and tasks. If the proposal's first line is `Backlog: <ID>`, the ID goes in the branch name, the `Refs:` footers and the pull request.
@@ -73,8 +74,9 @@ Repeat until only the final verification is left.
       - Minor findings go in the change's summary.
    5. **Merge** into the change branch: `git merge --no-ff <branch> -m "chore(<change>): merge task <id>"`, with the footers. A conflict means some task's `touches` was wrong: run `git merge --abort`, stop, and go through the plan with the owner.
    6. Run the task's tests yourself in the change worktree, without relying on the report.
-   7. Mark the task `- [x]` in the change worktree's `tasks.md` and commit. One commit can mark several tasks.
-   8. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`. Git refuses while the worktree has changed or untracked files: look at them before you force it, since they may be work the report didn't mention.
+   7. **`after-task`**: run the layers' `after-task` steps, if the schema has any, in the change worktree. Finish them before you merge another task, since two steps editing the same file at once would collide.
+   8. Mark the task `- [x]` in the change worktree's `tasks.md` and commit. One commit can mark several tasks. A task is marked only after its `after-task` steps, so a resume knows which ones still need them.
+   9. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`. Git refuses while the worktree has changed or untracked files: look at them before you force it, since they may be work the report didn't mention.
 6. **When a wave closes**, with nothing running, run together the tests of the tasks it merged, and only those. If they fail, find the task that caused it and send it back before starting anything else.
 7. Give the owner a short status: what merged, what's running, and what's waiting on them.
 
@@ -86,22 +88,24 @@ Repeat until only the final verification is left.
 **Resume.** When the change worktree already exists, enter it with `EnterWorktree` and its `path`, and skip the baseline once some task is marked done.
 - For each leftover task worktree in `git worktree list`: if its branch has the task's commits, `scope` and the proof pass, and its tests pass, carry on from the review.
 - Otherwise remove it and launch the task again.
+- A task already merged into the change but not marked done stopped before its `after-task` steps: run its tests and those steps, then mark it.
 
 ## 4. Finish
 
 1. Run `plan.ts untested`. Each scenario it lists either gets its test, as a fix task, or the owner confirms that an `infra`, `integration` or `user` task's `verify` checks it.
-2. **The final verification**, the last task, runs `scripts/check.sh` in the change worktree.
+2. **`before-final`**: run the layers' `before-final` steps, if the schema has any, in the change worktree. They come before the final verification so that `scripts/check.sh` covers what they change.
+3. **The final verification**, the last task, runs `scripts/check.sh` in the change worktree.
    - If it fails, find the task by the failing test, launch a fix subagent, and run the full check again.
    - The task is marked done only once the check passes.
-3. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
-4. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
-5. Run `scripts/dev/clean.sh` if it exists.
-6. Push the change branch, `git push origin <change branch>`, and open a pull request, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
+4. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
+5. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
+6. Run `scripts/dev/clean.sh` if it exists.
+7. Push the change branch, `git push origin <change branch>`, and open a pull request, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
    - The title is a conventional commit.
-   - The body has the change and its backlog ID, the tasks with their model and effort, the reviews' minor findings, the scenarios checked by hand, and the tests run.
+   - The body has the change and its backlog ID, the tasks with their model and effort, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
    - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
-7. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
-8. Tell the owner, leading with what needs them: the pull request, pending user tasks, and anything left undone.
+8. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
+9. Tell the owner, leading with what needs them: the pull request, pending user tasks, and anything left undone.
 
 ## Task brief
 

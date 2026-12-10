@@ -1,0 +1,50 @@
+name: docs
+description: The nen:doc-writer agent keeps the docs the design lists in step with each task, and the decision log with each change
+
+add:
+  design: |
+    DOCS. This change uses the docs layer: after each task merges, the
+    `nen:doc-writer` agent brings the project's docs up to date with it, but
+    only the docs this section lists. End the design with a `## Docs` section:
+    each doc file the change makes stale, or needs as a new file, with what has
+    to change in it.
+    - Look at the project's README files, its guides, such as those in `docs/`,
+      and its `CLAUDE.md` files.
+    - Leave out `openspec/`: the change's specs reach `openspec/specs/` when it's
+      archived, and the decision log is updated once per change.
+    - Write `None.` when no doc changes.
+
+  tasks: |
+    DOCS LAYER. The `nen:doc-writer` agent updates the docs that the design's
+    `## Docs` section lists after each task merges, so plan no `docs` task for
+    them, and leave them out of every task's `touches`. A `docs` task is still
+    right for a doc the section doesn't list.
+
+steps:
+  after-task: |
+    If the design's `## Docs` section lists any file, launch the
+    `nen:doc-writer` agent in the foreground, with no `isolation`, so it works
+    in the change worktree, and wait for its report before you merge another
+    task. Its brief:
+
+        After task <id> of the OpenSpec change <change>.
+        The task, with its tags:
+        <the task's lines from tasks.md>
+        Its diff: git diff <merge commit>^1 <merge commit>
+        Docs you may edit: <the files in the design's ## Docs section>
+        Commit footers: Task: <id><, Refs: <backlog ID>>
+
+    When it reports a commit, check it with `git show --stat HEAD`: it changes
+    only files from that list. A doc it found stale outside the list goes to the
+    owner, who decides whether it joins the design's list.
+
+  before-final: |
+    If the repo has `openspec/context/vision.md`, launch the `nen:doc-writer`
+    agent the same way, to record the change in the decision log. Its brief:
+
+        Decision log for the OpenSpec change <change>, before its final verification.
+        The change's diff: git diff <merge base with the default branch>..HEAD
+        Docs you may edit: openspec/context/vision.md
+        Commit footers: <Refs: <backlog ID>, or none>
+
+    Check its commit the same way.

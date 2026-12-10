@@ -31,6 +31,7 @@ One question at a time, each with a recommendation:
   - **A backend in Docker:** `--docker`.
   - **Local services the tests need**, such as a database: `--dev`. A stack whose own CLI drives Docker, such as Supabase's, also needs that CLI in `sandbox.excludedCommands`: add it to `.claude/settings.json` with the owner.
   - **Plugins the project needs**, such as `vercel@claude-plugins-official` for a repo that deploys to Vercel: one `--plugin` each.
+- **OpenSpec schema**, when the kit sets OpenSpec up: `tdd-orchestrated`, the owner's flow, or one of its combinations with layers. List the ones built on this machine with `openspec schema which --all --json`: those with `source: user`. `tdd-orchestrated-docs` adds the `docs` layer, whose `nen:doc-writer` agent updates the docs each change's design lists after every task, and the decision log once per change. Recommend it for a project with docs people or agents act on, such as setup or operations guides, and `tdd-orchestrated` otherwise.
 - **Backlog.** OpenSpec, or a tracker (GitHub issues, Jira, Azure Boards) with its project and divisions.
 - **Language.** The project's language, for `CLAUDE.md`, the decision log and OpenSpec's artifacts.
 - **Who shares the repo.** A repo shared with a team or CI keeps OpenSpec's skills in the repo.
@@ -66,8 +67,8 @@ Show each diff before writing it.
   - If the dry run reported leftovers from OpenSpec before 1.0, show the owner each file and block it names, since init removes them without asking. Run init only with the owner's OK.
   - Run `openspec init --tools claude`. Add `--scope project` for a shared repo, and `--language "<language>"` for a project that isn't in English: it writes the language lines into the `context`. On the machine scope, init writes the skills to `~/.agents/skills/` and `~/.claude/skills/`, outside the repo, so run it outside the sandbox.
   - Point the `context` in `openspec/config.yaml` at `openspec/context/vision.md` with a line of text, under any language lines, and start that file from `${CLAUDE_SKILL_DIR}/templates/vision.template.md`, in the project's language.
-  - Set `schema: tdd-orchestrated` in `openspec/config.yaml`: the owner's flow, whose changes `/nen:orchestrate` applies. If the dry run says the schema isn't built on this machine, the owner runs `bun scripts/apply.ts` from a nen-harness clone first.
-- **OpenSpec on another schema:** in a repo that already uses OpenSpec, the dry run reports a schema other than `tdd-orchestrated`. Tell the owner and leave it: moving a repo with work under way is a change in that repo, and each change keeps the schema it started with.
+  - Set `schema:` in `openspec/config.yaml` to the schema the owner chose: `tdd-orchestrated` or one of its combinations, whose changes `/nen:orchestrate` applies. If the dry run says the schema isn't built on this machine, the owner runs `bun scripts/apply.ts` from a nen-harness clone first.
+- **OpenSpec on another schema:** in a repo that already uses OpenSpec, the dry run reports a schema other than `tdd-orchestrated` or one of its combinations. Tell the owner and leave it: moving a repo with work under way is a change in that repo, and each change keeps the schema it started with.
 - **Default branch:** if the repo has no remote yet, skip this: the git rules run the check before the first push. Otherwise run `gh ruleset check --default`. If nothing protects it, draft the steps for the owner: a ruleset with no deletion, no force push, a pull request with 0 approvals, and `Check`, the job in `check.yml`, as a required status check. Don't change the setting yourself.
 
 ## 5. Finish
