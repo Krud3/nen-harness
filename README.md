@@ -403,7 +403,15 @@ Settled in phase 5, from 2026-12-09:
       - the clock, randomness and new IDs come through driven ports, so tests control them;
       - a use case that changes several things at once gets its transaction through a driven port;
       - each driven adapter has an integration test against what it wraps.
-  - **Still open:** the test template.
+  - **The test template.** A `bun:test` file the kit adapts to the project's runner and folders, as it does the raw color test, approved by the owner on 2026-12-10:
+    - a file's part comes from a folder name anywhere in its path, `application/`, `adapters/driving/` or `adapters/driven/`, and startup is the file the table names, so a hexagon per module and one for the whole backend both pass;
+    - an import is a static `import ... from`, a re-export `export ... from`, or an `import()` or `require()` with a literal string; relative paths resolve against the importing file, path aliases come from the project's own alias configuration, and type-only imports count, since an adapter's type in the application is the leak the rule forbids;
+    - the application imports only the runtime's built-in modules and the table's allowlist of outside packages, empty by default, and adapters and startup import any package;
+    - a backend file outside every part fails the test unless the table lists it as an exception, such as generated code, so the application can't reach the outside through a stray file;
+    - test files are exempt, since they wire the in-memory adapters;
+    - across modules, one module's application may use another's, and reaching into another module's adapters breaks the same direction rule;
+    - it prints one line per violation, with the file, the line, the two parts and the import.
+  - **Still open:** the build order.
 
 ## Docs
 
