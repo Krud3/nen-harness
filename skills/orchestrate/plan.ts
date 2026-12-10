@@ -7,19 +7,24 @@ export const MODELS = ["haiku", "sonnet", "opus", "fable"] as const;
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export const DEFAULT_MAX = 3;
 
-const USAGE = `Usage: bun plan.ts <check|ready|untested> <change> [options]
+const USAGE = `Usage: bun plan.ts <check|ready|untested|scope> <change> [options]
 
   check     Check the change's tasks.md: every tag, every dependency, and that
             every scenario in the change's specs is covered by a task. Print
             the waves and the model and effort of each task, for approval.
   ready     Print the tasks that can start now, given the ones running.
   untested  Print the scenarios of tdd tasks that no test names yet.
+  scope     Check a task's branch against the change: the files it changed
+            that its touches don't cover, and, for a tdd task, that its first
+            commit is the test commit. Run it from the change's worktree.
 
 Options:
   --root <dir>     The project root, with openspec/ in it. Default: the current folder.
   --max <n>        At most this many subagent tasks at a time. Default: ${DEFAULT_MAX}.
   --running <ids>  For ready: the tasks running now, separated by commas.
   --task <ids>     For untested: only these tasks, separated by commas.
+                   For scope: the one task.
+  --branch <name>  For scope: the task's branch.
   --json           Print JSON.`;
 
 const TAGS = ["type", "model", "effort", "agent", "touches", "resources", "after", "scenarios", "verify"];
@@ -454,11 +459,40 @@ export function findUntested(root: string, tasks: Task[], only: string[] = []): 
   return { files: files.length, untested };
 }
 
-type Options = { command: "check" | "ready" | "untested"; change: string; root: string; max: number; running: string[]; only: string[]; json: boolean };
+export function covered(file: string, touches: string[]): boolean {
+  return touches.some((pattern) => (GLOB_CHARS.test(pattern) ? new Bun.Glob(pattern).match(file) : within(pattern, file)));
+}
+
+export type Commit = { hash: string; subject: string };
+export type Scope = { files: string[]; outside: string[]; commits: Commit[]; testCommit: string | null; testsFirst: boolean | null };
+
+function git(root: string, args: string[]): string {
+  const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed in ${root}: ${result.stderr.trim()}`);
+  return result.stdout;
+}
+
+export function taskScope(root: string, task: Task, branch: string): Scope {
+  const files = git(root, ["diff", "--name-only", `HEAD...${branch}`]).split("\n").filter(Boolean).sort();
+  const commits = git(root, ["log", "--reverse", "--format=%h%x09%s", `HEAD..${branch}`])
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [hash, ...subject] = line.split("\t");
+      return { hash, subject: subject.join("\t") };
+    });
+  const outside = files.filter((file) => !covered(file, task.touches));
+  if (task.type !== "tdd") return { files, outside, commits, testCommit: null, testsFirst: null };
+  const testsFirst = commits.length > 0 && /^test[(:!]/.test(commits[0].subject);
+  return { files, outside, commits, testCommit: testsFirst ? commits[0].hash : null, testsFirst };
+}
+
+type Command = "check" | "ready" | "untested" | "scope";
+type Options = { command: Command; change: string; root: string; max: number; running: string[]; only: string[]; branch?: string; json: boolean };
 
 function parseArgs(argv: string[]): Options | "help" | string {
   const positional: string[] = [];
-  const options = { root: process.cwd(), max: DEFAULT_MAX, running: [] as string[], only: [] as string[], json: false };
+  const options = { root: process.cwd(), max: DEFAULT_MAX, running: [] as string[], only: [] as string[], branch: undefined as string | undefined, json: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const value = () => {
@@ -473,6 +507,7 @@ function parseArgs(argv: string[]): Options | "help" | string {
       else if (arg === "--root") options.root = resolve(value());
       else if (arg === "--running") options.running = splitList(value(), ",");
       else if (arg === "--task") options.only = splitList(value(), ",");
+      else if (arg === "--branch") options.branch = value();
       else if (arg === "--max") {
         const max = Number(value());
         if (!Number.isInteger(max) || max < 1) return "--max needs a whole number of 1 or more.";
@@ -484,8 +519,9 @@ function parseArgs(argv: string[]): Options | "help" | string {
     }
   }
   const [command, change, ...rest] = positional;
-  if (command !== "check" && command !== "ready" && command !== "untested") return "Give a command: check, ready or untested.";
+  if (command !== "check" && command !== "ready" && command !== "untested" && command !== "scope") return "Give a command: check, ready, untested or scope.";
   if (change === undefined || rest.length > 0) return "Give one change name.";
+  if (command === "scope" && (options.only.length !== 1 || options.branch === undefined)) return "scope needs one --task and its --branch.";
   return { command, change, ...options };
 }
 
@@ -517,6 +553,37 @@ function main(): number {
   }
   const { tasks, problems } = parseTasks(readFileSync(tasksPath, "utf8"));
   const byId = new Map(tasks.map((task) => [task.id, task]));
+
+  if (args.command === "scope") {
+    const task = byId.get(args.only[0]);
+    if (task === undefined) {
+      console.error(`No task has the id ${args.only[0]}.`);
+      return 2;
+    }
+    let scope: Scope;
+    try {
+      scope = taskScope(args.root, task, args.branch!);
+    } catch (error) {
+      console.error((error as Error).message);
+      return 2;
+    }
+    const ok = scope.outside.length === 0 && scope.testsFirst !== false && scope.commits.length > 0;
+    if (args.json) {
+      console.log(JSON.stringify({ ok, ...scope }, null, 2));
+      return ok ? 0 : 1;
+    }
+    console.log(`Task ${task.id} on ${args.branch}: ${scope.commits.length} commits, ${scope.files.length} files changed.`);
+    for (const commit of scope.commits) console.log(`  ${commit.hash} ${commit.subject}`);
+    if (scope.commits.length === 0) console.log("It has no commits on top of the change.");
+    if (scope.outside.length > 0) {
+      console.log("Changed outside its touches:");
+      for (const file of scope.outside) console.log(`  ${file}`);
+    }
+    if (scope.testsFirst === false) console.log("Its first commit isn't a test commit: in a tdd task the tests come first, alone.");
+    if (scope.testCommit) console.log(`Test commit: ${scope.testCommit}`);
+    if (ok) console.log("It stays inside its touches.");
+    return ok ? 0 : 1;
+  }
 
   if (args.command === "untested") {
     const unknown = args.only.filter((id) => !byId.has(id));
