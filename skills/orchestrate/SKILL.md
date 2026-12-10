@@ -24,7 +24,8 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 - Push only the change branch, and never merge into the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
 - Never run anything against production. A step there is a `user` task: give the owner the exact commands.
 - If Docker doesn't respond, ask the owner to start Docker Desktop and wait. Don't start, install or work around it: it's part of the owner's machine.
-- In the sandbox, `git worktree add`, `git worktree remove` and a checkout in another worktree can fail on `.git/worktrees`, which is read-only there. Run those outside the sandbox.
+- Once you enter the change worktree, Claude Code holds your git commands to it: it refuses `git -C` into the main checkout or another worktree, and git inside a compound command it can't check ([worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)). Run git as plain, separate commands from the change worktree. `git diff <change branch>...<task branch>`, `git merge` and `git worktree remove <path>` work from there; read a task's files with the Read tool.
+- In the sandbox, `.git/config` and `.git/worktrees` are read-only, so `git worktree add`, `git worktree remove` and `git branch -d` on a branch with config entries can fail there. Run those outside the sandbox.
 - Commits follow the project's conventions, conventional commits with the change's name as the scope by default. Each carries a `Task: <id>` footer when it belongs to a task, and `Refs: <backlog ID>` when the proposal has one.
 
 ## 1. Start
@@ -37,7 +38,7 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 3. The project needs `scripts/check.sh`. Without it, stop and propose `/nen:kit` first. The settings in effect need `worktree.baseRef` set to `"head"`, as the nen-harness base sets it: read `~/.claude/settings.json` and the project's `.claude/settings.json` and `.claude/settings.local.json`. Without it, each subagent's worktree would start from `origin`'s default branch, without the change: stop, and ask the owner to run `bun scripts/apply.ts` from a nen-harness clone.
 4. Prepare the environment from the main checkout: `scripts/dev/clean.sh`, then `scripts/dev/up.sh`, each only if it exists.
 5. Set up the change worktree, `.claude/worktrees/<change>`, on the branch `change/<change>`, or `change/<ID>-<change>` with a backlog ID. If it already exists, this is a resume: see "Resume" below.
-   - Otherwise run `git fetch origin` and `git worktree add -b <branch> .claude/worktrees/<change> origin/<default branch>`. A worktree made with git doesn't get what Claude Code copies into the ones it makes: copy in the ignored files `.worktreeinclude` lists, from the main checkout, and install the dependencies the way the project's `CLAUDE.md` says.
+   - Otherwise run `git fetch origin` and `git worktree add --no-track -b <branch> .claude/worktrees/<change> origin/<default branch>`. Without `--no-track`, the change branch would track the default branch, and a plain `git push` from it would land there. A worktree made with git doesn't get what Claude Code copies into the ones it makes: copy in the ignored files `.worktreeinclude` lists, from the main checkout, and install the dependencies the way the project's `CLAUDE.md` says.
    - Each subagent's worktree is a copy of the change branch's last commit, so the change's artifacts must be committed there before any task starts. If they were planned on another branch, start from that branch instead. If they're uncommitted files in the main checkout, copy `openspec/changes/<change>/` into the change worktree and commit it, `docs(<change>): plan the change`. Then tell the owner they can delete the copies in the main checkout.
    - Enter it with the `EnterWorktree` tool, giving its `path`. From now on you work there, and the base's `worktree.baseRef: "head"` makes every subagent's worktree branch from the change's latest commit.
 6. Run `scripts/check.sh` in the change worktree as the baseline. It must pass: if it doesn't, stop and report, since TDD doesn't start on a broken base.
@@ -64,7 +65,8 @@ Repeat until only the final verification is left.
 5. **When a subagent finishes**, take the finished tasks in id order:
    1. Read its report. If it's blocked or partial, see "When something fails".
    2. Run `plan.ts scope --task <id> --branch <its branch>`. If it changed files outside its `touches`, or a `tdd` task's first commit isn't its test commit, send it back: with `SendMessage` while the subagent is still reachable, otherwise as a relaunch.
-   3. **TDD proof**, on `tdd` tasks. Don't take the report's word for the red. In the task's worktree, check out the test commit `scope` named (`git -C <worktree> checkout -q --detach <commit>`). Run the test command from the report there: it must fail, for the reason the report gave. Then check out the task's branch again. If the tests pass at the test commit, they don't test the new behavior: send the task back.
+   3. **TDD proof**, on `tdd` tasks. Don't take the report's word for the red. In the change worktree, with nothing uncommitted there, check out the test commit `scope` named: `git checkout -q --detach <commit>`. Run the test command from the report: it must fail, for the reason the report gave. Then go back with `git checkout -q <change branch>`. If the tests pass at the test commit, they don't test the new behavior: send the task back.
+      - The change worktree is the place because it has the project's dependencies and ignored files, and the isolation above refuses git in the task's worktree. A copy made with `git archive` has neither, so every test in it fails for the wrong reason.
    4. **Review**, on tasks at effort `high` or above. Launch the `nen:task-reviewer` agent with the task's model and effort and the review brief below. Blocking and important findings get fixed before the merge, with the same proof as a task: first a test that reproduces the finding and fails, committed alone, then the fix.
       - Ask the task's subagent with `SendMessage`. If it's gone, launch a new subagent, with `isolation: "worktree"`, whose brief starts with `git reset --hard <task branch>`. Its branch then replaces the task's.
       - Check the fix with `scope` and the proof, and review again after a blocking finding.
@@ -91,10 +93,10 @@ Repeat until only the final verification is left.
 2. **The final verification**, the last task, runs `scripts/check.sh` in the change worktree.
    - If it fails, find the task by the failing test, launch a fix subagent, and run the full check again.
    - The task is marked done only once the check passes.
-3. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds.
+3. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
 4. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
 5. Run `scripts/dev/clean.sh` if it exists.
-6. Push the change branch and open a pull request, after the default-branch check the git rules ask for.
+6. Push the change branch, `git push origin <change branch>`, and open a pull request, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
    - The title is a conventional commit.
    - The body has the change and its backlog ID, the tasks with their model and effort, the reviews' minor findings, the scenarios checked by hand, and the tests run.
    - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
