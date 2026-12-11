@@ -31,10 +31,11 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
   5. While building: `remove` leaves OpenSpec's skills and the lock, and the script reports an OpenSpec profile without `verify` instead of changing OpenSpec's config.
 - Built on the `phase-6` branch, stacked on #33's `docs/close-phase-5`, not pushed yet: steps 1 to 6 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 299 tests across `scripts/`. On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
 - No plugin version bump: nothing in a plugin folder or `scripts/settings-merge.ts` changed.
+- Step 7's trial on a machine with a setup is done: 11 of 12 assertions, on a copy of WSL's `~/.claude` without credentials, in the README under "Settled in phase 6". The miss was a wrong prediction: ssh finds keys through the account's home, not `$HOME`.
 - Left:
-  - Step 7, the two trials, with their assertions written before the run. The container needs Docker Desktop running; `docker` wasn't found in WSL on 2026-12-11.
+  - Step 7's other trial, the empty `ubuntu:24.04` container. It needs Docker Desktop running with its WSL integration on: on 2026-12-11, `docker` in WSL said to activate the integration in Docker Desktop's settings.
   - Step 8: merge #33 first, then push `phase-6` and open its pull request.
-- Start the next session here, with step 7. Phase 5's open points and the work in other repos wait until the owner picks them.
+- Start the next session here, with the container trial. Phase 5's open points and the work in other repos wait until the owner picks them.
 
 ## Phase 5, hatsus and MCP, closed on 2026-12-11
 

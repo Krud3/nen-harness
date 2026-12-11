@@ -534,7 +534,7 @@ Settled in phase 6, from 2026-12-11:
     - a second Context7 next to the plugin;
     - allow rules that aren't in the base, which `prune` would drop;
     - managed settings that override the base.
-  - `--dry-run` prints the report and changes nothing. A run writes, then prints what it did, as the kit does.
+  - `--dry-run` prints the report and changes nothing of the harness's, though the `claude mcp list` it runs writes Claude Code's own MCP logs. A run writes, then prints what it did, as the kit does.
 - **Tests.** Unit tests in `scripts/`, with temporary folders and fake tools on a trimmed `PATH`, so each check is tested with its tool there and missing. Then two trials, as the owner chose on 2026-12-11 over a throwaway home folder alone, or a container alone:
   - **An empty machine:** a fresh `ubuntu:24.04` container under Docker Desktop, given only git, Bun and the clone. The report lists every missing tool with its command. Then some are installed in the container and the command runs again.
   - **A machine with a setup:** a copy of WSL's `~/.claude` without `.credentials.json`, in a throwaway home folder, for the part the machine keeps and the conflicts flagged in it.
@@ -550,6 +550,11 @@ Settled in phase 6, from 2026-12-11:
     - On WSL, `claude mcp list` didn't list the `claude.ai context7` connector the base blocks.
     - `~/.claude/skills/` also holds `synced/`, the skills synced from claude.ai, and a hidden `.trash/`. The script counts a folder as a personal skill only when it has a `SKILL.md`, and leaves `openspec*` to OpenSpec.
     - Inside Claude Code's sandbox, the SSH probe can't see the key or resolve `github.com`, and `claude mcp list` can't reach the servers, so both checks fail there. The usage text and the Install steps say to run it from your own terminal.
+- **Trial on a machine with a setup,** on 2026-12-11, 11 of 12 assertions written before the run. A copy of WSL's `~/.claude` without `.credentials.json`, and without transcripts, history, caches and logs, which the script never reads, in a throwaway home folder. The rules link pointed at the branch's clone, and the data folder at a copy. Planted: a `CLAUDE.md`, a personal `kit` skill and `doc-writer` agent, a Stop hook, an allow rule outside the base, and a user MCP server named `context7`.
+  - The dry run would add only the lock. It found the tools, the settings matching the base, both schemas and the 10 OpenSpec skills in place; left to the owner the Context7 sign-in, missing without credentials, and OpenSpec's `core` profile, since the copy had no OpenSpec config; and listed, in order, the `CLAUDE.md`, the flagged skill and agent, the hook, the flagged allow rule, the `vercel` plugin and its server, and the flagged second Context7. It listed nothing from `synced/` or `.trash/`, and no claude.ai connector.
+  - A real run added only the lock and left `settings.json` byte for byte; a second run had nothing to add; `remove --dry-run` would take out the link, the recorded settings and both schemas, and kept OpenSpec's skills and the lock.
+  - The miss was in the prediction: the GitHub check passed though the throwaway home had no `~/.ssh`, because ssh finds keys through the account's home directory, not `$HOME`.
+  - Nothing that `apply.ts` writes changed in the dry run, but the `claude mcp list` it runs writes Claude Code's own MCP logs under `~/.cache/claude-cli-nodejs/`.
 
 ## Docs
 
