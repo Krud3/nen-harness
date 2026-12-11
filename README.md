@@ -464,6 +464,13 @@ Settled in phase 5, from 2026-12-09:
     - an import into another slice or segment reaches a lower layer, another segment of the same `app` or `shared`, or an entity's `@x` file named for the importing entity, and always through a public API;
     - packages are free, since FSD sets no rule on them;
     - the move's list holds a file and an import per entry, and the test fails on a violation the list doesn't have and on a listed one that no longer happens.
+  - **Build.** Plugin `0.9.0`, in one release with the design, as the backend's was:
+    - [architecture-fsd.template.ts](skills/kit/templates/architecture-fsd.template.ts), the FSD test template, and its reference tests in [scripts/kit.test.ts](scripts/kit.test.ts), one or more per point: a clean app, an import from a higher layer, cross-imports and `@x`, public APIs of slices and of `shared`'s segments, files outside every layer, slice or segment, imports into files outside every layer, Next.js's `_app` and `_pages`, and the move's list.
+    - The hexagonal test's file walk, import reading and path aliases moved into [architecture-imports.template.ts](skills/kit/templates/architecture-imports.template.ts), which both tests import, as the owner's rule on extending what exists asks. The hexagonal reference tests pass unchanged.
+    - `kit.ts` takes `--frontend-architecture fsd|framework|other`, which needs `--frontend`, and `--backend-architecture` in place of `--architecture`. Each side's rule is `architecture-<side>.md`, from [architecture-fsd.md](skills/kit/templates/architecture-fsd.md), [architecture-hexagonal.md](skills/kit/templates/architecture-hexagonal.md) or the stub. `--frontend` alone still writes the token rule, which a frontend moving to FSD needs.
+    - The kit's [SKILL.md](skills/kit/SKILL.md), following `skill-creator`'s writing guide: the frontend question, filling in both sides' rules and tests, and both moves. Its description didn't change, so it needed no trigger evals.
+    - The core schema's design and tasks text, in [overlay.yaml](user/openspec/schemas/tdd-orchestrated/overlay.yaml), and the [task guide](skills/orchestrate/task-guide.md) read every `.claude/rules/architecture-*.md`. Both schemas built from OpenSpec 2.3.0 into a temporary data folder and passed `openspec schema validate`.
+    - 259 tests across `scripts/`. A trial on throwaway repos comes next, as `skill-creator`'s output eval, with its assertions written before the run.
 
 ## Docs
 
