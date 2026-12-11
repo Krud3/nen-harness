@@ -27,6 +27,7 @@ import {
   type Json,
   type JsonObject,
 } from "./settings-merge.ts";
+import { checkMachine } from "./machine.ts";
 import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
@@ -384,6 +385,11 @@ function main(): void {
   const config = configDir();
   const report = emptyReport();
   console.log(`Config folder: ${tilde(config)}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
+  if (args.mode !== "remove") {
+    const tools = checkMachine(process.env);
+    report.present.push(...tools.present);
+    report.todo.push(...tools.todo);
+  }
   linkRules(args.mode, args.dryRun, repo, config, report);
   const notes = mergeSettings(args.mode, args.dryRun, repo, config, report);
   buildSchemas(args.mode, args.dryRun, repo, report);
