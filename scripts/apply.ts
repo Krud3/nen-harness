@@ -371,22 +371,53 @@ function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report)
 }
 
 const OPENSPEC_INIT = ["init", "--scope", "global", "--tools", "claude", "--no-animation"];
+const CORE_WORKFLOWS = ["propose", "explore", "apply", "update", "sync", "archive"];
+const HATSU_WORKFLOWS = ["verify", "archive"];
 
-function installOpenSpecSkills(dryRun: boolean, config: string, report: Report): void {
+function openspecConfig(openspec: string, key: string): string | undefined {
+  const result = Bun.spawnSync([openspec, "config", "get", key], { stdin: "ignore" });
+  if (result.exitCode !== 0) return undefined;
+  return result.stdout.toString().trim().split("\n").at(-1)?.trim();
+}
+
+function checkProfile(openspec: string, where: string, report: Report): void {
+  const profile = openspecConfig(openspec, "profile");
+  if (profile === undefined) return;
+  let workflows = CORE_WORKFLOWS;
+  if (profile !== "core") {
+    try {
+      const parsed: Json = JSON.parse(openspecConfig(openspec, "workflows") ?? "[]");
+      workflows = Array.isArray(parsed) ? parsed.filter((workflow): workflow is string => typeof workflow === "string") : [];
+    } catch {
+      workflows = [];
+    }
+  }
+  const missing = HATSU_WORKFLOWS.filter((workflow) => !workflows.includes(workflow)).join(" and ");
+  if (missing === "") return;
+  report.todo.push(
+    `${where}: OpenSpec's ${profile} profile has no ${missing}, which /nen:orchestrate runs. Run openspec config profile, add ${missing}, then openspec update`,
+  );
+}
+
+function openSpecSkills(mode: Mode, dryRun: boolean, config: string, report: Report): void {
   const skillsDir = join(config, "skills");
   const where = tilde(skillsDir);
   const found = existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => name.startsWith("openspec")) : [];
-  if (found.length > 0) {
-    report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
+  if (mode === "remove") {
+    if (found.length > 0) report.kept.push(`${where}: ${found.length} of OpenSpec's skills, which projects that use OpenSpec still need`);
     return;
   }
   const openspec = Bun.which("openspec");
-  if (openspec === null) {
-    report.todo.push(`${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`);
-    return;
+  if (found.length > 0) report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
+  else if (openspec === null) report.todo.push(`${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`);
+  else {
+    report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
+    if (!dryRun) runOpenSpecInit(openspec);
   }
-  report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
-  if (dryRun) return;
+  if (openspec !== null) checkProfile(openspec, where, report);
+}
+
+function runOpenSpecInit(openspec: string): void {
   const folder = mkdtempSync(join(tmpdir(), "nen-openspec-"));
   try {
     const result = Bun.spawnSync([openspec, ...OPENSPEC_INIT, folder], { cwd: folder, stdin: "ignore" });
@@ -398,10 +429,15 @@ function installOpenSpecSkills(dryRun: boolean, config: string, report: Report):
   }
 }
 
-function createLock(dryRun: boolean, report: Report): void {
+function heavyLock(mode: Mode, dryRun: boolean, report: Report): void {
   const cache = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
   const lock = join(cache, "nen", "heavy.lock");
-  if (existsSync(lock)) {
+  const exists = existsSync(lock);
+  if (mode === "remove") {
+    if (exists) report.kept.push(`${tilde(lock)}, which the kit's scripts still use`);
+    return;
+  }
+  if (exists) {
     report.present.push(tilde(lock));
     return;
   }
@@ -446,13 +482,11 @@ function main(): void {
   linkRules(args.mode, args.dryRun, repo, config, report);
   const merged = mergeSettings(args.mode, args.dryRun, repo, config, report);
   buildSchemas(args.mode, args.dryRun, repo, report);
-  if (tools) {
-    installOpenSpecSkills(args.dryRun, config, report);
-    createLock(args.dryRun, report);
-    if (merged.base && merged.settings) {
-      const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo), prune: args.mode === "prune" };
-      report.kept.push(...inventory(setup, process.env, tools.servers));
-    }
+  openSpecSkills(args.mode, args.dryRun, config, report);
+  heavyLock(args.mode, args.dryRun, report);
+  if (tools && merged.base && merged.settings) {
+    const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo), prune: args.mode === "prune" };
+    report.kept.push(...inventory(setup, process.env, tools.servers));
   }
   printReport(report, args.dryRun);
   for (const note of merged.notes) console.log(`\n${note}`);
