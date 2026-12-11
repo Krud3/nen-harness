@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5 closed and phase 6, the new machine, designed, built and tried on the `phase-6` branch, waiting on its pull request. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 6, the new machine, merged in pull request #34, and plugin `0.9.1`, the kit's fix for a file it can't read, on the `kit-read-error` branch. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -29,11 +29,11 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
   3. The report: one text report in `/nen:kit`'s groups, with what the machine keeps and what clashes with the harness.
   4. The tests: unit tests with fake tools, then two trials, an `ubuntu:24.04` container and a copy of WSL's `~/.claude` without credentials in a throwaway home folder.
   5. While building: `remove` leaves OpenSpec's skills and the lock, and the script reports an OpenSpec profile without `verify` instead of changing OpenSpec's config.
-- Built on the `phase-6` branch, pushed for review after #33 merged on 2026-12-11: steps 1 to 7 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 308 tests across `scripts/`, after fixes from a `/code-review` at `high` of pull request #34, in the README under "Review". On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
+- Merged in pull request #34 on 2026-12-11. Built on the `phase-6` branch: steps 1 to 7 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 308 tests across `scripts/`, after fixes from a `/code-review` at `high` of pull request #34, in the README under "Review". On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
 - No plugin version bump: nothing in a plugin folder or `scripts/settings-merge.ts` changed.
 - Step 7's trials, both on 2026-12-11, in the README under "Settled in phase 6": 11 of 12 assertions on a copy of WSL's `~/.claude` without credentials, and 7 of 8 in an empty `ubuntu:24.04` container. Both misses were wrong predictions about ssh, not faults in the script: ssh finds keys through the account's home, not `$HOME`, and `apt-get install git` brings `openssh-client` with it. The container and its image were removed.
-- Left: the owner reviews and merges `phase-6`'s pull request, step 8, and decides whether that closes phase 6.
-- Start the next session here: once it's merged, record the merge, and close phase 6 if the owner says so. Phase 5's open points and the work in other repos wait until the owner picks them.
+- Left: the owner decides whether #34's merge closes phase 6.
+- Start the next session here: close phase 6 if the owner says so, and record the merge of `kit-read-error`'s pull request, plugin `0.9.1`, and its update on WSL. The frontend entry file, below, and the work in other repos wait until the owner picks them.
 
 ## Phase 5, hatsus and MCP, closed on 2026-12-11
 
@@ -65,8 +65,8 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
      - The trial, done on 2026-12-11: 15 of 15 assertions, in four `claude -p` runs on two throwaway repos, for $14.64, in the README under "Build". A move with import violations left to list didn't come up: with one page, pages first put every file in one slice.
      - On WSL on 2026-12-11: `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0, and both pass `openspec schema validate`. `claude plugin update nen@nen-harness`, outside the sandbox, brought `0.9.0`.
      - Open, for the owner to decide:
-       - Found in the trial, outside this release: inside the sandbox, `kit.ts`'s dry run fails with `EACCES` on the placeholder the sandbox puts where `.claude/settings.json` is missing, and the session ran it outside the sandbox. The fix would go in `kit.ts`.
-       - Where a new frontend's entry file goes. In the trial, the kit left `web/src/main.ts` outside the layers, as an exception in the test, while the planned move put `src/main.ts` in `app/entrypoint`, the segment FSD's docs suggest. A line in the kit's `SKILL.md` would make it one way.
+       - Found in the trial, outside this release: inside the sandbox, `kit.ts`'s dry run fails with `EACCES` on the placeholder the sandbox puts where `.claude/settings.json` is missing. Fixed in plugin `0.9.1`, on the `kit-read-error` branch, the way the owner chose on 2026-12-11: the kit lists the file it can't read, in the README under "Build".
+       - Where a new frontend's entry file goes. In the trial, the kit left `web/src/main.ts` outside the layers, as an exception in the test, while the planned move put `src/main.ts` in `app/entrypoint`, the segment FSD's docs suggest. A line in the kit's `SKILL.md` would make it one way. On 2026-12-11 the owner doubted it should be a rule, since a React app alone may start from `src/main.tsx`, a bootstrap file or `app/`; still open.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
