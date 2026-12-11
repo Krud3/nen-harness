@@ -96,22 +96,42 @@ const readSettings = (at: Machine) => JSON.parse(readFileSync(settingsPath(at), 
 const schemaDir = (at: Machine) => join(at.home, ".local", "share", "openspec", "schemas", "tdd-orchestrated");
 const setSettings = (at: Machine, settings: object) => write(settingsPath(at), `${JSON.stringify(settings, null, 2)}\n`);
 
+const SCHEMA = "~/.local/share/openspec/schemas/tdd-orchestrated";
+const rulesLink = (at: Machine) => `~/.claude/rules/nen -> ${join(at.repo, "user", "rules")}`;
+
+function section(out: string, title: string): string[] {
+  const lines = out.split("\n");
+  const start = lines.indexOf(title);
+  if (start === -1) return [];
+  const end = lines.findIndex((line, index) => index > start && line === "");
+  return lines.slice(start + 1, end === -1 ? undefined : end).map((line) => line.trim());
+}
+
+const titles = (out: string) => out.split("\n").filter((line) => line.endsWith(":") && !line.startsWith(" "));
+
 group("apply", () => {
-  test("a dry run on a new machine says what it would do and writes nothing", () => {
+  test("a dry run on a new machine says what it would add and writes nothing", () => {
     const at = machine();
     const { code, out } = run(at, ["--dry-run"]);
     expect(code).toBe(0);
-    expect(out).toContain(`Would link ${join(config(at), "rules", "nen")} -> ${join(at.repo, "user", "rules")}`);
-    expect(out).toContain('env.NEN_TEST = "1"');
-    expect(out).toContain(`Would build ${schemaDir(at)}`);
+    expect(out.split("\n")[0]).toBe("Config folder: ~/.claude (dry run, nothing changes)");
+    expect(section(out, "Would add:")).toEqual([
+      rulesLink(at),
+      '~/.claude/settings.json: env.NEN_TEST = "1"',
+      '~/.claude/settings.json: permissions.allow: "Bash(git status)"',
+      '~/.claude/settings.json: permissions.deny: "Read(//**/.env)"',
+      `${SCHEMA}, from OpenSpec 2.3.0's spec-driven`,
+    ]);
     expect(existsSync(config(at))).toBe(false);
     expect(existsSync(join(at.home, ".local"))).toBe(false);
   });
 
-  test("links the rules, merges the settings and builds the schema", () => {
+  test("links the rules, merges the settings and builds the schema, and reports them as added", () => {
     const at = machine();
-    const { code } = run(at);
+    const { code, out } = run(at);
     expect(code).toBe(0);
+    expect(out.split("\n")[0]).toBe("Config folder: ~/.claude");
+    expect(section(out, "Added:")).toContain(rulesLink(at));
     const link = join(config(at), "rules", "nen");
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
     expect(readlinkSync(link)).toBe(join(at.repo, "user", "rules"));
@@ -125,18 +145,20 @@ group("apply", () => {
     run(at);
     const { code, out } = run(at);
     expect(code).toBe(0);
-    expect(out).toContain("Already linked:");
-    expect(out).toContain("Settings already match the base.");
-    expect(out).toContain(`Already up to date: ${schemaDir(at)}`);
+    expect(titles(out)).toEqual(["Already in place:"]);
+    expect(section(out, "Already in place:")).toEqual([rulesLink(at), "~/.claude/settings.json, matching the base", SCHEMA]);
   });
 
-  test("keeps the machine's own settings, and its value where it differs from the base", () => {
+  test("keeps the machine's own settings, and leaves a value that differs from the base to the owner", () => {
     const at = machine();
     const mine = { theme: "dark", env: { NEN_TEST: "0" }, permissions: { allow: ["Bash(ls)"] } };
     setSettings(at, mine);
     const { code, out } = run(at);
     expect(code).toBe(0);
-    expect(out).toContain('env.NEN_TEST: machine "0", base "1"');
+    expect(section(out, "For you to do:")).toContain(
+      '~/.claude/settings.json: env.NEN_TEST is "0" here and "1" in the base. The machine\'s value stays: change it by hand if the base should win.',
+    );
+    expect(out).toContain("Backup of the previous settings: ~/.claude/settings.json.nen-backup");
     const settings = readSettings(at);
     expect(settings.theme).toBe("dark");
     expect(settings.env.NEN_TEST).toBe("0");
@@ -153,48 +175,83 @@ group("apply", () => {
     expect(readFileSync(join(config(at), "rules", "nen", "mine.md"), "utf8")).toBe("# Mine\n");
   });
 
-  test("lists the machine's other rules, which load next to nen's", () => {
+  test("lists the machine's other rules as kept, since they load next to nen's", () => {
     const at = machine();
     write(join(config(at), "rules", "mine.md"), "# Mine\n");
     const { out } = run(at);
-    expect(out).toContain(join(config(at), "rules", "mine.md"));
+    expect(section(out, "On this machine (kept):")).toContain("~/.claude/rules/mine.md, which loads next to nen's rules: check that they agree");
   });
 
-  test("prune leaves the permission lists exactly the base's", () => {
+  test("prune leaves the permission lists exactly the base's, and reports what it took out as changed", () => {
     const at = machine();
     setSettings(at, { theme: "dark", permissions: { allow: ["Bash(ls)"] } });
     const { code, out } = run(at, ["prune"]);
     expect(code).toBe(0);
-    expect(out).toContain("Bash(ls)");
+    expect(section(out, "Changed:")).toContain('~/.claude/settings.json: permissions.allow: "Bash(ls)", pruned: not in the base');
     const settings = readSettings(at);
     expect(settings.permissions).toEqual(BASE.permissions);
     expect(settings.theme).toBe("dark");
   });
 
-  test("remove takes out only what apply added", () => {
+  test("a rebuilt schema is reported as changed", () => {
+    const at = machine();
+    run(at);
+    write(join(at.repo, "user", "openspec", "schemas", "tdd-orchestrated", "overlay.yaml"), OVERLAY.replace("Tag every task.", "Tag each task."));
+    const { out } = run(at, ["--dry-run"]);
+    expect(section(out, "Would change:")).toEqual([`${SCHEMA}, rebuilt from OpenSpec 2.3.0's spec-driven`]);
+  });
+
+  test("remove takes out only what apply added, and reports it", () => {
     const at = machine();
     setSettings(at, { theme: "dark" });
     run(at);
-    const { code } = run(at, ["remove"]);
+    const { code, out } = run(at, ["remove"]);
     expect(code).toBe(0);
+    expect(section(out, "Removed:")).toEqual([
+      "~/.claude/rules/nen",
+      '~/.claude/settings.json: env.NEN_TEST = "1"',
+      '~/.claude/settings.json: permissions.allow: "Bash(git status)"',
+      '~/.claude/settings.json: permissions.deny: "Read(//**/.env)"',
+      SCHEMA,
+    ]);
     expect(existsSync(join(config(at), "rules", "nen"))).toBe(false);
     expect(readSettings(at)).toEqual({ theme: "dark" });
     expect(existsSync(join(config(at), "nen-harness.applied.json"))).toBe(false);
     expect(existsSync(schemaDir(at))).toBe(false);
   });
 
-  test("without OpenSpec it skips the schema and says so", () => {
+  test("remove on a machine without the harness has nothing to remove", () => {
+    const at = machine();
+    const { code, out } = run(at, ["remove", "--dry-run"]);
+    expect(code).toBe(0);
+    expect(titles(out)).toEqual(["Nothing to remove:"]);
+    expect(section(out, "Nothing to remove:")).toEqual(["~/.claude/rules/nen", "~/.claude/settings.json: apply added nothing", SCHEMA]);
+  });
+
+  test("without OpenSpec it leaves the schema for the owner", () => {
     const at = machine();
     const { code, out } = run(at, [], {}, "/usr/bin:/bin");
     expect(code).toBe(0);
-    expect(out).toContain("OpenSpec isn't installed");
+    expect(section(out, "For you to do:")).toContain(`${SCHEMA}: needs OpenSpec. Run this again once it's installed.`);
     expect(existsSync(schemaDir(at))).toBe(false);
+  });
+
+  test("the groups come in the report's order", () => {
+    const at = machine();
+    run(at);
+    write(join(config(at), "rules", "mine.md"), "# Mine\n");
+    write(join(at.repo, "user", "openspec", "schemas", "tdd-orchestrated", "overlay.yaml"), OVERLAY.replace("Tag every task.", "Tag each task."));
+    setSettings(at, { ...readSettings(at), env: { NEN_TEST: "0" }, model: "opus" });
+    write(join(at.repo, "user", "settings.json"), `${JSON.stringify({ ...BASE, model: "sonnet", spinnerTipsEnabled: false }, null, 2)}\n`);
+    const { out } = run(at, ["--dry-run"]);
+    expect(titles(out)).toEqual(["Would add:", "Would change:", "Already in place:", "For you to do:", "On this machine (kept):"]);
   });
 
   test("CLAUDE_CONFIG_DIR moves the config folder", () => {
     const at = machine();
     const elsewhere = join(at.home, "claude-nen");
-    run(at, [], { CLAUDE_CONFIG_DIR: elsewhere });
+    const { out } = run(at, [], { CLAUDE_CONFIG_DIR: elsewhere });
+    expect(out.split("\n")[0]).toBe("Config folder: ~/claude-nen");
     expect(lstatSync(join(elsewhere, "rules", "nen")).isSymbolicLink()).toBe(true);
     expect(existsSync(config(at))).toBe(false);
   });
