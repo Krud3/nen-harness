@@ -485,6 +485,22 @@ Settled in phase 6, from 2026-12-11:
   - for each one missing, it prints the exact command, and the owner runs it: the script runs no `sudo` and installs no program;
   - it writes only configuration under the home folder: the rules link, the settings, the OpenSpec schemas, OpenSpec's skills and the lock file.
 - **Its form,** settled in phases 0 and 1: TypeScript for Bun, grown from `apply.ts`. A new machine needs git, Bun and the clone before it runs, and the README keeps those as the only steps before it.
+- **The report.** One text report, grouped the way `/nen:kit`'s is. The owner chose this on 2026-12-11 over a file-by-file diff, and over adding a JSON output:
+  - **Would add, Would change and Already in place,** for the harness's own pieces, with each settings key's value on the machine next to the base's.
+  - **For you to do:** each missing tool with its command, and the Context7 sign-in.
+  - **On this machine, kept:**
+    - its own `CLAUDE.md` and rules;
+    - personal skills, agents, commands and output styles ([Claude Code features](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [permissions](https://code.claude.com/docs/en/permissions));
+    - hooks in its settings;
+    - plugins, from `claude plugin list --json` ([plugin CLI](https://code.claude.com/docs/en/plugins/cli-reference));
+    - MCP servers, from `claude mcp list`, which also shows the Context7 sign-in by marking a server that needs a browser sign-in `! Needs authentication` ([MCP](https://code.claude.com/docs/en/mcp));
+    - managed settings in `/etc/claude-code/`.
+  - **Flagged among them:**
+    - a personal skill or agent with the name of one of nen's;
+    - a second Context7 next to the plugin;
+    - allow rules that aren't in the base, which `prune` would drop;
+    - managed settings that override the base.
+  - `--dry-run` prints the report and changes nothing. A run prints it, then writes.
 
 ## Docs
 
