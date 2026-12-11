@@ -29,7 +29,7 @@ One question at a time, each with a recommendation:
 - **Stack variants**, which set the flags for step 3:
   - **A frontend:** the globs of its files, one `--frontend` each.
   - **A backend:** the globs of its files, one `--backend` each, and the architecture it follows, `--architecture`. The repo's choice wins over the kit's default, which is a recommendation, never forced:
-    - **An existing backend** already follows something, and that's the project's choice. Ask whether the owner wants to move it to hexagonal. If not, describe what it follows: `framework` for a framework's conventions, or `other` for its own structure. If so, `hexagonal`.
+    - **An existing backend** already follows something, and that's the project's choice. Ask whether the owner wants to move it to hexagonal. If not, describe what it follows: `framework` for a framework's conventions, or `other` for its own structure. If so, the move is an OpenSpec change, planned in step 4: leave out `--backend` and `--architecture`, since the change brings the rule and the test together with the moved code.
     - **A new backend:**
       - `framework` when a framework already sets the structure, such as Django or NestJS: putting hexagonal on top would fight it.
       - `hexagonal` when nothing sets the structure and the backend has business logic worth isolating, rules that decide something beyond storing and fetching rows. In this flow it pays off: in-memory adapters let most `tdd` tasks run without the shared database, each part's folder gives tasks files that don't overlap, and a test catches the main violation on every task.
@@ -71,8 +71,18 @@ Show each diff before writing it.
     - `EXCEPTIONS` takes files or folders, relative to `BACKEND`, that belong to no part, such as generated code.
     - The template doesn't follow `extends` in `tsconfig.json`: if the aliases live in an extended file, point `TSCONFIG` at it. A catch-all `"*"` alias makes every package look like a backend file.
     - For another runner, such as pytest, write the same two checks in its language: every backend file belongs to a part, and imports point into the application. If the project already uses an import-boundary tool, keep it and name its command in the rule instead.
-    - Run it once. On a backend whose code doesn't follow the rule yet, it fails: show the owner what it lists. Moving that code is a change in the repo, which adds the test to `scripts/check.sh` once it passes. Otherwise make sure `scripts/check.sh` runs it now.
+    - Make sure `scripts/check.sh` runs it, and run it once: on a new backend it passes.
   - **framework or other:** the kit wrote a stub. Write it with the owner, in the project's language: the architecture, its parts and their folders, what each part may depend on, and where framework code goes. For a framework, say to follow its conventions and list only the project's own additions. A test is optional: when the owner wants boundaries enforced, adapt the template's parts and table, and name its command in the rule.
+  - **Moving an existing backend to hexagonal:** once the OpenSpec step below has set up the repo and its schema, plan the move with the owner as any change, proposal, specs, design and tasks, in this branch. It merges with the kit, and `/nen:orchestrate` applies it afterwards.
+    - Copy the two templates into the change's folder. The test's copy ends in `.txt`, so the project's typecheck, linter and test runner skip it:
+
+      ```bash
+      cp "${CLAUDE_SKILL_DIR}/templates/architecture-hexagonal.md" "openspec/changes/<change>/architecture-hexagonal.md"
+      cp "${CLAUDE_SKILL_DIR}/templates/architecture.template.ts" "openspec/changes/<change>/architecture.template.ts.txt"
+      ```
+
+    - The spec states the architecture as requirements: every backend file belongs to a part, and dependencies point into the application. The design names the two copies and places each existing file in its part, since task subagents read only the change's artifacts.
+    - Shape the tasks around a test that stays red until the last file moves. A `tdd` task has to end green, so these are `infra` tasks. The first writes the rule and the test from the copies and adds the test to `scripts/check.sh`, and its `verify` shows the test failing with the files still to move. Each task that moves code keeps the backend's existing tests passing, and its `verify` shows the test no longer lists what it moved. The final verification's `check.sh` passes only when nothing is left, so the move lands whole.
   - **Decision log:** record the architecture and its reason in `openspec/context/vision.md`, once the OpenSpec step below has started it.
 - **Dev scripts**, with `--dev`: replace each script's "no steps yet" lines with the project's commands, and keep the frame around them. gestion-emhm's scripts are the reference:
   - `up.sh` runs `docker compose up -d --wait` and the migrations.
