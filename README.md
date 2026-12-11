@@ -88,11 +88,11 @@ On this machine (kept):
   - `bubblewrap` and `socat`, which the sandbox the base turns on needs. Without them Claude Code runs commands unsandboxed ([sandboxing](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2)).
   - Node 22.20 or later and OpenSpec 2.1 or later ([OpenSpec installation](https://github.com/fission-ai/openspec/blob/main/docs/installation.md)).
   - gitleaks 8.19 or later, the first with `gitleaks git`, under [gitleaks](#gitleaks) below.
-  - A GitHub SSH key that works without a prompt, or `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`, so plugin updates from inside a session don't fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
+  - A GitHub SSH key that works without a prompt, with `github.com` in `~/.ssh/known_hosts`, or `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`, so plugin updates from inside a session don't fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
   - The Context7 sign-in, from `claude mcp list`. On a machine where Claude Code hasn't started yet, the plugin isn't installed, so the report asks for a first session and a second run. To sign in, run `/mcp`, select `plugin:context7:context7` and follow the browser sign-in. See **Context7** under [Decisions](#decisions).
   - OpenSpec's profile. `/nen:orchestrate` runs OpenSpec's `verify` and `archive` workflows, and the default `core` profile has no `verify` ([profiles](https://github.com/fission-ai/openspec/blob/main/docs-lab/reference/configuration/config-json.md)). The report then says to run `openspec config profile`, add it, and run `openspec update`.
 - **What it writes,** only under the home folder, and never over something else:
-  - The rules are linked, not copied, so a `git pull` updates them. Claude Code reads rule folders recursively and follows the link ([memory](https://code.claude.com/docs/en/memory)); this was tested on 2026-12-08. If `rules/nen` is already something else, the script stops and says why. It also lists the machine's own rules, which load next to these: neither set overrides the other, so they have to agree.
+  - The rules are linked, not copied, so a `git pull` updates them. Claude Code reads rule folders recursively and follows the link ([memory](https://code.claude.com/docs/en/memory)); this was tested on 2026-12-08. If `rules/nen` is already something else, the script stops, says why, and writes nothing else. It also lists the machine's own rules, which load next to these: neither set overrides the other, so they have to agree.
   - The settings are merged into `settings.json`, never overwritten: see **Settings merge** under [Decisions](#decisions). Run the script again after a `git pull` that changes `user/settings.json`.
   - The OpenSpec schema `tdd-orchestrated`, and its combinations, are built from the installed OpenSpec's own `spec-driven` and the additions in `user/openspec/`, into `~/.local/share/openspec/schemas/`. Run the script again after upgrading OpenSpec, or after a `git pull` that changes those additions. Without OpenSpec, it skips them and says so. See **OpenSpec flow** under [Decisions](#decisions).
   - OpenSpec's skills for Claude Code, when the config folder has none, with `openspec init --scope global --tools claude` ([setup](https://github.com/fission-ai/openspec/blob/main/docs-lab/start/setup.md)). Init also creates `openspec/` wherever it runs, so the script runs it in a temporary folder and deletes that afterwards.
@@ -526,9 +526,9 @@ Settled in phase 6, from 2026-12-11:
     - its own `CLAUDE.md` and rules;
     - personal skills, agents, commands and output styles ([Claude Code features](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [permissions](https://code.claude.com/docs/en/permissions));
     - hooks in its settings;
-    - plugins, from `claude plugin list --json` ([plugin CLI](https://code.claude.com/docs/en/plugins/cli-reference));
+    - plugins at user scope, from `claude plugin list --json`, leaving out the project's own and Claude Code's built-in ones ([plugin CLI](https://code.claude.com/docs/en/plugins/cli-reference));
     - MCP servers, from `claude mcp list`, which also shows the Context7 sign-in by marking a server that needs a browser sign-in `! Needs authentication` ([MCP](https://code.claude.com/docs/en/mcp));
-    - managed settings in `/etc/claude-code/`.
+    - managed settings in `/etc/claude-code/`, which take precedence over the user's ([managed settings](https://code.claude.com/docs/en/managed-settings)).
   - **Flagged among them:**
     - a personal skill or agent with the name of one of nen's;
     - a second Context7 next to the plugin;
@@ -544,12 +544,19 @@ Settled in phase 6, from 2026-12-11:
 - **Build,** on 2026-12-11, in steps 1 to 5 of the approved plan, each test first:
   - Tests for what `apply.ts` already did, then the report's groups, in [scripts/apply.test.ts](scripts/apply.test.ts). A built schema names its source, such as `from OpenSpec 2.3.0's spec-driven`.
   - The tool checks and the inventory in [scripts/machine.ts](scripts/machine.ts), tested in [scripts/machine.test.ts](scripts/machine.test.ts) with the fake tools in [scripts/fake-tools.ts](scripts/fake-tools.ts), on a `PATH` that holds only them, so a real tool on the machine never answers. One `claude mcp list` serves both the Context7 check and the list of MCP servers.
-  - OpenSpec's skills, its profile, and the lock, in `apply.ts`. 299 tests across `scripts/`.
+  - OpenSpec's skills, its profile, and the lock, in `apply.ts`.
   - Found while building:
     - OpenSpec follows `CLAUDE_CONFIG_DIR`: with it set, `openspec init --scope global --tools claude` linked the skills into `$CLAUDE_CONFIG_DIR/skills`, tried in a throwaway home folder. `openspec update` with no skills on the machine and no `openspec/` folder exits 1, so the script checks the skills folder instead.
     - On WSL, `claude mcp list` didn't list the `claude.ai context7` connector the base blocks.
     - `~/.claude/skills/` also holds `synced/`, the skills synced from claude.ai, and a hidden `.trash/`. The script counts a folder as a personal skill only when it has a `SKILL.md`, and leaves `openspec*` to OpenSpec.
     - Inside Claude Code's sandbox, the SSH probe can't see the key or resolve `github.com`, and `claude mcp list` can't reach the servers, so both checks fail there. The usage text and the Install steps say to run it from your own terminal.
+- **Review,** on 2026-12-11, of pull request #34 with `/code-review` at `high`. Fixed on the branch, each with a failing test first; 308 tests across `scripts/`:
+  - A tool that runs but fails, such as an OpenSpec that needs a newer Node, was read as present, with a version taken from its error. It's now left to the owner with its first line of error.
+  - With an OpenSpec too old for the kit, `apply.ts` still ran `openspec init`. It now leaves the skills to the owner until OpenSpec is updated.
+  - A key that GitHub would accept, on a machine where `github.com` isn't in `known_hosts` yet, was reported as no key. It's now named as a missing host key, with GitHub's fingerprints to check it against ([fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)).
+  - A warning on stderr broke the parse of `claude plugin list --json`, and a failed or slow `claude mcp list` read as a missing Context7 plugin. Output is now read from stdout, and a failed command is reported as failed.
+  - From phase 1: after stopping on `rules/nen`, the script still merged the settings and built the schemas. It now stops there and prints what it found.
+  - Smaller: an allow rule the base dropped in the same run was also flagged as the machine's; a failed `openspec init` was listed as added; a lock it couldn't create threw before the report; plugins at project scope were listed as the machine's.
 - **Trial on a machine with a setup,** on 2026-12-11, 11 of 12 assertions written before the run. A copy of WSL's `~/.claude` without `.credentials.json`, and without transcripts, history, caches and logs, which the script never reads, in a throwaway home folder. The rules link pointed at the branch's clone, and the data folder at a copy. Planted: a `CLAUDE.md`, a personal `kit` skill and `doc-writer` agent, a Stop hook, an allow rule outside the base, and a user MCP server named `context7`.
   - The dry run would add only the lock. It found the tools, the settings matching the base, both schemas and the 10 OpenSpec skills in place; left to the owner the Context7 sign-in, missing without credentials, and OpenSpec's `core` profile, since the copy had no OpenSpec config; and listed, in order, the `CLAUDE.md`, the flagged skill and agent, the hook, the flagged allow rule, the `vercel` plugin and its server, and the flagged second Context7. It listed nothing from `synced/` or `.trash/`, and no claude.ai connector.
   - A real run added only the lock and left `settings.json` byte for byte; a second run had nothing to add; `remove --dry-run` would take out the link, the recorded settings and both schemas, and kept OpenSpec's skills and the lock.
