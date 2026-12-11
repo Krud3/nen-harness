@@ -555,6 +555,11 @@ Settled in phase 6, from 2026-12-11:
   - A real run added only the lock and left `settings.json` byte for byte; a second run had nothing to add; `remove --dry-run` would take out the link, the recorded settings and both schemas, and kept OpenSpec's skills and the lock.
   - The miss was in the prediction: the GitHub check passed though the throwaway home had no `~/.ssh`, because ssh finds keys through the account's home directory, not `$HOME`.
   - Nothing that `apply.ts` writes changed in the dry run, but the `claude mcp list` it runs writes Claude Code's own MCP logs under `~/.cache/claude-cli-nodejs/`.
+- **Trial on an empty machine,** on 2026-12-11, 7 of 8 assertions written before the run. A fresh `ubuntu:24.04` container under Docker Desktop, given git, curl and unzip from apt, Bun 1.4.5 from its installer, and the branch's tracked files.
+  - The dry run exited 0 and wrote nothing. Only Bun and git were in place. It would add the rules link, 73 settings entries and the lock. "For you to do" gave each missing tool its command, in order: Claude Code, `gh`, `bubblewrap` and `socat`, Node, OpenSpec, gitleaks, the GitHub key, then the two schemas and OpenSpec's skills waiting on OpenSpec. It had no Context7 line, since Claude Code was missing.
+  - A real run left `settings.json` equal to the base, and a second run had nothing to add. After `apt-get install bubblewrap socat nodejs`, the sandbox packages were in place, and Ubuntu's Node 18.19.1 was reported as older than 22.20.0. Ubuntu's `nodejs` package has no npm, and Node from nodejs.org or a version manager does.
+  - The miss was in the prediction again: `apt-get install git` also installs `openssh-client`, which git recommends, so the report said no key, not that ssh was missing. The missing-ssh line is covered only by the unit tests.
+  - The container and the image, which wasn't on the machine before, were removed afterwards.
 
 ## Docs
 

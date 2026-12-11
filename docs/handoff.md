@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5 closed and phase 6, the new machine, designed and built on the `phase-6` branch, with its two trials still to run. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5 closed and phase 6, the new machine, designed, built and tried on the `phase-6` branch, waiting on its pull request. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -29,13 +29,11 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
   3. The report: one text report in `/nen:kit`'s groups, with what the machine keeps and what clashes with the harness.
   4. The tests: unit tests with fake tools, then two trials, an `ubuntu:24.04` container and a copy of WSL's `~/.claude` without credentials in a throwaway home folder.
   5. While building: `remove` leaves OpenSpec's skills and the lock, and the script reports an OpenSpec profile without `verify` instead of changing OpenSpec's config.
-- Built on the `phase-6` branch, stacked on #33's `docs/close-phase-5`, not pushed yet: steps 1 to 6 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 299 tests across `scripts/`. On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
+- Built on the `phase-6` branch, stacked on #33's `docs/close-phase-5`, not pushed yet: steps 1 to 7 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 299 tests across `scripts/`. On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
 - No plugin version bump: nothing in a plugin folder or `scripts/settings-merge.ts` changed.
-- Step 7's trial on a machine with a setup is done: 11 of 12 assertions, on a copy of WSL's `~/.claude` without credentials, in the README under "Settled in phase 6". The miss was a wrong prediction: ssh finds keys through the account's home, not `$HOME`.
-- Left:
-  - Step 7's other trial, the empty `ubuntu:24.04` container. It needs Docker Desktop running with its WSL integration on: on 2026-12-11, `docker` in WSL said to activate the integration in Docker Desktop's settings.
-  - Step 8: merge #33 first, then push `phase-6` and open its pull request.
-- Start the next session here, with the container trial. Phase 5's open points and the work in other repos wait until the owner picks them.
+- Step 7's trials, both on 2026-12-11, in the README under "Settled in phase 6": 11 of 12 assertions on a copy of WSL's `~/.claude` without credentials, and 7 of 8 in an empty `ubuntu:24.04` container. Both misses were wrong predictions about ssh, not faults in the script: ssh finds keys through the account's home, not `$HOME`, and `apt-get install git` brings `openssh-client` with it. The container and its image were removed.
+- Left: step 8. Once the owner merges #33, push `phase-6` and open its pull request.
+- Start the next session here, with step 8. Phase 5's open points and the work in other repos wait until the owner picks them.
 
 ## Phase 5, hatsus and MCP, closed on 2026-12-11
 
