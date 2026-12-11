@@ -34,22 +34,29 @@ import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schem
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
 
-  apply      Link the harness rules as <config>/rules/nen, merge
-             user/settings.json into <config>/settings.json, and build each
+  apply      Check the tools the harness needs and print the command for
+             each one missing. Link the harness rules as <config>/rules/nen,
+             merge user/settings.json into <config>/settings.json, build each
              OpenSpec schema in user/openspec/schemas, and each combination
              of a schema and layers that user/openspec/combinations.yaml
              lists, into <data>/openspec/schemas, from the installed
-             OpenSpec's own schema (the default).
+             OpenSpec's own schema, install OpenSpec's skills for Claude Code
+             when they're missing, and create <cache>/nen/heavy.lock. Then
+             report it, with what the machine has of its own (the default).
   prune      Do what apply does, then take every rule that isn't in the base
              out of permissions.allow, ask and deny. Only the backup brings
              them back.
   remove     Delete that link, only if it points to this repo, take out the
              settings apply added, only where they still hold its value, and
              delete the schemas apply built, unless they changed since.
+             OpenSpec's skills and the lock stay.
   --dry-run  Print what would happen and change nothing.
 
 <config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.
 <data> is $XDG_DATA_HOME when it is set, otherwise ~/.local/share.
+<cache> is $XDG_CACHE_HOME when it is set, otherwise ~/.cache.
+Run it from your own terminal: inside Claude Code's sandbox the SSH key is
+hidden and the network is filtered, so the GitHub and Context7 checks fail.
 Run apply again after upgrading OpenSpec, to rebuild the schemas from it.`;
 
 const RECORD_FILE = "nen-harness.applied.json";
