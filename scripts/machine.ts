@@ -4,7 +4,7 @@ import { isObject, type Json, type JsonObject } from "./settings-merge.ts";
 
 export type Env = Record<string, string | undefined>;
 export type McpServer = { name: string; target: string; status: string };
-export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[] };
+export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[]; openspecReady: boolean };
 export type Setup = {
   home: string;
   config: string;
@@ -12,10 +12,9 @@ export type Setup = {
   base: JsonObject;
   settings: JsonObject;
   nen: { skills: string[]; agents: string[] };
-  prune: boolean;
 };
 
-type Output = { code: number; text: string };
+type Output = { code: number; stdout: string; stderr: string };
 type Finding = { ok: boolean; line: string };
 
 type Tool = {
@@ -31,6 +30,7 @@ const GITLEAKS_FIX = "install the release binary as https://github.com/Krud3/nen
 const OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest";
 const HTTPS_FALLBACK = "set CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1 in your shell profile, so plugin updates use HTTPS";
 const SSH_PROBE = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "git@github.com"];
+const GITHUB_FINGERPRINTS = "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints";
 const CONTEXT7_PLUGIN = "plugin:context7";
 const CONTEXT7 = `${CONTEXT7_PLUGIN}:context7`;
 
@@ -47,6 +47,14 @@ const TOOLS_AFTER_BUN: Tool[] = [
   { name: "gh", command: "gh", args: ["--version"], install: "Install it as https://github.com/cli/cli/blob/trunk/docs/install_linux.md says" },
 ];
 
+const OPENSPEC: Tool = {
+  name: "OpenSpec",
+  command: "openspec",
+  args: ["--version"],
+  install: `Install it: ${OPENSPEC_INSTALL}`,
+  minimum: { version: "2.1.0", neededBy: "the kit", update: `. Update it: ${OPENSPEC_INSTALL}` },
+};
+
 const TOOLS_AFTER_SANDBOX: Tool[] = [
   {
     name: "Node",
@@ -55,13 +63,7 @@ const TOOLS_AFTER_SANDBOX: Tool[] = [
     install: `OpenSpec needs 22.20.0 or later: ${NODE_FIX}`,
     minimum: { version: "22.20.0", neededBy: "OpenSpec", update: `: ${NODE_FIX}` },
   },
-  {
-    name: "OpenSpec",
-    command: "openspec",
-    args: ["--version"],
-    install: `Install it: ${OPENSPEC_INSTALL}`,
-    minimum: { version: "2.1.0", neededBy: "the kit", update: `. Update it: ${OPENSPEC_INSTALL}` },
-  },
+  OPENSPEC,
   {
     name: "gitleaks",
     command: "gitleaks",
@@ -78,9 +80,14 @@ function runner(env: Env): Run {
     const path = Bun.which(command, { PATH: env.PATH ?? "" });
     if (path === null) return null;
     const result = Bun.spawnSync([path, ...args], { env, stdin: "ignore", timeout });
-    return { code: result.exitCode ?? -1, text: `${result.stdout.toString()}${result.stderr.toString()}` };
+    return { code: result.exitCode ?? -1, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
   };
 }
+
+const firstLine = (output: Output) =>
+  `${output.stderr}\n${output.stdout}`.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? `exit code ${output.code}`;
+
+const failed = (command: string, args: string[], output: Output) => `"${[command, ...args].join(" ")}" failed: ${firstLine(output)}`;
 
 function versionIn(text: string): string | undefined {
   return text.match(/\d+\.\d+(?:\.\d+)?/)?.[0];
@@ -100,7 +107,8 @@ function older(version: string, minimum: string): boolean {
 function checkTool(tool: Tool, run: Run): Finding {
   const output = run(tool.command, tool.args);
   if (output === null) return { ok: false, line: `${tool.name}: missing. ${tool.install}` };
-  const version = versionIn(output.text);
+  if (output.code !== 0) return { ok: false, line: `${tool.name}: ${failed(tool.command, tool.args, output)}` };
+  const version = versionIn(output.stdout) ?? versionIn(output.stderr);
   if (version === undefined) return { ok: true, line: tool.name };
   if (tool.minimum && older(version, tool.minimum.version)) {
     const { version: needed, neededBy, update } = tool.minimum;
@@ -131,25 +139,35 @@ function checkGitHub(env: Env, run: Run): Finding {
   if (output === null) {
     return { ok: false, line: `GitHub over SSH: ssh is missing. Install it: sudo apt-get install openssh-client. Or ${HTTPS_FALLBACK}` };
   }
-  if (output.text.includes("successfully authenticated")) return { ok: true, line: "GitHub over SSH, for plugin updates" };
+  if (output.stderr.includes("successfully authenticated")) return { ok: true, line: "GitHub over SSH, for plugin updates" };
+  if (output.stderr.includes("Host key verification failed")) {
+    return {
+      ok: false,
+      line: `GitHub over SSH: github.com isn't in ~/.ssh/known_hosts yet. Run ssh -T git@github.com once, check the fingerprint it shows against ${GITHUB_FINGERPRINTS}, then run this again`,
+    };
+  }
   return {
     ok: false,
     line: `GitHub over SSH: no key that GitHub accepts without a prompt. Add one (https://docs.github.com/en/authentication/connecting-to-github-with-ssh), or ${HTTPS_FALLBACK}`,
   };
 }
 
-function listServers(run: Run): McpServer[] {
-  const output = run("claude", ["mcp", "list"], 60_000);
+const MCP_LIST = ["mcp", "list"];
+
+function listServers(run: Run): McpServer[] | string {
+  const output = run("claude", MCP_LIST, 60_000);
   if (output === null) return [];
+  if (output.code !== 0) return failed("claude", MCP_LIST, output);
   const servers: McpServer[] = [];
-  for (const line of output.text.split("\n")) {
+  for (const line of output.stdout.split("\n")) {
     const match = line.match(/^(.+?): (.+) - (.+)$/);
     if (match) servers.push({ name: match[1]!, target: match[2]!, status: match[3]!.trim() });
   }
   return servers;
 }
 
-function checkContext7(servers: McpServer[]): Finding {
+function checkContext7(servers: McpServer[] | string): Finding {
+  if (typeof servers === "string") return { ok: false, line: `Context7: couldn't check it: ${servers}` };
   const server = servers.find(({ name }) => name === CONTEXT7);
   if (server === undefined) {
     return { ok: false, line: "Context7: its plugin isn't installed yet. Start Claude Code once, so it installs the plugins the settings enable, then run this again" };
@@ -165,19 +183,21 @@ export function checkMachine(env: Env): MachineReport {
   const run = runner(env);
   const claudeInstalled = onPath(CLAUDE.command, env);
   const servers = claudeInstalled ? listServers(run) : [];
+  const afterSandbox = TOOLS_AFTER_SANDBOX.map((tool) => checkTool(tool, run));
   const findings: Finding[] = [
     checkTool(CLAUDE, run),
     { ok: true, line: `Bun ${Bun.version}` },
     ...TOOLS_AFTER_BUN.map((tool) => checkTool(tool, run)),
     checkSandbox(env),
-    ...TOOLS_AFTER_SANDBOX.map((tool) => checkTool(tool, run)),
+    ...afterSandbox,
     checkGitHub(env, run),
     ...(claudeInstalled ? [checkContext7(servers)] : []),
   ];
   return {
     present: findings.filter((finding) => finding.ok).map((finding) => finding.line),
     todo: findings.filter((finding) => !finding.ok).map((finding) => finding.line),
-    servers,
+    servers: typeof servers === "string" ? [] : servers,
+    openspecReady: afterSandbox[TOOLS_AFTER_SANDBOX.indexOf(OPENSPEC)]!.ok,
   };
 }
 
@@ -225,7 +245,6 @@ function settingsLines(at: Setup, show: (path: string) => string): string[] {
   const lines: string[] = [];
   const hooks = at.settings.hooks;
   if (isObject(hooks) && Object.keys(hooks).length > 0) lines.push(`${file}: hooks on ${Object.keys(hooks).join(", ")}`);
-  if (at.prune) return lines;
   const allowed = (settings: JsonObject) => {
     const permissions = settings.permissions;
     const allow = isObject(permissions) ? permissions.allow : undefined;
@@ -239,13 +258,15 @@ function settingsLines(at: Setup, show: (path: string) => string): string[] {
 }
 
 function pluginLines(at: Setup, run: Run): string[] {
-  const output = run("claude", ["plugin", "list", "--json"], 60_000);
+  const args = ["plugin", "list", "--json"];
+  const output = run("claude", args, 60_000);
   if (output === null) return [];
+  if (output.code !== 0) return [`! The machine's plugins are unknown: ${failed("claude", args, output)}`];
   let list: Json;
   try {
-    list = JSON.parse(output.text);
+    list = JSON.parse(output.stdout);
   } catch {
-    return [`claude plugin list --json gave no list: ${output.text.trim()}`];
+    return [`! The machine's plugins are unknown: "claude ${args.join(" ")}" gave no list: ${firstLine(output)}`];
   }
   if (!Array.isArray(list)) return [];
   const enabled = isObject(at.base.enabledPlugins) ? Object.keys(at.base.enabledPlugins) : [];
@@ -253,6 +274,7 @@ function pluginLines(at: Setup, run: Run): string[] {
   for (const plugin of list) {
     if (!isObject(plugin) || typeof plugin.id !== "string") continue;
     if (plugin.id.endsWith("@builtin") || enabled.includes(plugin.id)) continue;
+    if (plugin.scope === "project" || plugin.scope === "local") continue;
     lines.push(`plugin ${plugin.id}, ${plugin.enabled === true ? "enabled" : "disabled"} at ${String(plugin.scope)} scope`);
   }
   return lines;

@@ -189,30 +189,30 @@ function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boo
   }
 }
 
-function remove(state: LinkState, linkPath: string, dryRun: boolean, report: Report): void {
+function remove(state: LinkState, linkPath: string, dryRun: boolean, report: Report): boolean {
   switch (state.kind) {
     case "ours":
       if (!dryRun) unlinkSync(linkPath);
       report.remove.push(tilde(linkPath));
-      return;
+      return true;
     case "absent":
       report.nothing.push(tilde(linkPath));
-      return;
+      return true;
     case "other-link":
     case "broken-link":
       stop(`${linkPath} links to ${state.target}, not to this repo. It was left untouched.`);
-      return;
+      return false;
     case "not-a-link":
       stop(`${linkPath} is a real file or folder, not a link. It was left untouched.`);
-      return;
+      return false;
   }
 }
 
-function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): void {
+function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): boolean {
   const rulesDir = join(repo, "user", "rules");
   if (!existsSync(rulesDir)) {
     stop(`the harness rules folder ${rulesDir} is missing.`);
-    return;
+    return false;
   }
   const rulesRoot = join(config, "rules");
   const linkPath = join(rulesRoot, "nen");
@@ -222,13 +222,11 @@ function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string, re
   }
 
   const state = inspect(linkPath, rulesDir);
-  if (mode === "remove") {
-    remove(state, linkPath, dryRun, report);
-    return;
-  }
-  if (!apply(state, linkPath, rulesDir, dryRun, report)) return;
+  if (mode === "remove") return remove(state, linkPath, dryRun, report);
+  if (!apply(state, linkPath, rulesDir, dryRun, report)) return false;
 
   for (const rule of otherRules(rulesRoot, linkPath)) report.kept.push(`${tilde(rule)}, which loads next to nen's rules: check that they agree`);
+  return true;
 }
 
 function readJsonObject(path: string, what: string): JsonObject | undefined | null {
@@ -328,7 +326,7 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
   }
   for (const { allow, deny } of result.shadowed) report.kept.push(`! ${file}: permissions.allow ${JSON.stringify(allow)} never applies: the base denies it with ${JSON.stringify(deny)}`);
 
-  const merged = { notes: [], base, settings };
+  const merged = { notes: [], base, settings: result.settings };
   if (!settingsChanged && !recordChanged) {
     if (result.conflicts.length === 0) report.present.push(`${file}, matching the base`);
     return merged;
@@ -406,7 +404,7 @@ function checkProfile(openspec: string, where: string, report: Report): void {
   );
 }
 
-function openSpecSkills(mode: Mode, dryRun: boolean, config: string, report: Report): void {
+function openSpecSkills(mode: Mode, dryRun: boolean, config: string, openspecReady: boolean, report: Report): void {
   const skillsDir = join(config, "skills");
   const where = tilde(skillsDir);
   const found = existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => name.startsWith("openspec")) : [];
@@ -414,23 +412,31 @@ function openSpecSkills(mode: Mode, dryRun: boolean, config: string, report: Rep
     if (found.length > 0) report.kept.push(`${where}: ${found.length} of OpenSpec's skills, which projects that use OpenSpec still need`);
     return;
   }
-  const openspec = Bun.which("openspec");
   if (found.length > 0) report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
-  else if (openspec === null) report.todo.push(`${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`);
-  else {
-    report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
-    if (!dryRun) runOpenSpecInit(openspec);
+  const openspec = Bun.which("openspec");
+  if (openspec === null || !openspecReady) {
+    if (found.length === 0) {
+      report.todo.push(
+        openspec === null
+          ? `${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`
+          : `${where}: OpenSpec's skills need OpenSpec 2.1 or later. Run this again once it's updated.`,
+      );
+    }
+    return;
   }
-  if (openspec !== null) checkProfile(openspec, where, report);
+  if (found.length === 0 && (dryRun || runOpenSpecInit(openspec))) {
+    report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
+  }
+  checkProfile(openspec, where, report);
 }
 
-function runOpenSpecInit(openspec: string): void {
+function runOpenSpecInit(openspec: string): boolean {
   const folder = mkdtempSync(join(tmpdir(), "nen-openspec-"));
   try {
     const result = Bun.spawnSync([openspec, ...OPENSPEC_INIT, folder], { cwd: folder, stdin: "ignore" });
-    if (result.exitCode !== 0) {
-      stop(`openspec init --scope global --tools claude failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
-    }
+    if (result.exitCode === 0) return true;
+    stop(`openspec init --scope global --tools claude failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    return false;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -448,10 +454,16 @@ function heavyLock(mode: Mode, dryRun: boolean, report: Report): void {
     report.present.push(tilde(lock));
     return;
   }
+  if (!dryRun) {
+    try {
+      mkdirSync(dirname(lock), { recursive: true });
+      writeFileSync(lock, "", { flag: "a" });
+    } catch (error) {
+      stop(`can't create ${tilde(lock)}: ${(error as Error).message}`);
+      return;
+    }
+  }
   report.add.push(`${tilde(lock)}, the lock that lets one heavy run go at a time`);
-  if (dryRun) return;
-  mkdirSync(dirname(lock), { recursive: true });
-  writeFileSync(lock, "", { flag: "a" });
 }
 
 const MANAGED_DIR = "/etc/claude-code";
@@ -486,13 +498,16 @@ function main(): void {
     report.present.push(...tools.present);
     report.todo.push(...tools.todo);
   }
-  linkRules(args.mode, args.dryRun, repo, config, report);
+  if (!linkRules(args.mode, args.dryRun, repo, config, report)) {
+    printReport(report, args.dryRun);
+    return;
+  }
   const merged = mergeSettings(args.mode, args.dryRun, repo, config, report);
   buildSchemas(args.mode, args.dryRun, repo, report);
-  openSpecSkills(args.mode, args.dryRun, config, report);
+  openSpecSkills(args.mode, args.dryRun, config, tools?.openspecReady ?? false, report);
   heavyLock(args.mode, args.dryRun, report);
   if (tools && merged.base && merged.settings) {
-    const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo), prune: args.mode === "prune" };
+    const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo) };
     report.kept.push(...inventory(setup, process.env, tools.servers));
   }
   printReport(report, args.dryRun);
