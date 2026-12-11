@@ -434,6 +434,12 @@ Settled in phase 5, from 2026-12-09:
   - **Where it's declared.** Each repo with a frontend declares its architecture in `.claude/rules/architecture-frontend.md`, scoped with `paths:` to the frontend's files. In the same release the backend's rule becomes `.claude/rules/architecture-backend.md`, the core schema's design text and the task guide read every `.claude/rules/architecture-*.md`, and the kit's flags become `--backend-architecture` and `--frontend-architecture`. The owner chose this on 2026-12-11 over keeping `architecture.md` for the backend next to a `frontend-architecture.md`, whose plain name would keep meaning the backend; the rename costs little while only the trial repos have the file.
     - One file for both sides would load the frontend's rules while Claude edits backend code.
     - The FSD rule stays out of the kit's `frontend.md`, which comes with every frontend: FSD is a choice, and its file is the switch.
+  - **Moving an existing frontend.** In two stages, as FSD's [incremental adoption](https://github.com/feature-sliced/documentation/blob/main/src/content/docs/docs/get-started/overview.mdx) does it, with every merge green:
+    - The first change lands whole. It writes the rule and the test, and puts every file in a layer, slice and segment, the docs' first two steps, so the check that every file belongs to a part passes. The import violations left go into a list in the test, each as a file and an import, so `scripts/check.sh` passes and new code follows FSD from that merge.
+    - Later changes fix the listed violations, the docs' third step, pulling out entities and features, and each one takes its entries off the list.
+    - The test fails on an import violation the list doesn't have, and on a listed one that no longer happens, so the list only shrinks. The decision log records what's left.
+
+    The owner chose this on 2026-12-11 over one change that lands whole, as the backend's move does: the third step is redesign, not moving files, and on a large frontend it would wait in one long-lived branch.
 
 ## Docs
 
