@@ -5,13 +5,16 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { applyBase, describe, isObject, type Json, type JsonObject } from "../../scripts/settings-merge.ts";
 
-const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>]... [--docker] [--dev] [--plugin <id>]... [repo]
+const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>]... [--backend <glob>... --architecture <name>] [--docker] [--dev] [--plugin <id>]... [repo]
 
   Shows what the per-repo kit would add to <repo>, the current folder by
   default. With --write it adds it. It never overwrites a file: the project's
   settings are merged, and every other file is created only when it's missing.
 
   --frontend <glob>  a rule for the frontend's files: semantic tokens and the mockup checklist
+  --backend <glob>   the backend's files, which the architecture rule applies to
+  --architecture     the backend's architecture: hexagonal writes the hexagonal rule; framework,
+                     for a framework's own conventions, or other write a stub to fill in with the owner
   --docker           allow docker compose, and run Docker and scripts/check.sh outside the sandbox
   --dev              scripts/dev/up.sh, test.sh and clean.sh, for a project with local services
   --plugin <id>      turn on a plugin for this project, such as vercel@claude-plugins-official`;
@@ -52,9 +55,15 @@ export type Item =
 
 export type ApplyResult = { done: string[]; failed: { target: string; reason: string }[] };
 
-export type Variants = { frontend: string[]; docker: boolean; dev: boolean; plugins: string[] };
+export type Variants = { frontend: string[]; backend: string[]; architecture: string | undefined; docker: boolean; dev: boolean; plugins: string[] };
 
-export const NO_VARIANTS: Variants = { frontend: [], docker: false, dev: false, plugins: [] };
+export const NO_VARIANTS: Variants = { frontend: [], backend: [], architecture: undefined, docker: false, dev: false, plugins: [] };
+
+const ARCHITECTURES: Record<string, { template: string; detail: string }> = {
+  hexagonal: { template: "architecture-hexagonal.md", detail: "hexagonal, from the template: fill in its startup, layout and test lines" },
+  framework: { template: "architecture-stub.md", detail: "a stub: write the framework's conventions into it with the owner" },
+  other: { template: "architecture-stub.md", detail: "a stub: write the chosen architecture into it with the owner" },
+};
 
 function git(root: string, args: string[], config: string[] = []): { status: number; stdout: string } {
   const result = spawnSync("git", [...config, "-C", root, ...args], { encoding: "utf8" });
@@ -183,13 +192,23 @@ function devScriptItems(root: string, variants: Variants): Item[] {
   return DEV_SCRIPTS.flatMap(({ name, detail }) => scriptItems(root, `scripts/dev/${name}`, `dev/${name}`, detail));
 }
 
+function ruleItems(root: string, name: string, globs: string[], templateName: string, detail: string): Item[] {
+  const target = `.claude/rules/${name}`;
+  if (existsSync(join(root, target))) return [{ kind: "present", target }];
+  const paths = globs.map((glob) => `  - ${JSON.stringify(glob)}\n`).join("");
+  const write = () => writeFile(root, target, template(templateName).replace("# nen:paths\n", paths));
+  return [{ kind: "add", target, detail: `${detail}, for ${globs.join(", ")}`, write }];
+}
+
 function frontendRuleItems(root: string, variants: Variants): Item[] {
   if (variants.frontend.length === 0) return [];
-  const target = ".claude/rules/frontend.md";
-  if (existsSync(join(root, target))) return [{ kind: "present", target }];
-  const paths = variants.frontend.map((glob) => `  - ${JSON.stringify(glob)}\n`).join("");
-  const write = () => writeFile(root, target, template("frontend.md").replace("# nen:paths\n", paths));
-  return [{ kind: "add", target, detail: `semantic tokens and the mockup checklist, for ${variants.frontend.join(", ")}`, write }];
+  return ruleItems(root, "frontend.md", variants.frontend, "frontend.md", "semantic tokens and the mockup checklist");
+}
+
+function architectureRuleItems(root: string, variants: Variants): Item[] {
+  const architecture = variants.architecture === undefined ? undefined : ARCHITECTURES[variants.architecture];
+  if (architecture === undefined) return [];
+  return ruleItems(root, "architecture.md", variants.backend, architecture.template, architecture.detail);
 }
 
 function workflowItems(root: string): Item[] {
@@ -380,6 +399,18 @@ function checkVariants(variants: Variants): void {
   if (variants.frontend.some((glob) => glob.trim() === "")) {
     throw new KitError("--frontend needs a glob for the frontend's files, such as \"src/**/*.{ts,tsx}\".");
   }
+  if (variants.backend.some((glob) => glob.trim() === "")) {
+    throw new KitError("--backend needs a glob for the backend's files, such as \"src/**/*.ts\".");
+  }
+  if (variants.architecture !== undefined && !Object.hasOwn(ARCHITECTURES, variants.architecture)) {
+    throw new KitError(`--architecture ${variants.architecture}: pick hexagonal, framework or other.`);
+  }
+  if (variants.backend.length > 0 && variants.architecture === undefined) {
+    throw new KitError("--backend needs --architecture hexagonal, framework or other.");
+  }
+  if (variants.architecture !== undefined && variants.backend.length === 0) {
+    throw new KitError("--architecture needs --backend <glob> for the backend's files, such as \"src/**/*.ts\".");
+  }
 }
 
 export function planKit(root: string, tools: Tools, variants: Variants = NO_VARIANTS): Item[] {
@@ -392,6 +423,7 @@ export function planKit(root: string, tools: Tools, variants: Variants = NO_VARI
     ...scriptItems(root, "scripts/check.sh", "check.sh", "the template: fill in the steps CI runs"),
     ...devScriptItems(root, variants),
     ...frontendRuleItems(root, variants),
+    ...architectureRuleItems(root, variants),
     ...workflowItems(root),
     ...preCommitItems(root),
     ...hooksPathItems(root),
@@ -458,6 +490,8 @@ function parseCommandLine(): { help: boolean; write: boolean; variants: Variants
         help: { type: "boolean", short: "h" },
         write: { type: "boolean" },
         frontend: { type: "string", multiple: true },
+        backend: { type: "string", multiple: true },
+        architecture: { type: "string" },
         docker: { type: "boolean" },
         dev: { type: "boolean" },
         plugin: { type: "string", multiple: true },
@@ -470,6 +504,8 @@ function parseCommandLine(): { help: boolean; write: boolean; variants: Variants
       write: values.write ?? false,
       variants: {
         frontend: values.frontend ?? [],
+        backend: values.backend ?? [],
+        architecture: values.architecture,
         docker: values.docker ?? false,
         dev: values.dev ?? false,
         plugins: values.plugin ?? [],

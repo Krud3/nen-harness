@@ -418,6 +418,48 @@ group("stack variants", () => {
   test("a plugin without its marketplace stops the run", () => {
     expect(() => planKit(repo(), ready, { ...NO_VARIANTS, plugins: ["vercel"] })).toThrow(KitError);
   });
+
+  const hexagonal: Variants = { ...NO_VARIANTS, backend: ["src/**/*.ts", "server/**/*.ts"], architecture: "hexagonal" };
+  const rulePaths = '---\npaths:\n  - "src/**/*.ts"\n  - "server/**/*.ts"\n---\n';
+
+  test("--architecture hexagonal writes the hexagonal rule scoped to the backend's files, and a second run finds nothing to add", () => {
+    const root = repo();
+    expect(adds(planKit(root, ready, hexagonal))).toContain(".claude/rules/architecture.md");
+    apply(root, ready, hexagonal);
+    expect(adds(planKit(root, ready, hexagonal))).toEqual([]);
+    const rule = read(root, ".claude/rules/architecture.md");
+    expect(rule.startsWith(rulePaths)).toBe(true);
+    expect(rule).toContain("https://alistair.cockburn.us/hexagonal-architecture/");
+    expect(rule).toContain("`adapters/driving/`");
+    expect(rule).toContain("`adapters/driven/`");
+    expect(rule).toContain("This project's conventions (not from the source)");
+  });
+
+  test.each(["framework", "other"])("--architecture %s writes a stub scoped to the backend's files, to write with the owner", (architecture) => {
+    const root = repo();
+    apply(root, ready, { ...hexagonal, architecture });
+    const rule = read(root, ".claude/rules/architecture.md");
+    expect(rule.startsWith(rulePaths)).toBe(true);
+    expect(rule).toContain("# Architecture");
+    expect(rule).not.toContain("Cockburn");
+  });
+
+  test("a project's own architecture rule is kept", () => {
+    const root = repo({ ".claude/rules/architecture.md": "# Ours\n" });
+    const items = planKit(root, ready, hexagonal);
+    expect(items).toContainEqual({ kind: "present", target: ".claude/rules/architecture.md" });
+    apply(root, ready, hexagonal);
+    expect(read(root, ".claude/rules/architecture.md")).toBe("# Ours\n");
+  });
+
+  test.each([
+    ["--backend without --architecture", { ...NO_VARIANTS, backend: ["src/**/*.ts"] }, "--architecture"],
+    ["--architecture without --backend", { ...NO_VARIANTS, architecture: "hexagonal" }, "--backend"],
+    ["an unknown architecture", { ...hexagonal, architecture: "onion" }, "hexagonal, framework or other"],
+    ["an empty backend glob", { ...hexagonal, backend: [" "] }, "--backend needs a glob"],
+  ])("%s stops the run", (_, variants, message) => {
+    expect(() => planKit(repo(), ready, variants)).toThrow(message);
+  });
 });
 
 group("dev script templates", () => {
@@ -547,6 +589,148 @@ group("raw color test reference", () => {
       "src/button.tsx": 'import { primary } from "./theme/colors";\nexport const style = { color: primary };\n',
     });
     expect(runTest(root).status).toBe(0);
+  });
+});
+
+group("architecture test reference", () => {
+  const HEXAGON = {
+    "src/main.ts": 'import { placeOrder } from "./orders/application/place-order";\nimport { orders } from "./orders/adapters/driven/pg";\nimport { routes } from "./orders/adapters/driving/http";\n',
+    "src/orders/application/place-order.ts": 'import type { Orders } from "./orders";\nimport { join } from "node:path";\nexport const placeOrder = (orders: Orders) => join("a", "b");\n',
+    "src/orders/application/orders.ts": "export interface Orders { save(id: string): void }\n",
+    "src/orders/adapters/driving/http.ts": 'import { Hono } from "hono";\nimport { placeOrder } from "../../application/place-order";\nexport const routes = new Hono();\n',
+    "src/orders/adapters/driven/client.ts": 'import { Pool } from "pg";\nexport const pool = new Pool();\n',
+    "src/orders/adapters/driven/pg.ts": 'import type { Orders } from "../../application/orders";\nimport { pool } from "./client";\nexport const orders: Orders = { save: () => pool };\n',
+    "src/orders/application/place-order.test.ts": 'import { orders } from "../adapters/driven/pg";\nimport { placeOrder } from "./place-order";\n',
+  };
+
+  function backendProject(files: Record<string, string>, edits: [string, string][] = []): string {
+    const root = temp("kit-back-");
+    for (const [path, text] of Object.entries({ ...HEXAGON, ...files })) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    let template = readFileSync(join(import.meta.dir, "../skills/kit/templates/architecture.template.ts"), "utf8");
+    for (const [from, to] of edits) {
+      expect(template).toContain(from);
+      template = template.replace(from, to);
+    }
+    mkdirSync(join(root, "tests"));
+    writeFileSync(join(root, "tests/architecture.test.ts"), template);
+    return root;
+  }
+
+  function runTest(root: string) {
+    return spawnSync("bun", ["test", "./tests/architecture.test.ts"], { cwd: root, encoding: "utf8", timeout: 20_000 });
+  }
+
+  test("passes on a hexagon whose dependencies point into the application", () => {
+    const result = runTest(backendProject({}));
+    expect(result.stderr).toContain("2 pass");
+    expect(result.status).toBe(0);
+  });
+
+  test("fails when the application imports a driven adapter, and names the line and both parts", () => {
+    const root = backendProject({
+      "src/orders/application/place-order.ts": 'import type { Orders } from "./orders";\nimport { pool } from "../adapters/driven/client";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:2: application → adapters/driven ("../adapters/driven/client")');
+  });
+
+  test("counts type-only, multi-line, re-exported, dynamic and required imports", () => {
+    const root = backendProject({
+      "src/orders/application/types.ts": 'import type {\n  Row,\n} from "../adapters/driven/pg";\n',
+      "src/orders/application/index.ts": 'export * from "../adapters/driving/http";\n',
+      "src/orders/application/lazy.ts": 'export const load = () => import("../adapters/driven/pg");\n',
+      "src/orders/application/legacy.ts": 'const pg = require("../adapters/driven/client");\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/types.ts:3: application → adapters/driven ("../adapters/driven/pg")');
+    expect(result.stderr).toContain('src/orders/application/index.ts:1: application → adapters/driving ("../adapters/driving/http")');
+    expect(result.stderr).toContain('src/orders/application/lazy.ts:1: application → adapters/driven ("../adapters/driven/pg")');
+    expect(result.stderr).toContain('src/orders/application/legacy.ts:1: application → adapters/driven ("../adapters/driven/client")');
+  });
+
+  test("resolves path aliases from a tsconfig.json with comments, relative to the file", () => {
+    const root = backendProject({
+      "tsconfig.json": '{\n  // aliases\n  "compilerOptions": { "paths": { "@/*": ["./src/*"] } },\n}\n',
+      "src/orders/application/place-order.ts": 'import { pool } from "@/orders/adapters/driven/client";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → adapters/driven ("@/orders/adapters/driven/client")');
+  });
+
+  test("resolves path aliases relative to baseUrl, with the longest prefix winning", () => {
+    const root = backendProject({
+      "tsconfig.json": '{ "compilerOptions": { "baseUrl": "./src", "paths": { "@/*": ["unused/*"], "@/orders/*": ["orders/*"] } } }\n',
+      "src/orders/application/place-order.ts": 'import { pool } from "@/orders/adapters/driven/client";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → adapters/driven ("@/orders/adapters/driven/client")');
+  });
+
+  test("lets the application import six pure built-in modules and the allowed modules only", () => {
+    const files = {
+      "src/orders/application/place-order.ts":
+        'import { join } from "node:path";\nimport { format } from "util";\nimport { strict } from "node:assert/strict";\nimport { randomUUID } from "node:crypto";\nimport { readFileSync } from "fs";\nimport { Database } from "bun:sqlite";\nimport { Decimal } from "decimal.js/decimal";\nimport { z } from "zod";\n',
+    };
+    const strict = runTest(backendProject(files));
+    expect(strict.status).not.toBe(0);
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:4: application → built-in ("node:crypto")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:5: application → built-in ("fs")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:6: application → built-in ("bun:sqlite")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:7: application → package ("decimal.js/decimal")');
+    expect(strict.stderr).toContain('src/orders/application/place-order.ts:8: application → package ("zod")');
+    for (const pure of ['("node:path")', '("util")', '("node:assert/strict")']) expect(strict.stderr).not.toContain(pure);
+
+    const allowed = runTest(
+      backendProject(files, [['"node:buffer"]', '"node:buffer", "node:crypto", "fs", "bun:sqlite", "decimal.js", "zod"]']]),
+    );
+    expect(allowed.stderr).toContain("2 pass");
+    expect(allowed.status).toBe(0);
+  });
+
+  test("fails on a backend file outside every part, unless it's listed as an exception", () => {
+    const files = {
+      "src/db.ts": 'import { Pool } from "pg";\nexport const pool = new Pool();\n',
+      "src/generated/schema.ts": "export type Row = { id: string };\n",
+    };
+    const strict = runTest(backendProject(files));
+    expect(strict.status).not.toBe(0);
+    expect(strict.stderr).toContain('"src/db.ts"');
+    expect(strict.stderr).toContain('"src/generated/schema.ts"');
+
+    const excepted = runTest(backendProject(files, [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["db.ts", "generated"]']]));
+    expect(excepted.status).toBe(0);
+  });
+
+  test("keeps the application away from files outside every part, and from startup", () => {
+    const root = backendProject(
+      {
+        "src/generated/schema.ts": "export type Row = { id: string };\n",
+        "src/orders/application/place-order.ts": 'import type { Row } from "../../generated/schema";\nimport { start } from "../../main";\n',
+      },
+      [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["generated"]']],
+    );
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:1: application → outside every part ("../../generated/schema")');
+    expect(result.stderr).toContain('src/orders/application/place-order.ts:2: application → startup ("../../main")');
+  });
+
+  test("across modules, allows application to application and stops a driving adapter reaching a driven one", () => {
+    const root = backendProject({
+      "src/billing/application/charge.ts": 'import { placeOrder } from "../../orders/application/place-order";\n',
+      "src/billing/adapters/driving/http.ts": 'import { orders } from "../../../orders/adapters/driven/pg";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/billing/adapters/driving/http.ts:1: adapters/driving → adapters/driven ("../../../orders/adapters/driven/pg")');
+    expect(result.stderr).not.toContain("charge.ts");
   });
 });
 
