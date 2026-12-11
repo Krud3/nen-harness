@@ -108,7 +108,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
   - `SKILL.md` skips the default-branch check in a repo with no remote, since the git rules run it before the first push, and opens a pull request only when there's a remote.
 - Still open from the trials:
   - gestion-emhm's `scripts/dev/clean.sh` has the same loop, so each run drops only one test database. The fix is a change in that repo, when the owner chooses.
-  - A session started inside a worktree under `.claude/worktrees/` has only a trusted parent folder, and the docs say project allow rules aren't used there until its own trust dialog is accepted. Not checked yet.
+  - A session started inside a worktree under `.claude/worktrees/`: the docs, read on 2026-12-11, say that in a worktree Claude Code keys the trust on the main checkout's root, so a trusted repo's project allow rules apply in its worktrees ([permissions](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)). Read from the docs, not seen in a session: nen-harness has no project settings to try it on.
 - Waiting on the owner:
   - piti's `main` ruleset is active since 2026-12-09, but still asks for one approval and a code-owner review, which a solo owner can't give, and nothing can bypass it. The drafted steps also set approvals to 0 and dropped the code-owner review.
   - When the kit gives piti its project settings with `vercel` enabled, run `claude plugin disable vercel@claude-plugins-official --scope user` on WSL, so the plugin loads only where a project enables it.
