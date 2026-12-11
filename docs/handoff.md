@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5's Context7 item done, `security-audit` dropped, the OpenSpec flow's plugins `0.4.0` to `0.6.0` merged, `/nen:humanizador` merged as plugin `0.7.0`, test-quality rules for `/nen:orchestrate` merged as plugin `0.7.1`, the backend architecture merged as plugin `0.8.0`, and the frontend architecture built as plugin `0.9.0`, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5's Context7 item done, `security-audit` dropped, the OpenSpec flow's plugins `0.4.0` to `0.6.0` merged, `/nen:humanizador` merged as plugin `0.7.0`, test-quality rules for `/nen:orchestrate` merged as plugin `0.7.1`, the backend architecture merged as plugin `0.8.0`, and the frontend architecture built and tried as plugin `0.9.0`, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -42,13 +42,15 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
      - Built, steps 1 to 6 of the approved plan: the test template and its tests, the kit's flags and templates, its `SKILL.md`, the core schema's text, the task guide, and the release. 242 tests across `scripts/`.
      - Step 7, the trial, done on 2026-12-10: 14 of 15 assertions, in four `claude -p` runs on two throwaway repos, for $14.53, in the README under "Build". The failure, a docs task that skipped the test, and a conflict in the planned move changed the task guide on 2026-12-11, with the owner's OK.
      - On WSL on 2026-12-11: `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0, and both pass `openspec schema validate`.
-     - The task guide's fix hasn't been tried in a run yet: the first orchestrated change on a repo with an architecture rule tries it.
-  5. Frontend architecture, Feature-Sliced Design by default, plugin `0.9.0`, on the `fsd` branch in `.claude/worktrees/fsd-design`, not pushed yet: designed with the owner and built on 2026-12-11, in the README under "Frontend architecture". The owner asked for the backend's criteria, so its decisions carry over as they stand.
+     - The task guide's fix ran in the `0.9.0` trial on 2026-12-11: each of the five tasks that changed frontend files ran the frontend test. Its other half, fixing what the test lists inside a task's `touches`, didn't come up, since nothing was listed.
+  5. Frontend architecture, Feature-Sliced Design by default, plugin `0.9.0`, on the `fsd` branch in `.claude/worktrees/fsd-design`, in a pull request for the owner to merge: designed with the owner and built on 2026-12-11, in the README under "Frontend architecture". The owner asked for the backend's criteria, so its decisions carry over as they stand.
      - New decisions: each side's rule is `.claude/rules/architecture-<side>.md`, so the backend's `architecture.md` and `--architecture` from `0.8.0` are renamed; and an existing frontend moves to FSD in two stages, as FSD's docs do it, with the import violations left after the first change in a list the test holds, which can only shrink.
      - The rule template follows FSD 2.1's docs, with no conventions of the project's own. The check is a plain test; a project that uses Steiger, FSD's linter, keeps it.
      - Built: the FSD test template, with the import reading shared with the hexagonal test, the kit's flags and the FSD rule template, its `SKILL.md`, the core schema's text and the task guide. 259 tests across `scripts/`.
-     - Next: a trial on throwaway repos, with its assertions written before the runs; then the pull request. After the merge, `bun scripts/apply.ts` from the main checkout rebuilds the schemas.
-- Start the next session here: item 5, the trial of `0.9.0`; or item 2, step 6, when the owner picks gestion-emhm or piti.
+     - The trial, done on 2026-12-11: 15 of 15 assertions, in four `claude -p` runs on two throwaway repos, for $14.64, in the README under "Build". A move with import violations left to list didn't come up: with one page, pages first put every file in one slice.
+     - Found in the trial, outside this release: inside the sandbox, `kit.ts`'s dry run fails with `EACCES` on the placeholder the sandbox puts where `.claude/settings.json` is missing, and the session ran it outside the sandbox. A fix in `kit.ts` is the owner's call.
+     - Next: the owner merges the pull request. Then `bun scripts/apply.ts` from the main checkout rebuilds the schemas, and `claude plugin update nen@nen-harness`, outside the sandbox, brings `0.9.0` to WSL if auto-update hasn't.
+- Start the next session here: item 5, after the owner merges `0.9.0`, with `apply.ts`; or item 2, step 6, when the owner picks gestion-emhm or piti.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
