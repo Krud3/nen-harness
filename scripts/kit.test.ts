@@ -1,7 +1,7 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { applyItems, KitError, NO_VARIANTS, planKit, type Item, type Tools, type Variants } from "../skills/kit/kit.ts";
@@ -181,6 +181,18 @@ group("project settings", () => {
   test("stop the run when the file isn't valid JSON", () => {
     const root = repo({ ".claude/settings.json": "{ nope" });
     expect(() => planKit(root, ready)).toThrow(KitError);
+  });
+
+  test("that can't be read are reported, and nothing is written over them", () => {
+    const root = repo({ ".claude/settings.json": '{ "env": { "A": "1" } }\n' });
+    chmodSync(join(root, ".claude/settings.json"), 0o000);
+    const items = planKit(root, ready);
+    expect(adds(items)).not.toContain(".claude/settings.json");
+    expect(adds(items)).toContain("scripts/check.sh");
+    expect(notes(items)).toContain("can't read .claude/settings.json here");
+    expect(applyItems(items).failed).toEqual([]);
+    chmodSync(join(root, ".claude/settings.json"), 0o644);
+    expect(read(root, ".claude/settings.json")).toBe('{ "env": { "A": "1" } }\n');
   });
 });
 
