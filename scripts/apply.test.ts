@@ -72,6 +72,8 @@ function machine(repoParent = temp("apply-repo-")): Machine {
     openspec: `case "$*" in
   --version) echo 2.3.0 ;;
   "schema which spec-driven --json") echo '{"name":"spec-driven","source":"package","path":"${specDriven}"}' ;;
+  "config get profile") echo custom ;;
+  "config get workflows") echo '["propose","apply","archive","verify"]' ;;
   "init --scope global --tools claude --no-animation "*)
     /bin/mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/openspec-propose" "$7/openspec"
     echo "$7" > "$HOME/openspec-init-folder" ;;
@@ -168,6 +170,19 @@ group("apply", () => {
     const { out } = run(at);
     expect(section(out, "Already in place:")).toEqual(expect.arrayContaining(["~/.claude/skills: 2 of OpenSpec's skills", LOCK]));
     expect(existsSync(join(at.home, "openspec-init-folder"))).toBe(false);
+  });
+
+  test("leaves it to the owner when OpenSpec's profile lacks a workflow the hatsus run", () => {
+    const at = machine();
+    const openspec = readFileSync(join(at.bin, "openspec"), "utf8");
+    writeTools(at.bin, { openspec: openspec.replace('"config get profile") echo custom ;;', '"config get profile") echo "Note: OpenSpec collects anonymous usage stats."; echo core ;;').replace(/^#!\/bin\/sh\n/, "") });
+    expect(section(run(at, ["--dry-run"]).out, "For you to do:")).toEqual([
+      "~/.claude/skills: OpenSpec's core profile has no verify, which /nen:orchestrate runs. Run openspec config profile, add verify, then openspec update",
+    ]);
+    writeTools(at.bin, { openspec: openspec.replace('["propose","apply","archive","verify"]', '["propose","apply"]').replace(/^#!\/bin\/sh\n/, "") });
+    expect(section(run(at, ["--dry-run"]).out, "For you to do:")).toEqual([
+      "~/.claude/skills: OpenSpec's custom profile has no verify and archive, which /nen:orchestrate runs. Run openspec config profile, add verify and archive, then openspec update",
+    ]);
   });
 
   test("stops with OpenSpec's output when its init fails", () => {
@@ -289,6 +304,12 @@ esac`,
     expect(readSettings(at)).toEqual({ theme: "dark" });
     expect(existsSync(join(config(at), "nen-harness.applied.json"))).toBe(false);
     expect(existsSync(schemaDir(at))).toBe(false);
+    expect(section(out, "On this machine (kept):")).toEqual([
+      "~/.claude/skills: 1 of OpenSpec's skills, which projects that use OpenSpec still need",
+      `${LOCK}, which the kit's scripts still use`,
+    ]);
+    expect(existsSync(join(config(at), "skills", "openspec-propose"))).toBe(true);
+    expect(existsSync(join(at.home, ".cache", "nen", "heavy.lock"))).toBe(true);
   });
 
   test("remove on a machine without the harness has nothing to remove", () => {
