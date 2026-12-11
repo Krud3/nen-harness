@@ -29,7 +29,7 @@ import {
   type Json,
   type JsonObject,
 } from "./settings-merge.ts";
-import { checkMachine } from "./machine.ts";
+import { checkMachine, homeRelative, inventory } from "./machine.ts";
 import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
@@ -150,11 +150,7 @@ function printReport(report: Report, dryRun: boolean): void {
   }
 }
 
-function tilde(path: string): string {
-  const home = homedir();
-  if (path === home) return "~";
-  return path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
-}
+const tilde = (path: string) => homeRelative(path, homedir());
 
 function stop(message: string): void {
   console.error(`Stopped: ${message}`);
@@ -277,7 +273,9 @@ function writeRecord(recordPath: string, entries: Entry[]): void {
 
 const shown = (entries: Entry[]) => entries.filter((entry) => entry.kind !== "container").map(describe);
 
-function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): string[] {
+type Merged = { notes: string[]; base?: JsonObject; settings?: JsonObject };
+
+function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): Merged {
   const basePath = join(repo, "user", "settings.json");
   const settingsPath = join(config, "settings.json");
   const recordPath = join(config, RECORD_FILE);
@@ -286,17 +284,17 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
   const base = readJsonObject(basePath, "the harness base");
   if (base === undefined) {
     stop(`the harness base ${basePath} is missing.`);
-    return [];
+    return { notes: [] };
   }
   const current = readJsonObject(settingsPath, "the settings file");
   const previous = readRecord(recordPath);
-  if (base === null || current === null || previous === null) return [];
+  if (base === null || current === null || previous === null) return { notes: [] };
   const settings = current ?? {};
 
   if (mode === "remove") {
     if (previous.length === 0) {
       report.nothing.push(`${file}: apply added nothing`);
-      return [];
+      return { notes: [] };
     }
     const result = removeApplied(settings, previous);
     for (const entry of shown(result.removed)) report.remove.push(`${file}: ${entry}`);
@@ -305,7 +303,7 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
       if (!equal(result.settings, settings)) writeSettings(settingsPath, result.settings);
       writeRecord(recordPath, []);
     }
-    return [];
+    return { notes: [] };
   }
 
   const result = applyBase(settings, base, previous, { prune: mode === "prune" });
@@ -323,14 +321,15 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
   }
   for (const { allow, deny } of result.shadowed) report.kept.push(`! ${file}: permissions.allow ${JSON.stringify(allow)} never applies: the base denies it with ${JSON.stringify(deny)}`);
 
+  const merged = { notes: [], base, settings };
   if (!settingsChanged && !recordChanged) {
     if (result.conflicts.length === 0) report.present.push(`${file}, matching the base`);
-    return [];
+    return merged;
   }
-  if (dryRun) return [];
+  if (dryRun) return merged;
   if (settingsChanged) writeSettings(settingsPath, result.settings);
   writeRecord(recordPath, result.record);
-  return settingsChanged && current !== undefined ? [`Backup of the previous settings: ${file}${BACKUP_SUFFIX}`] : [];
+  return settingsChanged && current !== undefined ? { ...merged, notes: [`Backup of the previous settings: ${file}${BACKUP_SUFFIX}`] } : merged;
 }
 
 function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report): void {
@@ -412,6 +411,17 @@ function createLock(dryRun: boolean, report: Report): void {
   writeFileSync(lock, "", { flag: "a" });
 }
 
+const MANAGED_DIR = "/etc/claude-code";
+
+function nenNames(repo: string): { skills: string[]; agents: string[] } {
+  const skillsDir = join(repo, "skills");
+  const agentsDir = join(repo, "agents");
+  return {
+    skills: existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => existsSync(join(skillsDir, name, "SKILL.md"))) : [],
+    agents: existsSync(agentsDir) ? readdirSync(agentsDir).filter((name) => name.endsWith(".md")).map((name) => name.slice(0, -".md".length)) : [],
+  };
+}
+
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args === "help") {
@@ -428,20 +438,24 @@ function main(): void {
   const config = configDir();
   const report = emptyReport();
   console.log(`Config folder: ${tilde(config)}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
-  if (args.mode !== "remove") {
-    const tools = checkMachine(process.env);
+  const tools = args.mode === "remove" ? undefined : checkMachine(process.env);
+  if (tools) {
     report.present.push(...tools.present);
     report.todo.push(...tools.todo);
   }
   linkRules(args.mode, args.dryRun, repo, config, report);
-  const notes = mergeSettings(args.mode, args.dryRun, repo, config, report);
+  const merged = mergeSettings(args.mode, args.dryRun, repo, config, report);
   buildSchemas(args.mode, args.dryRun, repo, report);
-  if (args.mode !== "remove") {
+  if (tools) {
     installOpenSpecSkills(args.dryRun, config, report);
     createLock(args.dryRun, report);
+    if (merged.base && merged.settings) {
+      const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo), prune: args.mode === "prune" };
+      report.kept.push(...inventory(setup, process.env, tools.servers));
+    }
   }
   printReport(report, args.dryRun);
-  for (const note of notes) console.log(`\n${note}`);
+  for (const note of merged.notes) console.log(`\n${note}`);
 }
 
 main();

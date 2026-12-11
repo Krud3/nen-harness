@@ -241,6 +241,18 @@ esac`,
     expect(section(out, "On this machine (kept):")).toContain("~/.claude/rules/mine.md, which loads next to nen's rules: check that they agree");
   });
 
+  test("lists what the machine keeps, with nen's own names from the repo", () => {
+    const at = machine();
+    write(join(at.repo, "skills", "kit", "SKILL.md"), "---\nname: kit\n---\n");
+    write(join(config(at), "skills", "kit", "SKILL.md"), "---\nname: kit\n---\n");
+    setSettings(at, { permissions: { allow: ["Bash(ls)"] } });
+    const { out } = run(at, ["--dry-run"]);
+    expect(section(out, "On this machine (kept):")).toEqual([
+      "! ~/.claude/skills/kit, a personal skill: nen has /nen:kit too, and both load. Keep one",
+      '! ~/.claude/settings.json: permissions.allow "Bash(ls)" isn\'t in the base. bun scripts/apply.ts prune takes it out',
+    ]);
+  });
+
   test("prune leaves the permission lists exactly the base's, and reports what it took out as changed", () => {
     const at = machine();
     setSettings(at, { theme: "dark", permissions: { allow: ["Bash(ls)"] } });
