@@ -29,6 +29,12 @@ add:
     here or in the specs, it doesn't know. Make the file structure precise
     enough that every task can list the files it creates or changes.
 
+    ARCHITECTURE. If the repo has `.claude/rules/architecture.md`, its backend
+    follows the architecture that rule declares: its parts, their folders and
+    what each part may depend on. Read it, and give every backend file this
+    change creates or moves the part it belongs to. A file that fits no part
+    is a question for the user, not a guess.
+
 replace:
   tasks:
     description: Task list with the tags the orchestrator plans from
@@ -99,6 +105,10 @@ replace:
         needs into an early one.
       - Changes to dependency manifests or to the development environment
         affect every copy of the repo: they go in an `integration` task.
+      - If the repo has `.claude/rules/architecture.md`, split backend work by
+        the parts it declares, so tasks don't share `touches`, and make a task
+        `after` the tasks whose part it depends on, such as an adapter after
+        the use case whose port it implements.
       - Size: a task fits in one subagent session, 2 to 4 hours of human work at
         most. Split it otherwise.
       - The last task is an `integration` task, the final verification, and it
