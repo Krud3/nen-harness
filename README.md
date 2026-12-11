@@ -440,6 +440,28 @@ Settled in phase 5, from 2026-12-09:
     - The test fails on an import violation the list doesn't have, and on a listed one that no longer happens, so the list only shrinks. The decision log records what's left.
 
     The owner chose this on 2026-12-11 over one change that lands whole, as the backend's move does: the third step is redesign, not moving files, and on a large frontend it would wait in one long-lived branch.
+  - **Choosing it.** `/nen:kit` asks which architecture a repo's frontend follows, as it does for the backend, and the project's choice wins:
+    - **An existing frontend:** whether to move it to FSD. FSD's docs say to switch only when the current architecture is causing trouble, such as a change in one place breaking unrelated code, or new people slow to find their way ([migration](https://feature-sliced.design/docs/guides/migration/from-custom)), so the kit recommends the move only then. If not, `framework` or `other` describes what it follows.
+    - **A new frontend:** `fsd` for an application, which is all FSD's docs ask ([overview](https://feature-sliced.design/docs/get-started/overview)). With a framework, the layers sit beside its routing as the docs' guides show, such as Next.js's, where they're named `_app` and `_pages` ([Next.js](https://feature-sliced.design/docs/guides/tech/with-nextjs)). `framework` when a framework sets a structure FSD's guides don't cover, and `other` for a library or UI kit, which FSD isn't for, or another architecture the owner wants.
+  - **Carried over from the backend.** Settled for **Backend architecture** and applied as they stand, as the owner asked on 2026-12-11:
+    - Task subagents read the rule by hand, as the task guide has them do, and `nen:task-reviewer` checks it.
+    - The core schema's design text places each new frontend file in its layer, slice and segment, and the tasks split by slice, with a task after the tasks whose slices it imports, such as a feature after the entity it uses.
+    - The check is a plain test the kit adapts from a template, with its table in the test and its command named in the rule. A project that uses Steiger, FSD's [linter](https://github.com/feature-sliced/steiger), keeps it, and its rule names Steiger's command. The kit doesn't add Steiger: it's in beta, it adds its dependencies to each project, and its config switches rules off per file, so it can't hold the move's list of single imports.
+    - What needs judgment, such as a segment named by what its code is or code split off a page before anything reuses it, goes to the reviewer through the rule.
+  - **The FSD template.** The rule the kit installs, from FSD 2.1's docs: [layers](https://feature-sliced.design/docs/reference/layers), [slices and segments](https://feature-sliced.design/docs/reference/slices-segments) and [public API](https://feature-sliced.design/docs/reference/public-api).
+    - **Layers,** top to bottom: `app`, `pages`, `widgets`, `features`, `entities` and `shared`. A file imports only from layers strictly below its own. `processes` is deprecated and left out, and the rule repeats the docs' caution on `widgets`, whose role overlaps that of features.
+    - **Slices** split `pages`, `widgets`, `features` and `entities` by business domain, and never import each other on the same layer. Entities that reference each other are the exception, through a public API made for the importer, `entities/A/@x/B`, kept few.
+    - **`app` and `shared`** have segments, not slices, and their segments import each other freely.
+    - **Public API.** Every slice, and every segment of `app` and `shared`, has an `index` file, and code outside it imports only that file.
+    - **Segments** are named by purpose, `ui`, `api`, `model`, `lib`, `config` or the project's own, never by what the code is, such as `components`, `hooks`, `types` or `utils`.
+    - **Pages first:** code stays in its page until another page reuses it, and no slice is split off in advance ([from v2.0](https://feature-sliced.design/docs/guides/migration/from-v2-0)).
+    - As for the backend, a new file's layer, slice and segment are decided before it's written, and one that fits none is a question.
+  - **The test template.** Carried over from the backend's: the same import reading and path aliases, test files exempt, one line per violation, and `EXCEPTIONS` for files outside every layer, such as generated code. The import reading moves into a module both tests share, as the owner's rule on extending what exists asks. Specific to FSD:
+    - a file's layer is the first folder under the frontend's root, with the layers' folder names in a table, so Next.js's `_app` and `_pages` work; on a sliced layer, the next folder is the slice;
+    - every frontend file sits in a layer; below a sliced layer, in a slice; and inside a slice, or in `app` or `shared`, in a segment or a public API file;
+    - an import into another slice or segment reaches a lower layer, another segment of the same `app` or `shared`, or an entity's `@x` file named for the importing entity, and always through a public API;
+    - packages are free, since FSD sets no rule on them;
+    - the move's list holds a file and an import per entry, and the test fails on a violation the list doesn't have and on a listed one that no longer happens.
 
 ## Docs
 
