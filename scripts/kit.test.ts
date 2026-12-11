@@ -1,7 +1,7 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { applyItems, KitError, NO_VARIANTS, planKit, type Item, type Tools, type Variants } from "../skills/kit/kit.ts";
@@ -419,44 +419,81 @@ group("stack variants", () => {
     expect(() => planKit(repo(), ready, { ...NO_VARIANTS, plugins: ["vercel"] })).toThrow(KitError);
   });
 
-  const hexagonal: Variants = { ...NO_VARIANTS, backend: ["src/**/*.ts", "server/**/*.ts"], architecture: "hexagonal" };
-  const rulePaths = '---\npaths:\n  - "src/**/*.ts"\n  - "server/**/*.ts"\n---\n';
+  const hexagonal: Variants = { ...NO_VARIANTS, backend: ["src/**/*.ts", "server/**/*.ts"], backendArchitecture: "hexagonal" };
+  const backendPaths = '---\npaths:\n  - "src/**/*.ts"\n  - "server/**/*.ts"\n---\n';
+  const fsd: Variants = { ...NO_VARIANTS, frontend: ["web/src/**/*.{ts,tsx}"], frontendArchitecture: "fsd" };
+  const frontendPaths = '---\npaths:\n  - "web/src/**/*.{ts,tsx}"\n---\n';
 
-  test("--architecture hexagonal writes the hexagonal rule scoped to the backend's files, and a second run finds nothing to add", () => {
+  test("--backend-architecture hexagonal writes the hexagonal rule scoped to the backend's files, and a second run finds nothing to add", () => {
     const root = repo();
-    expect(adds(planKit(root, ready, hexagonal))).toContain(".claude/rules/architecture.md");
+    expect(adds(planKit(root, ready, hexagonal))).toContain(".claude/rules/architecture-backend.md");
     apply(root, ready, hexagonal);
     expect(adds(planKit(root, ready, hexagonal))).toEqual([]);
-    const rule = read(root, ".claude/rules/architecture.md");
-    expect(rule.startsWith(rulePaths)).toBe(true);
+    const rule = read(root, ".claude/rules/architecture-backend.md");
+    expect(rule.startsWith(backendPaths)).toBe(true);
     expect(rule).toContain("https://alistair.cockburn.us/hexagonal-architecture/");
     expect(rule).toContain("`adapters/driving/`");
     expect(rule).toContain("`adapters/driven/`");
     expect(rule).toContain("This project's conventions (not from the source)");
   });
 
-  test.each(["framework", "other"])("--architecture %s writes a stub scoped to the backend's files, to write with the owner", (architecture) => {
+  test("--frontend-architecture fsd writes the FSD rule scoped to the frontend's files, next to the frontend rule, and a second run finds nothing to add", () => {
     const root = repo();
-    apply(root, ready, { ...hexagonal, architecture });
-    const rule = read(root, ".claude/rules/architecture.md");
-    expect(rule.startsWith(rulePaths)).toBe(true);
-    expect(rule).toContain("# Architecture");
-    expect(rule).not.toContain("Cockburn");
+    expect(adds(planKit(root, ready, fsd))).toEqual(expect.arrayContaining([".claude/rules/frontend.md", ".claude/rules/architecture-frontend.md"]));
+    apply(root, ready, fsd);
+    expect(adds(planKit(root, ready, fsd))).toEqual([]);
+    const rule = read(root, ".claude/rules/architecture-frontend.md");
+    expect(rule.startsWith(frontendPaths)).toBe(true);
+    expect(rule).toContain("https://feature-sliced.design/docs/reference/layers");
+    for (const layer of ["`app/`", "`pages/`", "`widgets/`", "`features/`", "`entities/`", "`shared/`"]) expect(rule).toContain(layer);
+    expect(rule).toContain("@x");
   });
 
-  test("a project's own architecture rule is kept", () => {
-    const root = repo({ ".claude/rules/architecture.md": "# Ours\n" });
-    const items = planKit(root, ready, hexagonal);
-    expect(items).toContainEqual({ kind: "present", target: ".claude/rules/architecture.md" });
-    apply(root, ready, hexagonal);
-    expect(read(root, ".claude/rules/architecture.md")).toBe("# Ours\n");
+  test("a backend and a frontend get one architecture rule each", () => {
+    const root = repo();
+    apply(root, ready, { ...hexagonal, frontend: fsd.frontend, frontendArchitecture: "fsd" });
+    expect(read(root, ".claude/rules/architecture-backend.md")).toContain("Cockburn");
+    expect(read(root, ".claude/rules/architecture-frontend.md")).toContain("Feature-Sliced Design");
   });
 
   test.each([
-    ["--backend without --architecture", { ...NO_VARIANTS, backend: ["src/**/*.ts"] }, "--architecture"],
-    ["--architecture without --backend", { ...NO_VARIANTS, architecture: "hexagonal" }, "--backend"],
-    ["an unknown architecture", { ...hexagonal, architecture: "onion" }, "hexagonal, framework or other"],
+    ["backend", { ...hexagonal, backendArchitecture: "framework" }, ".claude/rules/architecture-backend.md", backendPaths],
+    ["backend", { ...hexagonal, backendArchitecture: "other" }, ".claude/rules/architecture-backend.md", backendPaths],
+    ["frontend", { ...fsd, frontendArchitecture: "framework" }, ".claude/rules/architecture-frontend.md", frontendPaths],
+    ["frontend", { ...fsd, frontendArchitecture: "other" }, ".claude/rules/architecture-frontend.md", frontendPaths],
+  ] as const)("a %s's framework or other architecture gets a stub scoped to its files, to write with the owner", (_, variants, target, paths) => {
+    const root = repo();
+    apply(root, ready, variants);
+    const rule = read(root, target);
+    expect(rule.startsWith(paths)).toBe(true);
+    expect(rule).toContain("# Architecture");
+    expect(rule).not.toContain("Cockburn");
+    expect(rule).not.toContain("Feature-Sliced");
+  });
+
+  test("--frontend alone writes the frontend rule and no architecture rule, as for a frontend moving to FSD", () => {
+    const root = repo();
+    apply(root, ready, { ...NO_VARIANTS, frontend: fsd.frontend });
+    expect(existsSync(join(root, ".claude/rules/frontend.md"))).toBe(true);
+    expect(existsSync(join(root, ".claude/rules/architecture-frontend.md"))).toBe(false);
+  });
+
+  test.each([".claude/rules/architecture-backend.md", ".claude/rules/architecture-frontend.md"])("a project's own %s is kept", (target) => {
+    const root = repo({ [target]: "# Ours\n" });
+    const variants = { ...hexagonal, frontend: fsd.frontend, frontendArchitecture: "fsd" };
+    expect(planKit(root, ready, variants)).toContainEqual({ kind: "present", target });
+    apply(root, ready, variants);
+    expect(read(root, target)).toBe("# Ours\n");
+  });
+
+  test.each([
+    ["--backend without --backend-architecture", { ...NO_VARIANTS, backend: ["src/**/*.ts"] }, "--backend needs --backend-architecture"],
+    ["--backend-architecture without --backend", { ...NO_VARIANTS, backendArchitecture: "hexagonal" }, "--backend-architecture needs --backend"],
+    ["an unknown backend architecture", { ...hexagonal, backendArchitecture: "onion" }, "hexagonal, framework or other"],
     ["an empty backend glob", { ...hexagonal, backend: [" "] }, "--backend needs a glob"],
+    ["--frontend-architecture without --frontend", { ...NO_VARIANTS, frontendArchitecture: "fsd" }, "--frontend-architecture needs --frontend"],
+    ["an unknown frontend architecture", { ...fsd, frontendArchitecture: "feature-sliced" }, "fsd, framework or other"],
+    ["hexagonal for a frontend", { ...fsd, frontendArchitecture: "hexagonal" }, "fsd, framework or other"],
   ])("%s stops the run", (_, variants, message) => {
     expect(() => planKit(repo(), ready, variants)).toThrow(message);
   });
