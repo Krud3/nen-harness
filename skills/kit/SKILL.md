@@ -28,11 +28,13 @@ One question at a time, each with a recommendation:
 - **Stack.** The commands CI runs, in order: lint, typecheck, build and the full test suite, for every part of the project. What `check.yml` has to set up before them, such as Bun or Python. How many workers the test runner may use.
 - **Stack variants**, which set the flags for step 3:
   - **A frontend:** the globs of its files, one `--frontend` each.
-  - **A backend:** the globs of its files, one `--backend` each, and the architecture it follows, `--architecture`. Whatever the repo picks wins over the kit's default, so recommend from what the backend is:
-    - `framework` when a framework already sets the structure, such as Django or NestJS: putting hexagonal on top would fight it.
-    - `hexagonal` when nothing sets the structure and the backend has business logic worth isolating, rules that decide something beyond storing and fetching rows. In this flow it pays off: in-memory adapters let most `tdd` tasks run without the shared database, each part's folder gives tasks files that don't overlap, and a test catches the main violation on every task.
-    - `framework` when there is one, or `other`, for a thin CRUD backend, or one whose logic lives in the database, such as row-level security policies and SQL functions. Hexagonal's ports, mapping and in-memory fakes would protect little there, and logic in the database sits outside the hexagon.
-    - `other` for another architecture the owner wants, such as layered or vertical slices, with or without a framework.
+  - **A backend:** the globs of its files, one `--backend` each, and the architecture it follows, `--architecture`. The repo's choice wins over the kit's default, which is a recommendation, never forced:
+    - **An existing backend** already follows something, and that's the project's choice. Ask whether the owner wants to move it to hexagonal. If not, describe what it follows: `framework` for a framework's conventions, or `other` for its own structure. If so, `hexagonal`.
+    - **A new backend:**
+      - `framework` when a framework already sets the structure, such as Django or NestJS: putting hexagonal on top would fight it.
+      - `hexagonal` when nothing sets the structure and the backend has business logic worth isolating, rules that decide something beyond storing and fetching rows. In this flow it pays off: in-memory adapters let most `tdd` tasks run without the shared database, each part's folder gives tasks files that don't overlap, and a test catches the main violation on every task.
+      - `framework` when there is one, or `other`, for a thin CRUD backend, or one whose logic lives in the database, such as row-level security policies and SQL functions. Hexagonal's ports, mapping and in-memory fakes would protect little there, and logic in the database sits outside the hexagon.
+      - `other` for another architecture the owner wants, such as layered or vertical slices, with or without a framework.
 
     Give the reason with the recommendation: it goes in the decision log. If the dry run found `.claude/rules/architecture.md` already in place, the repo has chosen: leave it.
   - **A backend in Docker:** `--docker`.
