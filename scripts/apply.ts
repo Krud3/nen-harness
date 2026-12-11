@@ -4,17 +4,19 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import {
   applyBase,
@@ -27,26 +29,34 @@ import {
   type Json,
   type JsonObject,
 } from "./settings-merge.ts";
+import { checkMachine, homeRelative, inventory } from "./machine.ts";
 import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
 
-  apply      Link the harness rules as <config>/rules/nen, merge
-             user/settings.json into <config>/settings.json, and build each
+  apply      Check the tools the harness needs and print the command for
+             each one missing. Link the harness rules as <config>/rules/nen,
+             merge user/settings.json into <config>/settings.json, build each
              OpenSpec schema in user/openspec/schemas, and each combination
              of a schema and layers that user/openspec/combinations.yaml
              lists, into <data>/openspec/schemas, from the installed
-             OpenSpec's own schema (the default).
+             OpenSpec's own schema, install OpenSpec's skills for Claude Code
+             when they're missing, and create <cache>/nen/heavy.lock. Then
+             report it, with what the machine has of its own (the default).
   prune      Do what apply does, then take every rule that isn't in the base
              out of permissions.allow, ask and deny. Only the backup brings
              them back.
   remove     Delete that link, only if it points to this repo, take out the
              settings apply added, only where they still hold its value, and
              delete the schemas apply built, unless they changed since.
+             OpenSpec's skills and the lock stay.
   --dry-run  Print what would happen and change nothing.
 
 <config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.
 <data> is $XDG_DATA_HOME when it is set, otherwise ~/.local/share.
+<cache> is $XDG_CACHE_HOME when it is set, otherwise ~/.cache.
+Run it from your own terminal: inside Claude Code's sandbox the SSH key is
+hidden and the network is filtered, so the GitHub and Context7 checks fail.
 Run apply again after upgrading OpenSpec, to rebuild the schemas from it.`;
 
 const RECORD_FILE = "nen-harness.applied.json";
@@ -110,24 +120,62 @@ function otherRules(dir: string, skip: string): string[] {
   return found;
 }
 
+
+type Group = "add" | "change" | "remove" | "present" | "nothing" | "todo" | "kept";
+type Report = Record<Group, string[]>;
+
+const ORDER: Group[] = ["add", "change", "remove", "present", "nothing", "todo", "kept"];
+
+function emptyReport(): Report {
+  return { add: [], change: [], remove: [], present: [], nothing: [], todo: [], kept: [] };
+}
+
+function title(group: Group, dryRun: boolean): string {
+  switch (group) {
+    case "add":
+      return dryRun ? "Would add:" : "Added:";
+    case "change":
+      return dryRun ? "Would change:" : "Changed:";
+    case "remove":
+      return dryRun ? "Would remove:" : "Removed:";
+    case "present":
+      return "Already in place:";
+    case "nothing":
+      return "Nothing to remove:";
+    case "todo":
+      return "For you to do:";
+    case "kept":
+      return "On this machine (kept):";
+  }
+}
+
+function printReport(report: Report, dryRun: boolean): void {
+  for (const group of ORDER) {
+    if (report[group].length === 0) continue;
+    console.log(`\n${title(group, dryRun)}`);
+    for (const line of report[group]) console.log(`  ${line}`);
+  }
+}
+
+const tilde = (path: string) => homeRelative(path, homedir());
+
 function stop(message: string): void {
   console.error(`Stopped: ${message}`);
   process.exitCode = 1;
 }
 
-function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boolean): boolean {
+function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boolean, report: Report): boolean {
+  const shown = `${tilde(linkPath)} -> ${tilde(rulesDir)}`;
   switch (state.kind) {
     case "ours":
-      console.log(`Already linked: ${linkPath} -> ${rulesDir}`);
+      report.present.push(shown);
       return true;
     case "absent":
-      if (dryRun) {
-        console.log(`Would link ${linkPath} -> ${rulesDir}`);
-      } else {
+      if (!dryRun) {
         mkdirSync(dirname(linkPath), { recursive: true });
         symlinkSync(rulesDir, linkPath);
-        console.log(`Linked ${linkPath} -> ${rulesDir}`);
       }
+      report.add.push(shown);
       return true;
     case "other-link":
       stop(`${linkPath} already links to ${state.target}. If that copy is stale, delete the link yourself and run this again.`);
@@ -141,34 +189,30 @@ function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boo
   }
 }
 
-function remove(state: LinkState, linkPath: string, dryRun: boolean): void {
+function remove(state: LinkState, linkPath: string, dryRun: boolean, report: Report): boolean {
   switch (state.kind) {
     case "ours":
-      if (dryRun) {
-        console.log(`Would remove ${linkPath}`);
-      } else {
-        unlinkSync(linkPath);
-        console.log(`Removed ${linkPath}`);
-      }
-      return;
+      if (!dryRun) unlinkSync(linkPath);
+      report.remove.push(tilde(linkPath));
+      return true;
     case "absent":
-      console.log(`Nothing to remove: ${linkPath} doesn't exist.`);
-      return;
+      report.nothing.push(tilde(linkPath));
+      return true;
     case "other-link":
     case "broken-link":
       stop(`${linkPath} links to ${state.target}, not to this repo. It was left untouched.`);
-      return;
+      return false;
     case "not-a-link":
       stop(`${linkPath} is a real file or folder, not a link. It was left untouched.`);
-      return;
+      return false;
   }
 }
 
-function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string): void {
+function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): boolean {
   const rulesDir = join(repo, "user", "rules");
   if (!existsSync(rulesDir)) {
     stop(`the harness rules folder ${rulesDir} is missing.`);
-    return;
+    return false;
   }
   const rulesRoot = join(config, "rules");
   const linkPath = join(rulesRoot, "nen");
@@ -178,17 +222,11 @@ function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string): v
   }
 
   const state = inspect(linkPath, rulesDir);
-  if (mode === "remove") {
-    remove(state, linkPath, dryRun);
-    return;
-  }
-  if (!apply(state, linkPath, rulesDir, dryRun)) return;
+  if (mode === "remove") return remove(state, linkPath, dryRun, report);
+  if (!apply(state, linkPath, rulesDir, dryRun, report)) return false;
 
-  const others = otherRules(rulesRoot, linkPath);
-  if (others.length > 0) {
-    console.log(`\nOther rules in ${rulesRoot} load next to nen's. Neither set overrides the other, so check them for contradictions:`);
-    for (const path of others) console.log(`  ${path}`);
-  }
+  for (const rule of otherRules(rulesRoot, linkPath)) report.kept.push(`${tilde(rule)}, which loads next to nen's rules: check that they agree`);
+  return true;
 }
 
 function readJsonObject(path: string, what: string): JsonObject | undefined | null {
@@ -238,90 +276,205 @@ function writeRecord(recordPath: string, entries: Entry[]): void {
   writeFileSync(recordPath, `${JSON.stringify({ entries }, null, 2)}\n`);
 }
 
-function printEntries(title: string, entries: Entry[]): void {
-  const shown = entries.filter((entry) => entry.kind !== "container");
-  if (shown.length === 0) return;
-  console.log(title);
-  for (const entry of shown) console.log(`  ${describe(entry)}`);
-}
+const shown = (entries: Entry[]) => entries.filter((entry) => entry.kind !== "container").map(describe);
 
-function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string): void {
+type Merged = { notes: string[]; base?: JsonObject; settings?: JsonObject };
+
+function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): Merged {
   const basePath = join(repo, "user", "settings.json");
   const settingsPath = join(config, "settings.json");
   const recordPath = join(config, RECORD_FILE);
-  console.log(`\nSettings: ${settingsPath}`);
+  const file = tilde(settingsPath);
 
   const base = readJsonObject(basePath, "the harness base");
   if (base === undefined) {
     stop(`the harness base ${basePath} is missing.`);
-    return;
+    return { notes: [] };
   }
   const current = readJsonObject(settingsPath, "the settings file");
   const previous = readRecord(recordPath);
-  if (base === null || current === null || previous === null) return;
+  if (base === null || current === null || previous === null) return { notes: [] };
   const settings = current ?? {};
 
   if (mode === "remove") {
     if (previous.length === 0) {
-      console.log(`Nothing to remove: there's no record of settings apply added (${recordPath}).`);
-      return;
+      report.nothing.push(`${file}: apply added nothing`);
+      return { notes: [] };
     }
     const result = removeApplied(settings, previous);
-    printEntries(dryRun ? "Would remove:" : "Removed:", result.removed);
-    printEntries("Kept, because the value changed since apply set it:", result.kept);
+    for (const entry of shown(result.removed)) report.remove.push(`${file}: ${entry}`);
+    for (const entry of shown(result.kept)) report.kept.push(`${file}: ${entry}, which apply added but which changed since`);
     if (!dryRun) {
       if (!equal(result.settings, settings)) writeSettings(settingsPath, result.settings);
       writeRecord(recordPath, []);
     }
-    return;
+    return { notes: [] };
   }
 
   const result = applyBase(settings, base, previous, { prune: mode === "prune" });
   const settingsChanged = current === undefined || !equal(result.settings, settings);
   const recordChanged = !equal(result.record, previous);
 
-  printEntries(dryRun ? "Would add:" : "Added:", result.added);
-  printEntries(dryRun ? "Would take out, no longer in the base:" : "Took out, no longer in the base:", result.dropped);
-  printEntries("No longer in the base, but kept because the value changed since apply set it:", result.kept);
-  printEntries(dryRun ? "Would prune, not in the base:" : "Pruned, not in the base:", result.pruned);
-  if (result.conflicts.length > 0) {
-    console.log("Conflicts, the machine's value stays. Resolve them by hand if the base should win:");
-    for (const conflict of result.conflicts) {
-      console.log(`  ${conflict.path.join(".")}: machine ${JSON.stringify(conflict.machine)}, base ${JSON.stringify(conflict.base)}`);
-    }
+  for (const entry of shown(result.added)) report.add.push(`${file}: ${entry}`);
+  for (const entry of shown(result.dropped)) report.change.push(`${file}: ${entry}, taken out: no longer in the base`);
+  for (const entry of shown(result.pruned)) report.change.push(`${file}: ${entry}, pruned: not in the base`);
+  for (const entry of shown(result.kept)) report.kept.push(`${file}: ${entry}, no longer in the base but changed since apply set it`);
+  for (const conflict of result.conflicts) {
+    report.todo.push(
+      `${file}: ${conflict.path.join(".")} is ${JSON.stringify(conflict.machine)} here and ${JSON.stringify(conflict.base)} in the base. The machine's value stays: change it by hand if the base should win.`,
+    );
   }
-  if (result.shadowed.length > 0) {
-    console.log("Machine allow rules that a base deny cancels, since a deny always wins:");
-    for (const { allow, deny } of result.shadowed) console.log(`  ${allow}  (denied by ${deny})`);
-  }
+  for (const { allow, deny } of result.shadowed) report.kept.push(`! ${file}: permissions.allow ${JSON.stringify(allow)} never applies: the base denies it with ${JSON.stringify(deny)}`);
+
+  const merged = { notes: [], base, settings: result.settings };
   if (!settingsChanged && !recordChanged) {
-    console.log("Settings already match the base.");
-    return;
+    if (result.conflicts.length === 0) report.present.push(`${file}, matching the base`);
+    return merged;
   }
-  if (dryRun) return;
-  if (settingsChanged) {
-    writeSettings(settingsPath, result.settings);
-    if (current !== undefined) console.log(`Backup of the previous file: ${settingsPath}${BACKUP_SUFFIX}`);
-  }
+  if (dryRun) return merged;
+  if (settingsChanged) writeSettings(settingsPath, result.settings);
   writeRecord(recordPath, result.record);
+  return settingsChanged && current !== undefined ? { ...merged, notes: [`Backup of the previous settings: ${file}${BACKUP_SUFFIX}`] } : merged;
 }
 
-function buildSchemas(mode: Mode, dryRun: boolean, repo: string): void {
-  const data = dataDir();
-  console.log(`\nOpenSpec schemas: ${join(data, "openspec", "schemas")}`);
+function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report): void {
   const outcomes = syncSchemas(mode === "remove" ? "remove" : "apply", {
     overlaysDir: join(repo, "user", "openspec", "schemas"),
     layersDir: join(repo, "user", "openspec", "layers"),
     combinationsFile: join(repo, "user", "openspec", COMBINATIONS_FILE),
-    dataDir: data,
+    dataDir: dataDir(),
     dryRun,
     source: openspecSource(),
   });
-  if (outcomes.length === 0) console.log(mode === "remove" ? "Nothing to remove: apply built no schema here." : "The harness has no schemas.");
   for (const outcome of outcomes) {
-    if (outcome.status === "failed") stop(outcome.message);
-    else console.log(outcome.message);
+    const target = tilde(outcome.target);
+    switch (outcome.status) {
+      case "built":
+        report.add.push(`${target}, from ${outcome.from}`);
+        break;
+      case "updated":
+        report.change.push(`${target}, rebuilt from ${outcome.from}`);
+        break;
+      case "current":
+        report.present.push(target);
+        break;
+      case "removed":
+        if (mode === "remove") report.remove.push(target);
+        else report.change.push(`${target}, removed: no longer in the harness`);
+        break;
+      case "absent":
+        report.nothing.push(target);
+        break;
+      case "skipped":
+        report.todo.push(`${target}: needs OpenSpec. Run this again once it's installed.`);
+        break;
+      case "failed":
+        stop(outcome.message);
+        break;
+    }
   }
+}
+
+const OPENSPEC_INIT = ["init", "--scope", "global", "--tools", "claude", "--no-animation"];
+const CORE_WORKFLOWS = ["propose", "explore", "apply", "update", "sync", "archive"];
+const HATSU_WORKFLOWS = ["verify", "archive"];
+
+function openspecConfig(openspec: string, key: string): string | undefined {
+  const result = Bun.spawnSync([openspec, "config", "get", key], { stdin: "ignore" });
+  if (result.exitCode !== 0) return undefined;
+  return result.stdout.toString().trim().split("\n").at(-1)?.trim();
+}
+
+function checkProfile(openspec: string, where: string, report: Report): void {
+  const profile = openspecConfig(openspec, "profile");
+  if (profile === undefined) return;
+  let workflows = CORE_WORKFLOWS;
+  if (profile !== "core") {
+    try {
+      const parsed: Json = JSON.parse(openspecConfig(openspec, "workflows") ?? "[]");
+      workflows = Array.isArray(parsed) ? parsed.filter((workflow): workflow is string => typeof workflow === "string") : [];
+    } catch {
+      workflows = [];
+    }
+  }
+  const missing = HATSU_WORKFLOWS.filter((workflow) => !workflows.includes(workflow)).join(" and ");
+  if (missing === "") return;
+  report.todo.push(
+    `${where}: OpenSpec's ${profile} profile has no ${missing}, which /nen:orchestrate runs. Run openspec config profile, add ${missing}, then openspec update`,
+  );
+}
+
+function openSpecSkills(mode: Mode, dryRun: boolean, config: string, openspecReady: boolean, report: Report): void {
+  const skillsDir = join(config, "skills");
+  const where = tilde(skillsDir);
+  const found = existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => name.startsWith("openspec")) : [];
+  if (mode === "remove") {
+    if (found.length > 0) report.kept.push(`${where}: ${found.length} of OpenSpec's skills, which projects that use OpenSpec still need`);
+    return;
+  }
+  if (found.length > 0) report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
+  const openspec = Bun.which("openspec");
+  if (openspec === null || !openspecReady) {
+    if (found.length === 0) {
+      report.todo.push(
+        openspec === null
+          ? `${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`
+          : `${where}: OpenSpec's skills need OpenSpec 2.1 or later. Run this again once it's updated.`,
+      );
+    }
+    return;
+  }
+  if (found.length === 0 && (dryRun || runOpenSpecInit(openspec))) {
+    report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
+  }
+  checkProfile(openspec, where, report);
+}
+
+function runOpenSpecInit(openspec: string): boolean {
+  const folder = mkdtempSync(join(tmpdir(), "nen-openspec-"));
+  try {
+    const result = Bun.spawnSync([openspec, ...OPENSPEC_INIT, folder], { cwd: folder, stdin: "ignore" });
+    if (result.exitCode === 0) return true;
+    stop(`openspec init --scope global --tools claude failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    return false;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+function heavyLock(mode: Mode, dryRun: boolean, report: Report): void {
+  const cache = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  const lock = join(cache, "nen", "heavy.lock");
+  const exists = existsSync(lock);
+  if (mode === "remove") {
+    if (exists) report.kept.push(`${tilde(lock)}, which the kit's scripts still use`);
+    return;
+  }
+  if (exists) {
+    report.present.push(tilde(lock));
+    return;
+  }
+  if (!dryRun) {
+    try {
+      mkdirSync(dirname(lock), { recursive: true });
+      writeFileSync(lock, "", { flag: "a" });
+    } catch (error) {
+      stop(`can't create ${tilde(lock)}: ${(error as Error).message}`);
+      return;
+    }
+  }
+  report.add.push(`${tilde(lock)}, the lock that lets one heavy run go at a time`);
+}
+
+const MANAGED_DIR = "/etc/claude-code";
+
+function nenNames(repo: string): { skills: string[]; agents: string[] } {
+  const skillsDir = join(repo, "skills");
+  const agentsDir = join(repo, "agents");
+  return {
+    skills: existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => existsSync(join(skillsDir, name, "SKILL.md"))) : [],
+    agents: existsSync(agentsDir) ? readdirSync(agentsDir).filter((name) => name.endsWith(".md")).map((name) => name.slice(0, -".md".length)) : [],
+  };
 }
 
 function main(): void {
@@ -338,10 +491,27 @@ function main(): void {
 
   const repo = resolve(import.meta.dir, "..");
   const config = configDir();
-  console.log(`Config folder: ${config}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
-  linkRules(args.mode, args.dryRun, repo, config);
-  mergeSettings(args.mode, args.dryRun, repo, config);
-  buildSchemas(args.mode, args.dryRun, repo);
+  const report = emptyReport();
+  console.log(`Config folder: ${tilde(config)}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
+  const tools = args.mode === "remove" ? undefined : checkMachine(process.env);
+  if (tools) {
+    report.present.push(...tools.present);
+    report.todo.push(...tools.todo);
+  }
+  if (!linkRules(args.mode, args.dryRun, repo, config, report)) {
+    printReport(report, args.dryRun);
+    return;
+  }
+  const merged = mergeSettings(args.mode, args.dryRun, repo, config, report);
+  buildSchemas(args.mode, args.dryRun, repo, report);
+  openSpecSkills(args.mode, args.dryRun, config, tools?.openspecReady ?? false, report);
+  heavyLock(args.mode, args.dryRun, report);
+  if (tools && merged.base && merged.settings) {
+    const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo) };
+    report.kept.push(...inventory(setup, process.env, tools.servers));
+  }
+  printReport(report, args.dryRun);
+  for (const note of merged.notes) console.log(`\n${note}`);
 }
 
 main();

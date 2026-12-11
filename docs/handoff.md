@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5 closed and phase 6, the new machine, started. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5 closed and phase 6, the new machine, designed, built and tried on the `phase-6` branch, waiting on its pull request. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -23,9 +23,17 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
 ## Next: phase 6, new machine
 
 - Done when, on a new Linux machine, one command audits what's there, shows the diff and merges.
-- Started on 2026-12-11, when the owner closed phase 5. Nothing is settled yet: the design goes one decision at a time with the owner, as in the earlier phases.
-- It builds on `bun scripts/apply.ts`, which already links the rules, merges the settings base and builds the OpenSpec schemas, with a `--dry-run`. The README says it grows into the phase 6 command, and that phase 6 installs OpenSpec's skills with `openspec init --scope global --tools claude`.
-- Start the next session here, with phase 6's next open decision. Phase 5's open points and the work in other repos wait until the owner picks them.
+- Started on 2026-12-11, when the owner closed phase 5 in pull request #33. Every decision is in the README under "Settled in phase 6", chosen by the owner on 2026-12-11:
+  1. What the command covers: it checks everything the harness needs and installs only the harness's own configuration, printing the command for each missing tool.
+  2. Its form, already settled in phases 0 and 1: `apply.ts` grows into it.
+  3. The report: one text report in `/nen:kit`'s groups, with what the machine keeps and what clashes with the harness.
+  4. The tests: unit tests with fake tools, then two trials, an `ubuntu:24.04` container and a copy of WSL's `~/.claude` without credentials in a throwaway home folder.
+  5. While building: `remove` leaves OpenSpec's skills and the lock, and the script reports an OpenSpec profile without `verify` instead of changing OpenSpec's config.
+- Built on the `phase-6` branch, pushed for review after #33 merged on 2026-12-11: steps 1 to 7 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 308 tests across `scripts/`, after fixes from a `/code-review` at `high` of pull request #34, in the README under "Review". On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
+- No plugin version bump: nothing in a plugin folder or `scripts/settings-merge.ts` changed.
+- Step 7's trials, both on 2026-12-11, in the README under "Settled in phase 6": 11 of 12 assertions on a copy of WSL's `~/.claude` without credentials, and 7 of 8 in an empty `ubuntu:24.04` container. Both misses were wrong predictions about ssh, not faults in the script: ssh finds keys through the account's home, not `$HOME`, and `apt-get install git` brings `openssh-client` with it. The container and its image were removed.
+- Left: the owner reviews and merges `phase-6`'s pull request, step 8, and decides whether that closes phase 6.
+- Start the next session here: once it's merged, record the merge, and close phase 6 if the owner says so. Phase 5's open points and the work in other repos wait until the owner picks them.
 
 ## Phase 5, hatsus and MCP, closed on 2026-12-11
 
@@ -100,7 +108,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
   - `SKILL.md` skips the default-branch check in a repo with no remote, since the git rules run it before the first push, and opens a pull request only when there's a remote.
 - Still open from the trials:
   - gestion-emhm's `scripts/dev/clean.sh` has the same loop, so each run drops only one test database. The fix is a change in that repo, when the owner chooses.
-  - A session started inside a worktree under `.claude/worktrees/` has only a trusted parent folder, and the docs say project allow rules aren't used there until its own trust dialog is accepted. Not checked yet.
+  - A session started inside a worktree under `.claude/worktrees/`: the docs, read on 2026-12-11, say that in a worktree Claude Code keys the trust on the main checkout's root, so a trusted repo's project allow rules apply in its worktrees ([permissions](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)). Read from the docs, not seen in a session: nen-harness has no project settings to try it on.
 - Waiting on the owner:
   - piti's `main` ruleset is active since 2026-12-09, but still asks for one approval and a code-owner review, which a solo owner can't give, and nothing can bypass it. The drafted steps also set approvals to 0 and dropped the code-owner review.
   - When the kit gives piti its project settings with `vercel` enabled, run `claude plugin disable vercel@claude-plugins-official --scope user` on WSL, so the plugin loads only where a project enables it.

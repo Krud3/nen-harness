@@ -331,6 +331,13 @@ group("syncSchemas", () => {
     expect(existsSync(target(options))).toBe(false);
   });
 
+  test("a built or rebuilt schema names what it was built from", () => {
+    const options = setup();
+    expect(syncSchemas("apply", options)[0].from).toBe("OpenSpec 2.3.0's spec-driven");
+    const newer = writeFiles(temp("base-"), base(BASE_SCHEMA.replace("Keep it short.", "Keep it brief.")));
+    expect(syncSchemas("apply", { ...options, source: source(newer, "2.4.0") })[0].from).toBe("OpenSpec 2.4.0's spec-driven");
+  });
+
   test("a second run finds it up to date", () => {
     const options = setup();
     syncSchemas("apply", options);
