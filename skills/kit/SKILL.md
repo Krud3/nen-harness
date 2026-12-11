@@ -27,16 +27,18 @@ One question at a time, each with a recommendation:
 
 - **Stack.** The commands CI runs, in order: lint, typecheck, build and the full test suite, for every part of the project. What `check.yml` has to set up before them, such as Bun or Python. How many workers the test runner may use.
 - **Stack variants**, which set the flags for step 3:
-  - **A frontend:** the globs of its files, one `--frontend` each.
-  - **A backend:** the globs of its files, one `--backend` each, and the architecture it follows, `--architecture`. The repo's choice wins over the kit's default, which is a recommendation, never forced:
-    - **An existing backend** already follows something, and that's the project's choice. Ask whether the owner wants to move it to hexagonal. If not, describe what it follows: `framework` for a framework's conventions, or `other` for its own structure. If so, the move is an OpenSpec change, planned in step 4: leave out `--backend` and `--architecture`, since the change brings the rule and the test together with the moved code.
+  - **A frontend:** the globs of its files, one `--frontend` each, and the architecture it follows, `--frontend-architecture`. As for the backend below, the repo's choice wins over the kit's default:
+    - **An existing frontend:** ask whether the owner wants to move it to Feature-Sliced Design. FSD's own docs say to switch only when the current architecture is causing trouble, such as a change in one place breaking unrelated code, or new people slow to find their way, so recommend it only then. If not, `framework` or `other` describes what it follows. If so, the move is an OpenSpec change, planned in step 4: keep `--frontend`, which also writes the token rule, and leave out `--frontend-architecture`.
+    - **A new frontend:** `fsd` for an application. With a framework, FSD's layers sit beside its routing, as the docs' guides show for Next.js. `framework` when a framework sets a structure FSD's guides don't cover, and `other` for a library or UI kit, which FSD isn't for, or another architecture the owner wants.
+  - **A backend:** the globs of its files, one `--backend` each, and the architecture it follows, `--backend-architecture`. The repo's choice wins over the kit's default, which is a recommendation, never forced:
+    - **An existing backend** already follows something, and that's the project's choice. Ask whether the owner wants to move it to hexagonal. If not, describe what it follows: `framework` for a framework's conventions, or `other` for its own structure. If so, the move is an OpenSpec change, planned in step 4: leave out `--backend` and `--backend-architecture`, since the change brings the rule and the test together with the moved code.
     - **A new backend:**
       - `framework` when a framework already sets the structure, such as Django or NestJS: putting hexagonal on top would fight it.
       - `hexagonal` when nothing sets the structure and the backend has business logic worth isolating, rules that decide something beyond storing and fetching rows. In this flow it pays off: in-memory adapters let most `tdd` tasks run without the shared database, each part's folder gives tasks files that don't overlap, and a test catches the main violation on every task.
       - `framework` when there is one, or `other`, for a thin CRUD backend, or one whose logic lives in the database, such as row-level security policies and SQL functions. Hexagonal's ports, mapping and in-memory fakes would protect little there, and logic in the database sits outside the hexagon.
       - `other` for another architecture the owner wants, such as layered or vertical slices, with or without a framework.
 
-    Give the reason with the recommendation: it goes in the decision log. If the dry run found `.claude/rules/architecture.md` already in place, the repo has chosen: leave it.
+    Give the reason with the recommendation: it goes in the decision log. If the dry run found `.claude/rules/architecture-backend.md` or `architecture-frontend.md` already in place, the repo has chosen for that side: leave it.
   - **A backend in Docker:** `--docker`.
   - **Local services the tests need**, such as a database: `--dev`. A stack whose own CLI drives Docker, such as Supabase's, also needs that CLI in `sandbox.excludedCommands`: add it to `.claude/settings.json` with the owner.
   - **Plugins the project needs**, such as `vercel@claude-plugins-official` for a repo that deploys to Vercel: one `--plugin` each.
@@ -50,7 +52,7 @@ One question at a time, each with a recommendation:
 With the owner's OK, and the flags the stack variants chose, before the repo:
 
 ```bash
-bun "${CLAUDE_SKILL_DIR}/kit.ts" --write [--frontend <glob>]... [--backend <glob>... --architecture <name>] [--docker] [--dev] [--plugin <id>]... $ARGUMENTS
+bun "${CLAUDE_SKILL_DIR}/kit.ts" --write [--frontend <glob>... [--frontend-architecture <name>]] [--backend <glob>... --backend-architecture <name>] [--docker] [--dev] [--plugin <id>]... $ARGUMENTS
 ```
 
 The sandbox protects `.claude/settings.json`. If the output says a write was blocked, run the same command again outside the sandbox.
@@ -63,27 +65,31 @@ Show each diff before writing it.
 - **Frontend**, with `--frontend`:
   - For a project that isn't in English, translate `.claude/rules/frontend.md`, keeping its `paths:`.
   - Write the raw color test for the project's runner and folders, starting from `${CLAUDE_SKILL_DIR}/templates/no-raw-colors.template.ts`: a `bun:test` file in `tests/`, for `src/` with the theme in `src/theme/`. Make sure `scripts/check.sh` runs it, and run it once: it passes, or it lists the raw colors to move into the theme.
-- **Backend architecture**, with `--architecture`. Task subagents, the reviewer and each change's design all read `.claude/rules/architecture.md`, so it has to say exactly what this backend follows.
-  - **hexagonal:** fill in the rule's placeholders: the startup file, the layout line, whether each module has the parts' folders or they sit at the backend's root, and the test's command and file. For a project that isn't in English, translate the prose, keeping `paths:`, the folder names and the code: the folders keep their English names in every project, so the test and the reviewer see the same names everywhere.
-  - **The test,** for hexagonal: start from `${CLAUDE_SKILL_DIR}/templates/architecture.template.ts`, a `bun:test` file in `tests/`.
-    - Set `BACKEND`, `STARTUP`, relative to `BACKEND`, and `TSCONFIG`.
-    - Each module added to `MODULES_THE_APPLICATION_MAY_IMPORT` is one the hexagon depends on, such as a money or validation library, so add only what the owner agrees to. Built-in modules that reach the file system, the network, a database or the shell stay out: that's a driven adapter's job.
-    - `EXCEPTIONS` takes files or folders, relative to `BACKEND`, that belong to no part, such as generated code.
-    - The template doesn't follow `extends` in `tsconfig.json`: if the aliases live in an extended file, point `TSCONFIG` at it. A catch-all `"*"` alias makes every package look like a backend file.
-    - For another runner, such as pytest, write the same two checks in its language: every backend file belongs to a part, and imports point into the application. If the project already uses an import-boundary tool, keep it and name its command in the rule instead.
-    - Make sure `scripts/check.sh` runs it, and run it once: on a new backend it passes.
-  - **framework or other:** the kit wrote a stub. Write it with the owner, in the project's language: the architecture, its parts and their folders, what each part may depend on, and where framework code goes. For a framework, say to follow its conventions and list only the project's own additions. A test is optional: when the owner wants boundaries enforced, adapt the template's parts and table, and name its command in the rule.
-  - **Moving an existing backend to hexagonal:** once the OpenSpec step below has set up the repo and its schema, plan the move with the owner as any change, proposal, specs, design and tasks, in this branch. It merges with the kit, and `/nen:orchestrate` applies it afterwards.
-    - Copy the two templates into the change's folder. The test's copy ends in `.txt`, so the project's typecheck, linter and test runner skip it:
+- **Architecture**, with `--backend-architecture` or `--frontend-architecture`. Task subagents, the reviewer and each change's design all read `.claude/rules/architecture-backend.md` and `architecture-frontend.md`, so each has to say exactly what its side follows.
+  - **hexagonal or fsd:** fill in the rule's placeholders: the layout line, and the test's command and file; for hexagonal, also the startup file, and whether each module has the parts' folders or they sit at the backend's root. For a project that isn't in English, translate the prose, keeping `paths:`, the folder names and the code: the folders keep their English names in every project, so the test and the reviewer see the same names everywhere.
+  - **The test,** for hexagonal or fsd, in `tests/architecture/`: copy `${CLAUDE_SKILL_DIR}/templates/architecture-imports.template.ts` as `imports.ts`, the module both tests read imports with, and start each side's `bun:test` file from its template, `architecture-hexagonal.template.ts` as `backend.test.ts` and `architecture-fsd.template.ts` as `frontend.test.ts`.
+    - Set the side's folder, `BACKEND` or `FRONTEND`, and `TSCONFIG`. For hexagonal, `STARTUP`, relative to `BACKEND`. For FSD, the layers' folder names in `LAYERS`, such as `_app` and `_pages` with Next.js.
+    - For hexagonal, each module added to `MODULES_THE_APPLICATION_MAY_IMPORT` is one the hexagon depends on, such as a money or validation library, so add only what the owner agrees to. Built-in modules that reach the file system, the network, a database or the shell stay out: that's a driven adapter's job.
+    - `EXCEPTIONS` takes files or folders, relative to the side's folder, that belong to no part or layer, such as generated code.
+    - The template doesn't follow `extends` in `tsconfig.json`: if the aliases live in an extended file, point `TSCONFIG` at it. A catch-all `"*"` alias makes every package look like a project file.
+    - For another runner, such as pytest, write the same checks in its language: every file belongs to a part, and imports follow the rule. If the project already uses an import-boundary tool, such as Steiger for FSD, keep it and name its command in the rule instead.
+    - Make sure `scripts/check.sh` runs it, and run it once: on a new project it passes.
+  - **framework or other:** the kit wrote a stub. Write it with the owner, in the project's language: the architecture, its parts and their folders, what each part may depend on, and where framework code goes. For a framework, say to follow its conventions and list only the project's own additions. A test is optional: when the owner wants boundaries enforced, adapt a template's table, and name its command in the rule.
+  - **Moving an existing backend to hexagonal, or an existing frontend to FSD:** once the OpenSpec step below has set up the repo and its schema, plan the move with the owner as any change, proposal, specs, design and tasks, in this branch. It merges with the kit, and `/nen:orchestrate` applies it afterwards.
+    - Copy the rule's template, the test's and the imports module into the change's folder. The code copies end in `.txt`, so the project's typecheck, linter and test runner skip them. For a frontend, use `architecture-fsd` in place of `architecture-hexagonal`:
 
       ```bash
-      cp "${CLAUDE_SKILL_DIR}/templates/architecture-hexagonal.md" "openspec/changes/<change>/architecture-hexagonal.md"
-      cp "${CLAUDE_SKILL_DIR}/templates/architecture.template.ts" "openspec/changes/<change>/architecture.template.ts.txt"
+      c=openspec/changes/<change>
+      cp "${CLAUDE_SKILL_DIR}/templates/architecture-hexagonal.md" "$c/architecture-hexagonal.md"
+      cp "${CLAUDE_SKILL_DIR}/templates/architecture-hexagonal.template.ts" "$c/architecture-hexagonal.template.ts.txt"
+      cp "${CLAUDE_SKILL_DIR}/templates/architecture-imports.template.ts" "$c/architecture-imports.template.ts.txt"
       ```
 
-    - The spec states the architecture as requirements: every backend file belongs to a part, and dependencies point into the application. The design names the two copies and places each existing file in its part, since task subagents read only the change's artifacts.
-    - Shape the tasks around a test that stays red until the last file moves. A `tdd` task has to end green, so these are `infra` tasks. The first writes the rule and the test from the copies and adds the test to `scripts/check.sh`, and its `verify` shows the test failing with the files still to move. Each task that moves code keeps the backend's existing tests passing, and its `verify` shows the test no longer lists what it moved. The final verification's `check.sh` passes only when nothing is left, so the move lands whole.
-  - **Decision log:** record the architecture and its reason in `openspec/context/vision.md`, once the OpenSpec step below has started it.
+    - The spec states the architecture as requirements. For a backend: every backend file belongs to a part, and dependencies point into the application. For a frontend: every frontend file sits in a layer, slice and segment, and imports follow the import rule and the public APIs. The design names the copies and places each existing file, since task subagents read only the change's artifacts.
+    - Shape the tasks around the test. A `tdd` task has to end green and this test starts red, so these are `infra` tasks. The first writes the rule and the test from the copies and makes sure `scripts/check.sh` runs it, and its `verify` shows the test failing with what's still to move. Each task that moves code keeps the existing tests passing, and its `verify` shows the test no longer lists what it moved.
+    - **A backend lands whole:** the final verification's `check.sh` passes only when nothing is left.
+    - **A frontend moves in two stages,** as FSD's docs do it. This change lands whole too, with every file in a layer, slice and segment. Its last task puts the import violations still left into the test's `KNOWN_VIOLATIONS`, one `<file> → "<import>"` each, so `check.sh` passes when it merges. Later changes fix them, pulling out entities and features, and take their entries off the list: the test fails on a violation the list doesn't have, and on a listed one that's gone.
+  - **Decision log:** record each side's architecture and its reason in `openspec/context/vision.md`, once the OpenSpec step below has started it, and for a frontend still moving, how many violations its list holds.
 - **Dev scripts**, with `--dev`: replace each script's "no steps yet" lines with the project's commands, and keep the frame around them. gestion-emhm's scripts are the reference:
   - `up.sh` runs `docker compose up -d --wait` and the migrations.
   - `test.sh` runs the tests in a throwaway container, `docker compose run --rm --no-deps`, against `$TEST_DB_NAME`, which the project's test settings read. Cap the test runner's workers.

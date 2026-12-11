@@ -1,7 +1,7 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { applyItems, KitError, NO_VARIANTS, planKit, type Item, type Tools, type Variants } from "../skills/kit/kit.ts";
@@ -419,44 +419,81 @@ group("stack variants", () => {
     expect(() => planKit(repo(), ready, { ...NO_VARIANTS, plugins: ["vercel"] })).toThrow(KitError);
   });
 
-  const hexagonal: Variants = { ...NO_VARIANTS, backend: ["src/**/*.ts", "server/**/*.ts"], architecture: "hexagonal" };
-  const rulePaths = '---\npaths:\n  - "src/**/*.ts"\n  - "server/**/*.ts"\n---\n';
+  const hexagonal: Variants = { ...NO_VARIANTS, backend: ["src/**/*.ts", "server/**/*.ts"], backendArchitecture: "hexagonal" };
+  const backendPaths = '---\npaths:\n  - "src/**/*.ts"\n  - "server/**/*.ts"\n---\n';
+  const fsd: Variants = { ...NO_VARIANTS, frontend: ["web/src/**/*.{ts,tsx}"], frontendArchitecture: "fsd" };
+  const frontendPaths = '---\npaths:\n  - "web/src/**/*.{ts,tsx}"\n---\n';
 
-  test("--architecture hexagonal writes the hexagonal rule scoped to the backend's files, and a second run finds nothing to add", () => {
+  test("--backend-architecture hexagonal writes the hexagonal rule scoped to the backend's files, and a second run finds nothing to add", () => {
     const root = repo();
-    expect(adds(planKit(root, ready, hexagonal))).toContain(".claude/rules/architecture.md");
+    expect(adds(planKit(root, ready, hexagonal))).toContain(".claude/rules/architecture-backend.md");
     apply(root, ready, hexagonal);
     expect(adds(planKit(root, ready, hexagonal))).toEqual([]);
-    const rule = read(root, ".claude/rules/architecture.md");
-    expect(rule.startsWith(rulePaths)).toBe(true);
+    const rule = read(root, ".claude/rules/architecture-backend.md");
+    expect(rule.startsWith(backendPaths)).toBe(true);
     expect(rule).toContain("https://alistair.cockburn.us/hexagonal-architecture/");
     expect(rule).toContain("`adapters/driving/`");
     expect(rule).toContain("`adapters/driven/`");
     expect(rule).toContain("This project's conventions (not from the source)");
   });
 
-  test.each(["framework", "other"])("--architecture %s writes a stub scoped to the backend's files, to write with the owner", (architecture) => {
+  test("--frontend-architecture fsd writes the FSD rule scoped to the frontend's files, next to the frontend rule, and a second run finds nothing to add", () => {
     const root = repo();
-    apply(root, ready, { ...hexagonal, architecture });
-    const rule = read(root, ".claude/rules/architecture.md");
-    expect(rule.startsWith(rulePaths)).toBe(true);
-    expect(rule).toContain("# Architecture");
-    expect(rule).not.toContain("Cockburn");
+    expect(adds(planKit(root, ready, fsd))).toEqual(expect.arrayContaining([".claude/rules/frontend.md", ".claude/rules/architecture-frontend.md"]));
+    apply(root, ready, fsd);
+    expect(adds(planKit(root, ready, fsd))).toEqual([]);
+    const rule = read(root, ".claude/rules/architecture-frontend.md");
+    expect(rule.startsWith(frontendPaths)).toBe(true);
+    expect(rule).toContain("https://feature-sliced.design/docs/reference/layers");
+    for (const layer of ["`app/`", "`pages/`", "`widgets/`", "`features/`", "`entities/`", "`shared/`"]) expect(rule).toContain(layer);
+    expect(rule).toContain("@x");
   });
 
-  test("a project's own architecture rule is kept", () => {
-    const root = repo({ ".claude/rules/architecture.md": "# Ours\n" });
-    const items = planKit(root, ready, hexagonal);
-    expect(items).toContainEqual({ kind: "present", target: ".claude/rules/architecture.md" });
-    apply(root, ready, hexagonal);
-    expect(read(root, ".claude/rules/architecture.md")).toBe("# Ours\n");
+  test("a backend and a frontend get one architecture rule each", () => {
+    const root = repo();
+    apply(root, ready, { ...hexagonal, frontend: fsd.frontend, frontendArchitecture: "fsd" });
+    expect(read(root, ".claude/rules/architecture-backend.md")).toContain("Cockburn");
+    expect(read(root, ".claude/rules/architecture-frontend.md")).toContain("Feature-Sliced Design");
   });
 
   test.each([
-    ["--backend without --architecture", { ...NO_VARIANTS, backend: ["src/**/*.ts"] }, "--architecture"],
-    ["--architecture without --backend", { ...NO_VARIANTS, architecture: "hexagonal" }, "--backend"],
-    ["an unknown architecture", { ...hexagonal, architecture: "onion" }, "hexagonal, framework or other"],
+    ["backend", { ...hexagonal, backendArchitecture: "framework" }, ".claude/rules/architecture-backend.md", backendPaths],
+    ["backend", { ...hexagonal, backendArchitecture: "other" }, ".claude/rules/architecture-backend.md", backendPaths],
+    ["frontend", { ...fsd, frontendArchitecture: "framework" }, ".claude/rules/architecture-frontend.md", frontendPaths],
+    ["frontend", { ...fsd, frontendArchitecture: "other" }, ".claude/rules/architecture-frontend.md", frontendPaths],
+  ] as const)("a %s's framework or other architecture gets a stub scoped to its files, to write with the owner", (_, variants, target, paths) => {
+    const root = repo();
+    apply(root, ready, variants);
+    const rule = read(root, target);
+    expect(rule.startsWith(paths)).toBe(true);
+    expect(rule).toContain("# Architecture");
+    expect(rule).not.toContain("Cockburn");
+    expect(rule).not.toContain("Feature-Sliced");
+  });
+
+  test("--frontend alone writes the frontend rule and no architecture rule, as for a frontend moving to FSD", () => {
+    const root = repo();
+    apply(root, ready, { ...NO_VARIANTS, frontend: fsd.frontend });
+    expect(existsSync(join(root, ".claude/rules/frontend.md"))).toBe(true);
+    expect(existsSync(join(root, ".claude/rules/architecture-frontend.md"))).toBe(false);
+  });
+
+  test.each([".claude/rules/architecture-backend.md", ".claude/rules/architecture-frontend.md"])("a project's own %s is kept", (target) => {
+    const root = repo({ [target]: "# Ours\n" });
+    const variants = { ...hexagonal, frontend: fsd.frontend, frontendArchitecture: "fsd" };
+    expect(planKit(root, ready, variants)).toContainEqual({ kind: "present", target });
+    apply(root, ready, variants);
+    expect(read(root, target)).toBe("# Ours\n");
+  });
+
+  test.each([
+    ["--backend without --backend-architecture", { ...NO_VARIANTS, backend: ["src/**/*.ts"] }, "--backend needs --backend-architecture"],
+    ["--backend-architecture without --backend", { ...NO_VARIANTS, backendArchitecture: "hexagonal" }, "--backend-architecture needs --backend"],
+    ["an unknown backend architecture", { ...hexagonal, backendArchitecture: "onion" }, "hexagonal, framework or other"],
     ["an empty backend glob", { ...hexagonal, backend: [" "] }, "--backend needs a glob"],
+    ["--frontend-architecture without --frontend", { ...NO_VARIANTS, frontendArchitecture: "fsd" }, "--frontend-architecture needs --frontend"],
+    ["an unknown frontend architecture", { ...fsd, frontendArchitecture: "feature-sliced" }, "fsd, framework or other"],
+    ["hexagonal for a frontend", { ...fsd, frontendArchitecture: "hexagonal" }, "fsd, framework or other"],
   ])("%s stops the run", (_, variants, message) => {
     expect(() => planKit(repo(), ready, variants)).toThrow(message);
   });
@@ -592,7 +629,30 @@ group("raw color test reference", () => {
   });
 });
 
-group("architecture test reference", () => {
+const TEMPLATES = join(import.meta.dir, "../skills/kit/templates");
+
+function architectureProject(side: "backend" | "frontend", template: string, files: Record<string, string>, edits: [string, string][]): string {
+  const root = temp(`kit-${side}-`);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  let test = readFileSync(join(TEMPLATES, template), "utf8");
+  for (const [from, to] of edits) {
+    expect(test).toContain(from);
+    test = test.replace(from, to);
+  }
+  mkdirSync(join(root, "tests/architecture"), { recursive: true });
+  copyFileSync(join(TEMPLATES, "architecture-imports.template.ts"), join(root, "tests/architecture/imports.ts"));
+  writeFileSync(join(root, `tests/architecture/${side}.test.ts`), test);
+  return root;
+}
+
+function runArchitectureTest(root: string, side: "backend" | "frontend") {
+  return spawnSync("bun", ["test", `./tests/architecture/${side}.test.ts`], { cwd: root, encoding: "utf8", timeout: 20_000 });
+}
+
+group("hexagonal architecture test reference", () => {
   const HEXAGON = {
     "src/main.ts": 'import { placeOrder } from "./orders/application/place-order";\nimport { orders } from "./orders/adapters/driven/pg";\nimport { routes } from "./orders/adapters/driving/http";\n',
     "src/orders/application/place-order.ts": 'import type { Orders } from "./orders";\nimport { join } from "node:path";\nexport const placeOrder = (orders: Orders) => join("a", "b");\n',
@@ -604,23 +664,11 @@ group("architecture test reference", () => {
   };
 
   function backendProject(files: Record<string, string>, edits: [string, string][] = []): string {
-    const root = temp("kit-back-");
-    for (const [path, text] of Object.entries({ ...HEXAGON, ...files })) {
-      mkdirSync(dirname(join(root, path)), { recursive: true });
-      writeFileSync(join(root, path), text);
-    }
-    let template = readFileSync(join(import.meta.dir, "../skills/kit/templates/architecture.template.ts"), "utf8");
-    for (const [from, to] of edits) {
-      expect(template).toContain(from);
-      template = template.replace(from, to);
-    }
-    mkdirSync(join(root, "tests"));
-    writeFileSync(join(root, "tests/architecture.test.ts"), template);
-    return root;
+    return architectureProject("backend", "architecture-hexagonal.template.ts", { ...HEXAGON, ...files }, edits);
   }
 
   function runTest(root: string) {
-    return spawnSync("bun", ["test", "./tests/architecture.test.ts"], { cwd: root, encoding: "utf8", timeout: 20_000 });
+    return runArchitectureTest(root, "backend");
   }
 
   test("passes on a hexagon whose dependencies point into the application", () => {
@@ -731,6 +779,148 @@ group("architecture test reference", () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('src/billing/adapters/driving/http.ts:1: adapters/driving → adapters/driven ("../../../orders/adapters/driven/pg")');
     expect(result.stderr).not.toContain("charge.ts");
+  });
+});
+
+group("FSD architecture test reference", () => {
+  const FSD_APP = {
+    "tsconfig.json": '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }\n',
+    "src/app/providers/index.tsx": 'import { HomePage } from "@/pages/home";\nimport { CartPage } from "@/pages/cart";\nexport const routes = [HomePage, CartPage];\n',
+    "src/pages/home/index.ts": 'export { HomePage } from "./ui/HomePage";\n',
+    "src/pages/home/ui/HomePage.tsx": 'import { AddToCart } from "@/features/add-to-cart";\nimport { Button } from "@/shared/ui";\nimport { title } from "../model/title";\nexport const HomePage = [AddToCart, Button, title];\n',
+    "src/pages/home/model/title.ts": 'export const title = "Home";\n',
+    "src/pages/cart/index.ts": 'export { CartPage } from "./ui/CartPage";\n',
+    "src/pages/cart/ui/CartPage.tsx": 'import { AddToCart } from "../../../features/add-to-cart";\nimport { useQuery } from "@tanstack/react-query";\nexport const CartPage = [AddToCart, useQuery];\n',
+    "src/features/add-to-cart/index.ts": 'export { AddToCart } from "./ui/AddToCart";\n',
+    "src/features/add-to-cart/ui/AddToCart.tsx": 'import type { Product } from "@/entities/product";\nimport { Button } from "@/shared/ui/index";\nexport const AddToCart = (product?: Product) => [product, Button];\n',
+    "src/features/add-to-cart/ui/AddToCart.test.tsx": 'import { title } from "@/pages/home/model/title";\nimport { User } from "@/entities/user/model/user";\n',
+    "src/entities/product/index.ts": 'export type { Product } from "./model/product";\n',
+    "src/entities/product/model/product.ts": 'import type { User } from "@/entities/user/@x/product";\nexport type Product = { id: string; owner?: User };\n',
+    "src/entities/user/index.ts": 'export type { User } from "./model/user";\n',
+    "src/entities/user/model/user.ts": "export type User = { id: string };\n",
+    "src/entities/user/@x/product.ts": 'export type { User } from "../model/user";\n',
+    "src/shared/ui/index.ts": 'export { Button } from "./button";\n',
+    "src/shared/ui/button.tsx": 'import { classes } from "../lib";\nexport const Button = classes("button");\n',
+    "src/shared/lib/index.ts": 'export { classes } from "./classes";\n',
+    "src/shared/lib/classes.ts": "export const classes = (name: string) => name;\n",
+  };
+
+  function fsdProject(files: Record<string, string>, edits: [string, string][] = []): string {
+    return architectureProject("frontend", "architecture-fsd.template.ts", { ...FSD_APP, ...files }, edits);
+  }
+
+  function runTest(root: string) {
+    return runArchitectureTest(root, "frontend");
+  }
+
+  test("passes on an app whose imports follow the import rule and the public APIs", () => {
+    const result = runTest(fsdProject({}));
+    expect(result.stderr).toContain("3 pass");
+    expect(result.status).toBe(0);
+  });
+
+  test("fails on an import from a higher layer, and names the line, the slices and the reason", () => {
+    const root = fsdProject({
+      "src/features/add-to-cart/model/after.ts": 'import { CartPage } from "@/pages/cart";\nimport { routes } from "../../../app/providers";\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/features/add-to-cart/model/after.ts:1: features/add-to-cart → pages/cart, a higher layer ("@/pages/cart")');
+    expect(result.stderr).toContain('src/features/add-to-cart/model/after.ts:2: features/add-to-cart → app/providers, a higher layer ("../../../app/providers")');
+  });
+
+  test("fails on a cross-import between slices on one layer, and allows an entity's @x file only to the entity it names", () => {
+    const root = fsdProject({
+      "src/pages/home/model/cart.ts": 'export { CartPage } from "@/pages/cart";\n',
+      "src/entities/order/index.ts": 'export type { Order } from "./model/order";\n',
+      "src/entities/order/model/order.ts": 'import type { User } from "@/entities/user/@x/product";\nimport type { Product } from "@/entities/product";\nexport type Order = { user: User; product: Product };\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/pages/home/model/cart.ts:1: pages/home → pages/cart, a slice on the same layer ("@/pages/cart")');
+    expect(result.stderr).toContain('src/entities/order/model/order.ts:1: entities/order → entities/user/@x/product, a slice on the same layer ("@/entities/user/@x/product")');
+    expect(result.stderr).toContain('src/entities/order/model/order.ts:2: entities/order → entities/product, a slice on the same layer ("@/entities/product")');
+    expect(result.stderr).not.toContain("entities/product/model/product.ts");
+  });
+
+  test("fails on an import past a slice's public API, or past a segment's in shared", () => {
+    const root = fsdProject({
+      "src/pages/home/ui/HomePage.tsx": 'import { AddToCart } from "@/features/add-to-cart/ui/AddToCart";\nexport const HomePage = AddToCart;\n',
+      "src/shared/ui/button.tsx": 'import { classes } from "../lib/classes";\nexport const Button = classes("button");\n',
+    });
+    const result = runTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('src/pages/home/ui/HomePage.tsx:1: pages/home → features/add-to-cart/ui/AddToCart, past its public API ("@/features/add-to-cart/ui/AddToCart")');
+    expect(result.stderr).toContain('src/shared/ui/button.tsx:1: shared/ui → shared/lib/classes, past its public API ("../lib/classes")');
+  });
+
+  test("fails on a file outside every layer, slice or segment, unless it's listed as an exception", () => {
+    const files = {
+      "src/main.tsx": 'import { routes } from "./app/providers";\n',
+      "src/features/checkout.ts": "export const checkout = 1;\n",
+      "src/entities/user/helpers.ts": "export const helper = 1;\n",
+      "src/shared/index.ts": 'export * from "./ui";\n',
+      "src/app/App.tsx": "export const App = 1;\n",
+      "src/generated/api.ts": "export type Api = {};\n",
+    };
+    const strict = runTest(fsdProject(files));
+    expect(strict.status).not.toBe(0);
+    for (const file of Object.keys(files)) expect(strict.stderr).toContain(`"${file}"`);
+
+    const excepted = runTest(
+      fsdProject(files, [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["main.tsx", "features/checkout.ts", "entities/user/helpers.ts", "shared/index.ts", "app/App.tsx", "generated"]']]),
+    );
+    expect(excepted.status).toBe(0);
+  });
+
+  test("fails on an import into a file outside every layer, unless it's an exception", () => {
+    const files = {
+      "src/generated/api.ts": "export type Api = {};\n",
+      "src/shared/api/index.ts": 'export type { Api } from "../../generated/api";\n',
+    };
+    const strict = runTest(fsdProject(files, [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["generated/api.ts"]']]));
+    expect(strict.status).toBe(0);
+    const stray = runTest(fsdProject({ "src/config.ts": "export const url = 1;\n", "src/shared/api/index.ts": 'export { url } from "../../config";\n' }));
+    expect(stray.status).not.toBe(0);
+    expect(stray.stderr).toContain('src/shared/api/index.ts:1: shared/api → config, outside every layer ("../../config")');
+  });
+
+  test("works with the layers renamed, as Next.js's _app and _pages", () => {
+    const renamed = Object.fromEntries(
+      Object.entries(FSD_APP).map(([path, text]) => [path.replace("src/app/", "src/_app/").replace("src/pages/", "src/_pages/"), text.replaceAll("@/pages/", "@/_pages/")]),
+    );
+    const root = architectureProject("frontend", "architecture-fsd.template.ts", renamed, [['app: "app", pages: "pages"', 'app: "_app", pages: "_pages"']]);
+    const clean = runArchitectureTest(root, "frontend");
+    expect(clean.status).toBe(0);
+    mkdirSync(join(root, "src/features/add-to-cart/model"), { recursive: true });
+    writeFileSync(join(root, "src/features/add-to-cart/model/up.ts"), 'import { HomePage } from "@/_pages/home";\n');
+    const up = runArchitectureTest(root, "frontend");
+    expect(up.stderr).toContain('src/features/add-to-cart/model/up.ts:1: features/add-to-cart → _pages/home, a higher layer ("@/_pages/home")');
+  });
+
+  test("passes the listed violations, and fails on an unlisted one and on a listed one that no longer happens", () => {
+    const files = {
+      "src/pages/home/model/cart.ts": 'export { CartPage } from "@/pages/cart";\n',
+      "src/entities/user/model/session.ts": 'import { AddToCart } from "@/features/add-to-cart";\n',
+    };
+    const listed = runTest(
+      fsdProject(files, [
+        ["KNOWN_VIOLATIONS: string[] = []", 'KNOWN_VIOLATIONS: string[] = [\'src/pages/home/model/cart.ts → "@/pages/cart"\', \'src/entities/user/model/session.ts → "@/features/add-to-cart"\']'],
+      ]),
+    );
+    expect(listed.stderr).toContain("3 pass");
+    expect(listed.status).toBe(0);
+
+    const unlisted = runTest(fsdProject(files, [["KNOWN_VIOLATIONS: string[] = []", 'KNOWN_VIOLATIONS: string[] = [\'src/pages/home/model/cart.ts → "@/pages/cart"\']']]));
+    expect(unlisted.status).not.toBe(0);
+    expect(unlisted.stderr).toContain('src/entities/user/model/session.ts:1: entities/user → features/add-to-cart, a higher layer ("@/features/add-to-cart")');
+    expect(unlisted.stderr).not.toContain("src/pages/home/model/cart.ts:1");
+
+    const stale = runTest(
+      fsdProject({}, [["KNOWN_VIOLATIONS: string[] = []", 'KNOWN_VIOLATIONS: string[] = [\'src/pages/home/model/cart.ts → "@/pages/cart"\']']]),
+    );
+    expect(stale.status).not.toBe(0);
+    expect(stale.stderr).toContain('"src/pages/home/model/cart.ts → "@/pages/cart""');
   });
 });
 
