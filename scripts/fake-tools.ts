@@ -1,18 +1,22 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const CONNECTED = `printf 'plugin:context7:context7:\\n  Status: \\342\\234\\224 Connected\\n  Type: http\\n'`;
+export const CONTEXT7_CONNECTED = "plugin:context7:context7: https://mcp.context7.com/mcp?client=claude-code-plugin (HTTP) - ✔ Connected";
 
-export function fakeClaude(version: string, mcpGet: string): string {
+const quoted = (line: string) => `'${line.replaceAll("'", `'\\''`)}'`;
+const printLines = (lines: string[]) => `printf '%s\\n' ${lines.map(quoted).join(" ")}`;
+
+export function fakeClaude(version: string, servers: string[] = [CONTEXT7_CONNECTED], plugins: object[] = []): string {
   return `case "$*" in
   --version) echo "${version} (Claude Code)" ;;
-  "mcp get plugin:context7:context7") ${mcpGet} ;;
+  "mcp list") ${printLines(["Checking MCP server health…", "", ...servers])} ;;
+  "plugin list --json") ${printLines([JSON.stringify(plugins)])} ;;
   *) exit 1 ;;
 esac`;
 }
 
 export const FAKE_TOOLS: Record<string, string> = {
-  claude: fakeClaude("2.1.337", CONNECTED),
+  claude: fakeClaude("2.1.337"),
   git: `echo "git version 2.43.0"`,
   gh: `echo "gh version 2.45.0 (2025-07-18)"; echo "https://github.com/cli/cli/releases/tag/v2.45.0"`,
   bwrap: `echo "bubblewrap 0.9.0"`,

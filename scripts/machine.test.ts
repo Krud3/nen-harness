@@ -1,9 +1,9 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CONNECTED, FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, fakeClaude, writeTools } from "./fake-tools.ts";
-import { checkMachine } from "./machine.ts";
+import { dirname, join } from "node:path";
+import { CONTEXT7_CONNECTED, FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, fakeClaude, writeTools } from "./fake-tools.ts";
+import { checkMachine, inventory, type Setup } from "./machine.ts";
 
 const made: string[] = [];
 afterAll(() => {
@@ -53,7 +53,7 @@ group("checkMachine", () => {
   test("a version below the minimum is named next to the minimum and the update command", () => {
     const { todo } = check({
       ...FAKE_TOOLS,
-      claude: fakeClaude("2.1.300", CONNECTED),
+      claude: fakeClaude("2.1.300"),
       node: "echo v22.19.0",
       openspec: "echo 2.0.1",
       gitleaks: "echo 8.16.0",
@@ -89,19 +89,152 @@ group("checkMachine", () => {
   });
 
   test("Context7 that needs a sign-in is left to the owner", () => {
-    const { todo } = check({ ...FAKE_TOOLS, claude: fakeClaude("2.1.337", `printf 'plugin:context7:context7:\\n  Status: ! Needs authentication\\n'`) });
+    const { todo } = check({ ...FAKE_TOOLS, claude: fakeClaude("2.1.337", ["plugin:context7:context7: https://mcp.context7.com/mcp?client=claude-code-plugin (HTTP) - ! Needs authentication"]) });
     expect(todo).toEqual(["Context7: not signed in. In a Claude Code session, run /mcp, select plugin:context7:context7 and sign in"]);
   });
 
   test("Context7 before its plugin is installed asks for a first session", () => {
-    const { todo } = check({ ...FAKE_TOOLS, claude: fakeClaude("2.1.337", `echo 'No MCP server named "plugin:context7:context7".'; exit 1`) });
+    const { todo } = check({ ...FAKE_TOOLS, claude: fakeClaude("2.1.337", ["claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected"]) });
     expect(todo).toEqual([
       "Context7: its plugin isn't installed yet. Start Claude Code once, so it installs the plugins the settings enable, then run this again",
     ]);
   });
 
   test("Context7 in any other state is named as it is", () => {
-    const { todo } = check({ ...FAKE_TOOLS, claude: fakeClaude("2.1.337", `printf 'plugin:context7:context7:\\n  Status: \\342\\234\\230 Failed to connect\\n'`) });
+    const { todo } = check({ ...FAKE_TOOLS, claude: fakeClaude("2.1.337", ["plugin:context7:context7: https://mcp.context7.com/mcp?client=claude-code-plugin (HTTP) - ✘ Failed to connect"]) });
     expect(todo).toEqual(["Context7: ✘ Failed to connect. Check it with /mcp in a Claude Code session"]);
+  });
+});
+
+function write(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+const BASE = {
+  permissions: { allow: ["Bash(git status)"] },
+  sandbox: { enabled: true },
+  enabledPlugins: { "nen@nen-harness": true, "context7@claude-plugins-official": true },
+};
+
+function setup(overrides: Partial<Setup> = {}): Setup {
+  const home = temp("inventory-home-");
+  return {
+    home,
+    config: join(home, ".claude"),
+    managedDir: join(home, "etc", "claude-code"),
+    base: BASE,
+    settings: {},
+    nen: { skills: ["kit", "orchestrate"], agents: ["task-reviewer"] },
+    prune: false,
+    ...overrides,
+  };
+}
+
+const takeStock = (at: Setup, tools: Record<string, string | undefined> = FAKE_TOOLS) => {
+  const env = { PATH: bin(tools), HOME: at.home };
+  return inventory(at, env, checkMachine(env).servers);
+};
+
+group("inventory", () => {
+  test("a machine with nothing of its own has nothing to list", () => {
+    expect(takeStock(setup())).toEqual([]);
+  });
+
+  test("lists the machine's own instructions, skills, agents, commands and output styles", () => {
+    const at = setup();
+    write(join(at.config, "CLAUDE.md"), "# Mine\n");
+    write(join(at.config, "skills", "notes", "SKILL.md"), "---\nname: notes\n---\n");
+    write(join(at.config, "agents", "explorer.md"), "---\nname: explorer\n---\n");
+    write(join(at.config, "commands", "deploy.md"), "Deploy.\n");
+    write(join(at.config, "output-styles", "terse.md"), "---\nname: terse\n---\n");
+    expect(takeStock(at)).toEqual([
+      "~/.claude/CLAUDE.md, which loads in every session next to nen's rules: check that they agree",
+      "~/.claude/skills/notes, a personal skill",
+      "~/.claude/agents/explorer.md, a personal agent",
+      "~/.claude/commands/deploy.md, a personal command",
+      "~/.claude/output-styles/terse.md, an output style",
+    ]);
+  });
+
+  test("flags a personal skill or agent with the name of one of nen's, since both load", () => {
+    const at = setup();
+    write(join(at.config, "skills", "kit", "SKILL.md"), "---\nname: kit\n---\n");
+    write(join(at.config, "agents", "task-reviewer.md"), "---\nname: task-reviewer\n---\n");
+    expect(takeStock(at)).toEqual([
+      "! ~/.claude/skills/kit, a personal skill: nen has /nen:kit too, and both load. Keep one",
+      "! ~/.claude/agents/task-reviewer.md, a personal agent: nen has nen:task-reviewer too, and both load. Keep one",
+    ]);
+  });
+
+  test("leaves out OpenSpec's skills, the ones synced from claude.ai and hidden folders", () => {
+    const at = setup();
+    write(join(at.config, "skills", "openspec-propose", "SKILL.md"), "---\nname: openspec-propose\n---\n");
+    write(join(at.config, "skills", "synced", "account", "pdf", "SKILL.md"), "---\nname: pdf\n---\n");
+    write(join(at.config, "skills", ".trash", "old", "SKILL.md"), "---\nname: old\n---\n");
+    expect(takeStock(at)).toEqual([]);
+  });
+
+  test("lists the machine's hooks, and flags allow rules the base doesn't have unless pruning", () => {
+    const settings = {
+      hooks: { PreToolUse: [], Stop: [] },
+      permissions: { allow: ["Bash(git status)", "Bash(ls)"] },
+    };
+    expect(takeStock(setup({ settings }))).toEqual([
+      "~/.claude/settings.json: hooks on PreToolUse, Stop",
+      '! ~/.claude/settings.json: permissions.allow "Bash(ls)" isn\'t in the base. bun scripts/apply.ts prune takes it out',
+    ]);
+    expect(takeStock(setup({ settings, prune: true }))).toEqual(["~/.claude/settings.json: hooks on PreToolUse, Stop"]);
+  });
+
+  test("lists plugins outside the base, leaving out the built-in ones", () => {
+    const plugins = [
+      { id: "nen@nen-harness", scope: "user", enabled: true },
+      { id: "context7@claude-plugins-official", scope: "user", enabled: true },
+      { id: "vercel@claude-plugins-official", scope: "user", enabled: true },
+      { id: "expo@claude-plugins-official", scope: "project", enabled: false },
+      { id: "cc-plugin-easel@builtin", scope: "user", enabled: true },
+    ];
+    expect(takeStock(setup(), { ...FAKE_TOOLS, claude: fakeClaude("2.1.337", [CONTEXT7_CONNECTED], plugins) })).toEqual([
+      "plugin vercel@claude-plugins-official, enabled at user scope",
+      "plugin expo@claude-plugins-official, disabled at project scope",
+    ]);
+  });
+
+  test("lists MCP servers other than the base's Context7, and flags a second Context7", () => {
+    const servers = [
+      "claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected",
+      "plugin:vercel:vercel: https://mcp.vercel.com (HTTP) - ! Needs authentication",
+      "context7: npx -y @upstash/context7-mcp - ✔ Connected",
+      CONTEXT7_CONNECTED,
+    ];
+    expect(takeStock(setup(), { ...FAKE_TOOLS, claude: fakeClaude("2.1.337", servers) })).toEqual([
+      "MCP server claude.ai Gmail, ✔ Connected",
+      "MCP server plugin:vercel:vercel, ! Needs authentication",
+      "! MCP server context7, ✔ Connected: a second Context7 next to the plugin's. Remove one",
+    ]);
+  });
+
+  test("without Claude Code it lists no plugins or MCP servers", () => {
+    const at = setup();
+    write(join(at.config, "CLAUDE.md"), "# Mine\n");
+    expect(takeStock(at, { ...FAKE_TOOLS, claude: undefined })).toEqual([
+      "~/.claude/CLAUDE.md, which loads in every session next to nen's rules: check that they agree",
+    ]);
+  });
+
+  test("lists managed settings, and flags the keys they share with the base", () => {
+    const at = setup();
+    write(join(at.managedDir, "managed-settings.json"), JSON.stringify({ permissions: { deny: ["Bash(curl *)"] }, model: "sonnet" }));
+    write(join(at.managedDir, "managed-settings.d", "10-telemetry.json"), JSON.stringify({ env: { DISABLE_TELEMETRY: "1" } }));
+    write(join(at.managedDir, "managed-mcp.json"), "{}");
+    write(join(at.managedDir, "CLAUDE.md"), "# Policy\n");
+    const managed = "~/etc/claude-code";
+    expect(takeStock(at)).toEqual([
+      `! ${managed}/managed-settings.json sets permissions, which the base sets too: where they differ, the managed value wins`,
+      `${managed}/managed-settings.d/10-telemetry.json, managed settings, which take precedence over yours`,
+      `${managed}/managed-mcp.json, managed MCP servers`,
+      `${managed}/CLAUDE.md, managed instructions that load in every session`,
+    ]);
   });
 });
