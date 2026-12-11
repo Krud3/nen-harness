@@ -379,7 +379,7 @@ Settled in phase 5, from 2026-12-09:
     - On a backend that mostly reads and writes rows, its ports, mapping and in-memory fakes protect little, and agents told to apply it everywhere add ports that aren't needed.
     - Logic in the database sits outside the hexagon, and an opinionated framework already sets a structure that hexagonal would fight.
   - **Reaching subagents.** A subagent in a worktree under `.claude/worktrees/` doesn't load that worktree's `.claude/rules/` as it reads files there ([worktrees](https://code.claude.com/docs/en/worktrees#isolate-subagents-with-worktrees)). The task guide already has each task subagent read the rules that apply to its files, and `nen:task-reviewer` checks them.
-  - **The design.** When the repo has `.claude/rules/architecture.md`, a change's design places each new backend file in one of its parts, and its tasks are split by part. This comes from text in the core schema that applies only when the file exists. Each task subagent also runs the project's architecture test, where there is one, in its own worktree before its task merges. The owner chose this on 2026-12-10 over an `architecture` layer:
+  - **The design.** When the repo has `.claude/rules/architecture.md`, a change's design places each new backend file in one of its parts, and its tasks are split by part. This comes from text in the core schema that applies only when the file exists. Each task subagent that changes a backend file also runs the project's architecture test, where there is one, in its own worktree before its task merges. The owner chose this on 2026-12-10 over an `architecture` layer:
     - the file stays the only switch, where a layer would have a repo choose twice, the file and a schema, and the two could disagree;
     - it adds no combinations;
     - the check needs no hook step, since the test runs before the merge.
@@ -422,8 +422,14 @@ Settled in phase 5, from 2026-12-09:
     - `kit.ts` takes `--backend <glob>` and `--architecture hexagonal|framework|other`, each needing the other, and keeps a project's own `.claude/rules/architecture.md`. `hexagonal` writes [architecture-hexagonal.md](skills/kit/templates/architecture-hexagonal.md), the approved rule with placeholders the skill fills in; `framework` and `other` write [architecture-stub.md](skills/kit/templates/architecture-stub.md).
     - The kit's [SKILL.md](skills/kit/SKILL.md), written with `skill-creator`: the architecture question, filling in the rule and the test, and planning the move of an existing backend as an OpenSpec change. Its description didn't change, so it needed no trigger evals.
     - The core schema's design and tasks text, in [overlay.yaml](user/openspec/schemas/tdd-orchestrated/overlay.yaml). Both schemas built from OpenSpec 2.3.0 into a temporary data folder, passed `openspec schema validate`, and served the text to a throwaway change.
-    - The [task guide](skills/orchestrate/task-guide.md): each task runs the architecture test `architecture.md` names, fixes what it lists inside its `touches` and reports the rest.
-    - 242 tests across `scripts/`. A trial on a throwaway repo comes next, as `skill-creator`'s output eval, with its assertions written before the run.
+    - The [task guide](skills/orchestrate/task-guide.md): a task that changes a file under the rule's `paths` runs the architecture test `architecture.md` names, fixes what it lists inside its `touches` unless its `verify` expects it listed, and reports the rest.
+    - 242 tests across `scripts/`.
+    - The trial, on 2026-12-10, as `skill-creator`'s output eval: four `claude -p` runs on two throwaway Bun repos, with the plugin from this branch and both schemas built from it, and 15 assertions written before the runs. 14 of 15 passed, in 55 minutes for $14.53:
+      - `/nen:kit` on a new backend, 5 of 5: the rule filled in, the test passing, and `scripts/check.sh` failing on a planted import from the application into a driven adapter, naming its file and line.
+      - Planning a change on that backend, 2 of 2: the design gave each new file its part, and the adapter tasks came after the use-case task, with `touches` that don't overlap.
+      - `/nen:orchestrate` on that change, 2 of 3: each file landed in the part the design named, and the final `check.sh` passed with the test in it. The docs task, which changed only `CLAUDE.md`, didn't run the test, though the task guide said it always runs.
+      - `/nen:kit` on a flat backend the owner moves to hexagonal, 5 of 5: nothing architectural outside the change's folder, both templates copied byte for byte, and a plan whose first task writes the rule and the test and expects it to list both existing files.
+      - The failure, and a task in the move's plan that changes a file its `verify` expects the test to still list, changed the task guide on 2026-12-11, with the owner's OK: a task runs the test when it changes a file under the rule's `paths`, and fixes what the test lists inside its `touches` unless its `verify` expects it listed.
 
 ## Docs
 

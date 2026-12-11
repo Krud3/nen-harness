@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-10, with phase 5's Context7 item done, the OpenSpec flow's plugins `0.4.0` to `0.6.0` merged, `/nen:humanizador` merged as plugin `0.7.0`, test-quality rules for `/nen:orchestrate` merged as plugin `0.7.1`, and the backend architecture built as plugin `0.8.0`, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5's Context7 item done, the OpenSpec flow's plugins `0.4.0` to `0.6.0` merged, `/nen:humanizador` merged as plugin `0.7.0`, test-quality rules for `/nen:orchestrate` merged as plugin `0.7.1`, and the backend architecture built and tried as plugin `0.8.0`, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -38,10 +38,11 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-10
      - `/nen:kit` asks; for an existing backend, whether to move it to hexagonal. A move is an OpenSpec change that brings the rule, the test in `check.sh` and the moved code together.
      - For a new backend, it recommends hexagonal when no framework sets the structure and there's business logic worth isolating.
      - The hexagonal template follows Cockburn's article, with four conventions labeled as the project's.
-     - The core schema places files in the declared parts when the file exists, and each task runs the architecture test before it merges.
+     - The core schema places files in the declared parts when the file exists, and each task that changes a backend file runs the architecture test before it merges.
      - Built, steps 1 to 6 of the approved plan: the test template and its tests, the kit's flags and templates, its `SKILL.md`, the core schema's text, the task guide, and the release. 242 tests across `scripts/`.
-     - Next: step 7, a trial on a throwaway repo, with its assertions shown to the owner before it runs; then step 8, the pull request.
-- Start the next session here: item 4, step 7, the trial. Or `security-audit`, starting with where it came from; or item 2, step 6, when the owner picks gestion-emhm or piti.
+     - Step 7, the trial, done on 2026-12-10: 14 of 15 assertions, in four `claude -p` runs on two throwaway repos, for $14.53, in the README under "Build". The failure, a docs task that skipped the test, and a conflict in the planned move changed the task guide on 2026-12-11, with the owner's OK.
+     - Next: step 8, the pull request.
+- Start the next session here: once the owner merges `0.8.0`, `bun scripts/apply.ts` from the main checkout rebuilds the schemas with the new text. Or `security-audit`, starting with where it came from; or item 2, step 6, when the owner picks gestion-emhm or piti.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
