@@ -1,12 +1,12 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 6, the new machine, merged in pull request #34, and plugin `0.9.1`, the kit's fix for a file it can't read, on the `kit-read-error` branch. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 6 closed, plugin `0.9.1` merged in pull request #35 and on WSL, and a new frontend's entry file left to each project. Update or replace it as phases are approved and built.
 
 ## Status
 
-- Phases 0 to 5 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
+- Phases 0 to 6 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.9.0` from GitHub since 2026-12-11, updated by hand with `claude plugin update nen@nen-harness` right after the merge, as `0.8.0` was. `claude plugin update nen@nen-harness` fails inside the sandbox and runs outside it. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.9.1` from GitHub since 2026-12-11, updated by hand with `claude plugin update nen@nen-harness` right after the merge, as `0.9.0` was. `claude plugin update nen@nen-harness` fails inside the sandbox and runs outside it. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
 - Phase 3 added, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
@@ -20,9 +20,15 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
 - This repo follows its own rules. Work happens in a worktree under `.claude/worktrees/`, on its own branch, and reaches `main` through a pull request that the owner merges.
 - The owner chats in English from 2026-12-08, to practice it.
 
-## Next: phase 6, new machine
+## Next
 
-- Done when, on a new Linux machine, one command audits what's there, shows the diff and merges.
+- Every phase in the README's roadmap is done: the owner closed phase 6 on 2026-12-11.
+- Nothing more is planned in this repo. What's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases". New hatsus come from work that keeps repeating, as the README says.
+- Start the next session here: ask the owner what comes next.
+
+## Phase 6, new machine, closed on 2026-12-11
+
+- Done when, on a new Linux machine, one command audits what's there, shows the diff and merges. The owner closed it on 2026-12-11, after pull request #34 merged.
 - Started on 2026-12-11, when the owner closed phase 5 in pull request #33. Every decision is in the README under "Settled in phase 6", chosen by the owner on 2026-12-11:
   1. What the command covers: it checks everything the harness needs and installs only the harness's own configuration, printing the command for each missing tool.
   2. Its form, already settled in phases 0 and 1: `apply.ts` grows into it.
@@ -32,8 +38,6 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
 - Merged in pull request #34 on 2026-12-11. Built on the `phase-6` branch: steps 1 to 7 of the eight-step plan the owner approved on 2026-12-11. [scripts/machine.ts](../scripts/machine.ts) holds the tool checks and the inventory; `apply.ts` adds OpenSpec's skills, its profile check and the lock. 308 tests across `scripts/`, after fixes from a `/code-review` at `high` of pull request #34, in the README under "Review". On WSL, outside the sandbox, a dry run found everything in place and listed the `vercel` plugin and the claude.ai connectors as kept, in 6 seconds.
 - No plugin version bump: nothing in a plugin folder or `scripts/settings-merge.ts` changed.
 - Step 7's trials, both on 2026-12-11, in the README under "Settled in phase 6": 11 of 12 assertions on a copy of WSL's `~/.claude` without credentials, and 7 of 8 in an empty `ubuntu:24.04` container. Both misses were wrong predictions about ssh, not faults in the script: ssh finds keys through the account's home, not `$HOME`, and `apt-get install git` brings `openssh-client` with it. The container and its image were removed.
-- Left: the owner decides whether #34's merge closes phase 6.
-- Start the next session here: close phase 6 if the owner says so, and record the merge of `kit-read-error`'s pull request, plugin `0.9.1`, and its update on WSL. The frontend entry file, below, and the work in other repos wait until the owner picks them.
 
 ## Phase 5, hatsus and MCP, closed on 2026-12-11
 
@@ -64,9 +68,9 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
      - Built: the FSD test template, with the import reading shared with the hexagonal test, the kit's flags and the FSD rule template, its `SKILL.md`, the core schema's text and the task guide. 259 tests across `scripts/`.
      - The trial, done on 2026-12-11: 15 of 15 assertions, in four `claude -p` runs on two throwaway repos, for $14.64, in the README under "Build". A move with import violations left to list didn't come up: with one page, pages first put every file in one slice.
      - On WSL on 2026-12-11: `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0, and both pass `openspec schema validate`. `claude plugin update nen@nen-harness`, outside the sandbox, brought `0.9.0`.
-     - Open, for the owner to decide:
-       - Found in the trial, outside this release: inside the sandbox, `kit.ts`'s dry run fails with `EACCES` on the placeholder the sandbox puts where `.claude/settings.json` is missing. Fixed in plugin `0.9.1`, on the `kit-read-error` branch, the way the owner chose on 2026-12-11: the kit lists the file it can't read, in the README under "Build".
-       - Where a new frontend's entry file goes. In the trial, the kit left `web/src/main.ts` outside the layers, as an exception in the test, while the planned move put `src/main.ts` in `app/entrypoint`, the segment FSD's docs suggest. A line in the kit's `SKILL.md` would make it one way. On 2026-12-11 the owner doubted it should be a rule, since a React app alone may start from `src/main.tsx`, a bootstrap file or `app/`; still open.
+     - Raised in the trial, both closed on 2026-12-11:
+       - Found in the trial, outside this release: inside the sandbox, `kit.ts`'s dry run fails with `EACCES` on the placeholder the sandbox puts where `.claude/settings.json` is missing. Fixed in plugin `0.9.1`, merged in pull request #35 on 2026-12-11 and on WSL the same day, the way the owner chose: the kit lists the file it can't read, in the README under "Build".
+       - Where a new frontend's entry file goes. In the trial, the kit left `web/src/main.ts` outside the layers, as an exception in the test, while the planned move put `src/main.ts` in `app/entrypoint`, the segment FSD's docs suggest. The owner chose on 2026-12-11 to leave it to each project, with no line in the kit, in the README under "Build".
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
@@ -143,7 +147,7 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | Before phase 3: 13 allow rules and 3 additional directories. Now the base's rules, and the same 3 directories |
 | Personal skills | None of the owner's own: `context7-mcp` moved to the backup folder on 2026-12-09, `humanizador` on 2026-12-10 and `security-audit` on 2026-12-11; from 2026-12-09, 10 `openspec-*` links into `~/.agents/skills/`, which also holds `context7-mcp`, `find-skills` and `skill-creator` from another skills installer, without links |
-| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.9.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
+| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.9.1`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
 | User MCP servers | None: on 2026-12-09 the Context7 server, with its API key, was already gone. The claude.ai account's connectors also load: Claude Docs, Piti, Google Drive, Google Calendar, Gmail, and Context7, which the base blocks |
 | User rules | nen's rules, linked as `rules/nen`; `context7.md` moved to the backup folder on 2026-12-09 |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
