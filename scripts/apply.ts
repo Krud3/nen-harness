@@ -4,17 +4,19 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import {
   applyBase,
@@ -369,6 +371,47 @@ function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report)
   }
 }
 
+const OPENSPEC_INIT = ["init", "--scope", "global", "--tools", "claude", "--no-animation"];
+
+function installOpenSpecSkills(dryRun: boolean, config: string, report: Report): void {
+  const skillsDir = join(config, "skills");
+  const where = tilde(skillsDir);
+  const found = existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => name.startsWith("openspec")) : [];
+  if (found.length > 0) {
+    report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
+    return;
+  }
+  const openspec = Bun.which("openspec");
+  if (openspec === null) {
+    report.todo.push(`${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`);
+    return;
+  }
+  report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
+  if (dryRun) return;
+  const folder = mkdtempSync(join(tmpdir(), "nen-openspec-"));
+  try {
+    const result = Bun.spawnSync([openspec, ...OPENSPEC_INIT, folder], { cwd: folder, stdin: "ignore" });
+    if (result.exitCode !== 0) {
+      stop(`openspec init --scope global --tools claude failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+function createLock(dryRun: boolean, report: Report): void {
+  const cache = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
+  const lock = join(cache, "nen", "heavy.lock");
+  if (existsSync(lock)) {
+    report.present.push(tilde(lock));
+    return;
+  }
+  report.add.push(`${tilde(lock)}, the lock that lets one heavy run go at a time`);
+  if (dryRun) return;
+  mkdirSync(dirname(lock), { recursive: true });
+  writeFileSync(lock, "", { flag: "a" });
+}
+
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args === "help") {
@@ -393,6 +436,10 @@ function main(): void {
   linkRules(args.mode, args.dryRun, repo, config, report);
   const notes = mergeSettings(args.mode, args.dryRun, repo, config, report);
   buildSchemas(args.mode, args.dryRun, repo, report);
+  if (args.mode !== "remove") {
+    installOpenSpecSkills(args.dryRun, config, report);
+    createLock(args.dryRun, report);
+  }
   printReport(report, args.dryRun);
   for (const note of notes) console.log(`\n${note}`);
 }
