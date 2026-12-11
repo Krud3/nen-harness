@@ -501,6 +501,10 @@ Settled in phase 6, from 2026-12-11:
     - allow rules that aren't in the base, which `prune` would drop;
     - managed settings that override the base.
   - `--dry-run` prints the report and changes nothing. A run prints it, then writes.
+- **Tests.** Unit tests in `scripts/`, with temporary folders and fake tools on a trimmed `PATH`, so each check is tested with its tool there and missing. Then two trials, as the owner chose on 2026-12-11 over a throwaway home folder alone, or a container alone:
+  - **An empty machine:** a fresh `ubuntu:24.04` container under Docker Desktop, given only git, Bun and the clone. The report lists every missing tool with its command. Then some are installed in the container and the command runs again.
+  - **A machine with a setup:** a copy of WSL's `~/.claude` without `.credentials.json`, in a throwaway home folder, for the part the machine keeps and the conflicts flagged in it.
+  - The trial's containers and images are removed afterwards.
 
 ## Docs
 
