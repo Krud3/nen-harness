@@ -79,6 +79,39 @@ group("checkMachine", () => {
     ]);
   });
 
+  test("github.com missing from known_hosts is named as that, not as a missing key", () => {
+    const { todo } = check({ ...FAKE_TOOLS, ssh: `echo "Host key verification failed." >&2; exit 255` });
+    expect(todo).toEqual([
+      "GitHub over SSH: github.com isn't in ~/.ssh/known_hosts yet. Run ssh -T git@github.com once, check the fingerprint it shows against https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints, then run this again",
+    ]);
+  });
+
+  test("a tool that fails to run is left to the owner, with no version read from its error", () => {
+    const result = check({ ...FAKE_TOOLS, openspec: `echo "Error: OpenSpec needs a newer Node" >&2; echo "Node.js v18.19.1" >&2; exit 1` });
+    expect(result.present).not.toContain("OpenSpec 18.19.1");
+    expect(result.todo).toEqual(['OpenSpec: "openspec --version" failed: Error: OpenSpec needs a newer Node']);
+    expect(result.openspecReady).toBe(false);
+  });
+
+  test("OpenSpec is ready only when it runs and is recent enough", () => {
+    expect(check(FAKE_TOOLS).openspecReady).toBe(true);
+    expect(check({ ...FAKE_TOOLS, openspec: "echo 2.0.1" }).openspecReady).toBe(false);
+    expect(check({ ...FAKE_TOOLS, openspec: undefined }).openspecReady).toBe(false);
+  });
+
+  test("a warning on stderr doesn't hide claude's output", () => {
+    const claude = fakeClaude("2.1.337").replace('"mcp list")', '"mcp list") echo "warning: slow server" >&2;');
+    const { present } = check({ ...FAKE_TOOLS, claude });
+    expect(present).toContain("Context7, connected");
+  });
+
+  test("when claude mcp list fails, it says so instead of guessing the plugin is missing", () => {
+    const claude = fakeClaude("2.1.337").replace('"mcp list")', '"mcp list") echo "boom" >&2; exit 1;');
+    const { todo, servers } = check({ ...FAKE_TOOLS, claude });
+    expect(todo).toEqual(['Context7: couldn\'t check it: "claude mcp list" failed: boom']);
+    expect(servers).toEqual([]);
+  });
+
   test("with CLAUDE_CODE_PLUGIN_PREFER_HTTPS set, it skips the SSH probe", () => {
     const home = temp("machine-home-");
     const marker = join(home, "ssh-ran");
@@ -126,7 +159,6 @@ function setup(overrides: Partial<Setup> = {}): Setup {
     base: BASE,
     settings: {},
     nen: { skills: ["kit", "orchestrate"], agents: ["task-reviewer"] },
-    prune: false,
     ...overrides,
   };
 }
@@ -175,7 +207,7 @@ group("inventory", () => {
     expect(takeStock(at)).toEqual([]);
   });
 
-  test("lists the machine's hooks, and flags allow rules the base doesn't have unless pruning", () => {
+  test("lists the machine's hooks, and flags allow rules the base doesn't have", () => {
     const settings = {
       hooks: { PreToolUse: [], Stop: [] },
       permissions: { allow: ["Bash(git status)", "Bash(ls)"] },
@@ -184,21 +216,28 @@ group("inventory", () => {
       "~/.claude/settings.json: hooks on PreToolUse, Stop",
       '! ~/.claude/settings.json: permissions.allow "Bash(ls)" isn\'t in the base. bun scripts/apply.ts prune takes it out',
     ]);
-    expect(takeStock(setup({ settings, prune: true }))).toEqual(["~/.claude/settings.json: hooks on PreToolUse, Stop"]);
   });
 
-  test("lists plugins outside the base, leaving out the built-in ones", () => {
+  test("lists the machine's plugins outside the base, leaving out built-in ones and the current project's", () => {
     const plugins = [
       { id: "nen@nen-harness", scope: "user", enabled: true },
       { id: "context7@claude-plugins-official", scope: "user", enabled: true },
       { id: "vercel@claude-plugins-official", scope: "user", enabled: true },
       { id: "expo@claude-plugins-official", scope: "project", enabled: false },
+      { id: "supabase@claude-plugins-official", scope: "local", enabled: true },
+      { id: "github@claude-plugins-official", scope: "user", enabled: false },
       { id: "cc-plugin-easel@builtin", scope: "user", enabled: true },
     ];
     expect(takeStock(setup(), { ...FAKE_TOOLS, claude: fakeClaude("2.1.337", [CONTEXT7_CONNECTED], plugins) })).toEqual([
       "plugin vercel@claude-plugins-official, enabled at user scope",
-      "plugin expo@claude-plugins-official, disabled at project scope",
+      "plugin github@claude-plugins-official, disabled at user scope",
     ]);
+  });
+
+  test("reads the plugin list from stdout, whatever claude writes to stderr", () => {
+    const plugins = [{ id: "vercel@claude-plugins-official", scope: "user", enabled: true }];
+    const claude = fakeClaude("2.1.337", [CONTEXT7_CONNECTED], plugins).replace('"plugin list --json")', '"plugin list --json") echo "Warning: couldn\'t refresh a marketplace" >&2;');
+    expect(takeStock(setup(), { ...FAKE_TOOLS, claude })).toEqual(["plugin vercel@claude-plugins-official, enabled at user scope"]);
   });
 
   test("lists MCP servers other than the base's Context7, and flags a second Context7", () => {

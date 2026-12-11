@@ -194,10 +194,34 @@ group("apply", () => {
   *) exit 1 ;;
 esac`,
     });
-    const { code, err } = run(at);
+    const { code, out, err } = run(at);
     expect(code).toBe(1);
     expect(err).toContain("openspec init --scope global --tools claude failed");
     expect(err).toContain("no space left");
+    expect(section(out, "Added:")).not.toContain(SKILLS_ADDED);
+  });
+
+  test("with an OpenSpec too old for the kit, it leaves the skills to the owner and runs no init", () => {
+    const at = machine();
+    const openspec = readFileSync(join(at.bin, "openspec"), "utf8").replace(/^#!\/bin\/sh\n/, "");
+    writeTools(at.bin, { openspec: openspec.replace("--version) echo 2.3.0 ;;", "--version) echo 2.0.1 ;;") });
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(section(out, "For you to do:")).toEqual([
+      "OpenSpec 2.0.1 is older than 2.1.0, which the kit needs. Update it: npm install -g @fission-ai/openspec@latest",
+      "~/.claude/skills: OpenSpec's skills need OpenSpec 2.1 or later. Run this again once it's updated.",
+    ]);
+    expect(existsSync(join(at.home, "openspec-init-folder"))).toBe(false);
+  });
+
+  test("a lock it can't create stops the run, and the report still prints", () => {
+    const at = machine();
+    write(join(at.home, "not-a-folder"), "");
+    const { code, out, err } = run(at, [], { XDG_CACHE_HOME: join(at.home, "not-a-folder") });
+    expect(code).toBe(1);
+    expect(err).toContain("Stopped: can't create ~/not-a-folder/nen/heavy.lock");
+    expect(section(out, "Added:")).toContain(rulesLink(at));
+    expect(section(out, "Added:")).not.toContain("~/not-a-folder/nen/heavy.lock, the lock that lets one heavy run go at a time");
   });
 
   test("XDG_CACHE_HOME moves the lock", () => {
@@ -247,6 +271,10 @@ esac`,
     expect(code).toBe(1);
     expect(err).toContain("is a real file or folder, not a link");
     expect(readFileSync(join(config(at), "rules", "nen", "mine.md"), "utf8")).toBe("# Mine\n");
+    expect(existsSync(settingsPath(at))).toBe(false);
+    expect(existsSync(schemaDir(at))).toBe(false);
+    expect(existsSync(join(config(at), "skills"))).toBe(false);
+    expect(existsSync(join(at.home, ".cache"))).toBe(false);
   });
 
   test("lists the machine's other rules as kept, since they load next to nen's", () => {
@@ -274,9 +302,19 @@ esac`,
     const { code, out } = run(at, ["prune"]);
     expect(code).toBe(0);
     expect(section(out, "Changed:")).toContain('~/.claude/settings.json: permissions.allow: "Bash(ls)", pruned: not in the base');
+    expect(out).not.toContain("prune takes it out");
     const settings = readSettings(at);
     expect(settings.permissions).toEqual(BASE.permissions);
     expect(settings.theme).toBe("dark");
+  });
+
+  test("an allow rule the base dropped in this run isn't flagged as the machine's", () => {
+    const at = machine();
+    run(at);
+    write(join(at.repo, "user", "settings.json"), `${JSON.stringify({ ...BASE, permissions: { deny: BASE.permissions.deny } }, null, 2)}\n`);
+    const { out } = run(at);
+    expect(section(out, "Changed:")).toContain('~/.claude/settings.json: permissions.allow: "Bash(git status)", taken out: no longer in the base');
+    expect(out).not.toContain("prune takes it out");
   });
 
   test("a rebuilt schema is reported as changed", () => {
