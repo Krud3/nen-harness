@@ -1,12 +1,12 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5's Context7 item done, the OpenSpec flow's plugins `0.4.0` to `0.6.0` merged, `/nen:humanizador` merged as plugin `0.7.0`, test-quality rules for `/nen:orchestrate` merged as plugin `0.7.1`, and the backend architecture built and tried as plugin `0.8.0`, in WSL. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 5's Context7 item done, the OpenSpec flow's plugins `0.4.0` to `0.6.0` merged, `/nen:humanizador` merged as plugin `0.7.0`, test-quality rules for `/nen:orchestrate` merged as plugin `0.7.1`, and the backend architecture merged as plugin `0.8.0`, in WSL. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0 to 4 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.7.0` from GitHub since 2026-12-10. `claude plugin update nen@nen-harness` fails inside the sandbox and runs outside it. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.8.0` from GitHub since 2026-12-11, updated by hand with `claude plugin update nen@nen-harness` right after the merge. `claude plugin update nen@nen-harness` fails inside the sandbox and runs outside it. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
 - Phase 3 added, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
@@ -33,7 +33,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
      5. Plugin `0.7.1`, merged in pull request #27 on 2026-12-10: what makes a test worth keeping, in the [task guide](../skills/orchestrate/task-guide.md), and its opposite in the [reviewer](../agents/task-reviewer.md)'s test-quality item, from Matt Pocock's `tdd` skill, which the owner chose on 2026-12-10 not to install. In the README under "Test quality". Evals with skill-creator on 2026-12-10: the new reviewer flagged all four planted flaws in both runs, 8 of 8, against 4 of 8 for the old one; the task subagent wrote good tests under both guides, 24 of 24; and the whole flow passed 12 of 12 assertions, in 7 minutes for $2.30.
      6. gestion-emhm and piti, each as a change in its repo, when the owner chooses.
   3. `humanizador` as `/nen:humanizador`: plugin `0.7.0`, merged in pull request #26 on 2026-12-10 and on WSL the same day, reviewed with the owner and written with `skill-creator` on 2026-12-10, with the owner's choices in the README under "humanizador": upstream's MIT notice, new examples in place of the six from Wikipedia, English instructions around the Spanish material, and four of upstream's unreleased changes. Output evals: 28 of 28 checks for both the hatsu and the personal skill. Trigger evals: 18 of 20, with two near-misses picking it: making a message formal, in one run of two, and a question about the tells themselves. WSL's personal copy moved to `~/.local/share/nen/backup/2026-12-10/humanizador` on 2026-12-10. Then `security-audit`, once the owner says where it came from: if someone else wrote it, its license decides whether this public repo can carry it.
-  4. Backend architecture, plugin `0.8.0`, on the `architecture` branch in `.claude/worktrees/architecture-design`, not pushed yet: designed with the owner and built on 2026-12-10, in the README under "Backend architecture".
+  4. Backend architecture, plugin `0.8.0`, merged in pull request #28 on 2026-12-11 and on WSL the same day: designed with the owner and built on 2026-12-10, in the README under "Backend architecture".
      - Settled: each repo declares its architecture in `.claude/rules/architecture.md`, and the project's choice wins.
      - `/nen:kit` asks; for an existing backend, whether to move it to hexagonal. A move is an OpenSpec change that brings the rule, the test in `check.sh` and the moved code together.
      - For a new backend, it recommends hexagonal when no framework sets the structure and there's business logic worth isolating.
@@ -41,8 +41,9 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
      - The core schema places files in the declared parts when the file exists, and each task that changes a backend file runs the architecture test before it merges.
      - Built, steps 1 to 6 of the approved plan: the test template and its tests, the kit's flags and templates, its `SKILL.md`, the core schema's text, the task guide, and the release. 242 tests across `scripts/`.
      - Step 7, the trial, done on 2026-12-10: 14 of 15 assertions, in four `claude -p` runs on two throwaway repos, for $14.53, in the README under "Build". The failure, a docs task that skipped the test, and a conflict in the planned move changed the task guide on 2026-12-11, with the owner's OK.
-     - Next: step 8, the pull request.
-- Start the next session here: once the owner merges `0.8.0`, `bun scripts/apply.ts` from the main checkout rebuilds the schemas with the new text. Or `security-audit`, starting with where it came from; or item 2, step 6, when the owner picks gestion-emhm or piti.
+     - On WSL on 2026-12-11: `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0, and both pass `openspec schema validate`.
+     - The task guide's fix hasn't been tried in a run yet: the first orchestrated change on a repo with `.claude/rules/architecture.md` tries it.
+- Start the next session here: `security-audit`, starting with where it came from; or item 2, step 6, when the owner picks gestion-emhm or piti.
 
 ## Phase 4, per-repo kit, closed on 2026-12-09
 
@@ -119,7 +120,7 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | Before phase 3: 13 allow rules and 3 additional directories. Now the base's rules, and the same 3 directories |
 | Personal skills | `security-audit`, with `context7-mcp` moved to the backup folder on 2026-12-09 and `humanizador` on 2026-12-10; from 2026-12-09, 10 `openspec-*` links into `~/.agents/skills/`, which also holds `context7-mcp`, `find-skills` and `skill-creator` from another skills installer, without links |
-| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.7.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
+| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.8.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
 | User MCP servers | None: on 2026-12-09 the Context7 server, with its API key, was already gone. The claude.ai account's connectors also load: Claude Docs, Piti, Google Drive, Google Calendar, Gmail, and Context7, which the base blocks |
 | User rules | nen's rules, linked as `rules/nen`; `context7.md` moved to the backup folder on 2026-12-09 |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
