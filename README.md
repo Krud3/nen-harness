@@ -90,6 +90,7 @@ bun skills/kit/kit.ts --write --frontend "src/**/*.{ts,tsx}" --docker --dev --pl
 
 - **The stack variants** are flags, chosen with the skill's stack question. Pass the same ones to a later dry run.
   - `--frontend <glob>`, once per glob: `.claude/rules/frontend.md`, scoped to those files, with the semantic tokens rule and the mockup checklist. The skill writes the raw color test for the project's runner from `skills/kit/templates/no-raw-colors.template.ts`.
+  - `--backend <glob>`, once per glob, with `--architecture hexagonal|framework|other`: `.claude/rules/architecture.md`, scoped to those files. `hexagonal` writes the rule from `skills/kit/templates/architecture-hexagonal.md`, and the skill writes the architecture test for the project's runner from `skills/kit/templates/architecture.template.ts`. `framework` and `other` write a stub the skill fills in with you. A backend you move to hexagonal takes neither flag: the skill plans the move as an OpenSpec change. See **Backend architecture** under [Decisions](#decisions).
   - `--docker`: allows `docker compose`, and runs `docker` and `scripts/check.sh` outside the sandbox.
   - `--dev`: `scripts/dev/up.sh`, `test.sh` and `clean.sh`, with the frame they share: the repo root, a check that Docker responds, `up.sh` refusing a worktree, `test.sh` naming a test database per checkout and taking the lock for the full suite. The skill fills in the stack's commands. The three are allowed and run outside the sandbox.
   - `--plugin <id>`, once per plugin: turns it on in `enabledPlugins`.
@@ -416,7 +417,13 @@ Settled in phase 5, from 2026-12-09:
     - test files are exempt, since they wire the in-memory adapters;
     - across modules, one module's application may use another's, and reaching into another module's adapters breaks the same direction rule;
     - it prints one line per violation, with the file, the line, the two parts and the import.
-  - **Still open:** the build order.
+  - **Build.** Plugin `0.8.0`, in one release with the design, as the owner approved on 2026-12-10, so it's tried end to end once:
+    - [skills/kit/templates/architecture.template.ts](skills/kit/templates/architecture.template.ts), the test template, and its reference tests in [scripts/kit.test.ts](scripts/kit.test.ts): small projects in a temporary folder, one or more per approved point. Path aliases follow TypeScript's rules: `paths` resolve against `baseUrl` when it's set, otherwise against the `tsconfig.json`, and the longest prefix wins ([module reference](https://www.typescriptlang.org/docs/handbook/modules/reference.html)). Bun reads `tsconfig.json` with its JSON-with-comments loader ([file types](https://bun.com/docs/runtime/file-types)), so a `tsconfig.json` with comments works. An import inside a comment counts as one.
+    - `kit.ts` takes `--backend <glob>` and `--architecture hexagonal|framework|other`, each needing the other, and keeps a project's own `.claude/rules/architecture.md`. `hexagonal` writes [architecture-hexagonal.md](skills/kit/templates/architecture-hexagonal.md), the approved rule with placeholders the skill fills in; `framework` and `other` write [architecture-stub.md](skills/kit/templates/architecture-stub.md).
+    - The kit's [SKILL.md](skills/kit/SKILL.md), written with `skill-creator`: the architecture question, filling in the rule and the test, and planning the move of an existing backend as an OpenSpec change. Its description didn't change, so it needed no trigger evals.
+    - The core schema's design and tasks text, in [overlay.yaml](user/openspec/schemas/tdd-orchestrated/overlay.yaml). Both schemas built from OpenSpec 2.3.0 into a temporary data folder, passed `openspec schema validate`, and served the text to a throwaway change.
+    - The [task guide](skills/orchestrate/task-guide.md): each task runs the architecture test `architecture.md` names, fixes what it lists inside its `touches` and reports the rest.
+    - 242 tests across `scripts/`. A trial on a throwaway repo comes next, as `skill-creator`'s output eval, with its assertions written before the run.
 
 ## Docs
 
