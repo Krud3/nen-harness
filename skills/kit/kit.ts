@@ -49,6 +49,8 @@ const IGNORE_RULES = [
 
 export class KitError extends Error {}
 
+class UnreadableError extends Error {}
+
 export type Tools = { has: (tool: string) => boolean; openspecVersion: () => string | undefined; schemaBuilt: (name: string) => boolean };
 
 export type Item =
@@ -101,9 +103,23 @@ function isIgnored(root: string, path: string): boolean {
   return git(root, ["check-ignore", "-q", "--no-index", path], ["-c", "core.excludesFile=/dev/null"]).status === 0;
 }
 
+function blocked(error: unknown): boolean {
+  const code = (error as { code?: string }).code;
+  const text = error instanceof Error ? error.message : String(error);
+  return code === "EROFS" || code === "EACCES" || code === "EPERM" || /read-only file system|permission denied/i.test(text);
+}
+
 function readText(root: string, path: string): string | undefined {
   const full = join(root, path);
-  return existsSync(full) ? readFileSync(full, "utf8") : undefined;
+  if (!existsSync(full)) return undefined;
+  try {
+    return readFileSync(full, "utf8");
+  } catch (error) {
+    if (!blocked(error)) throw error;
+    throw new UnreadableError(
+      `can't read ${path} here: the sandbox or the file's permissions block it. Run the kit outside the sandbox to check it.`,
+    );
+  }
 }
 
 function template(name: string): string {
@@ -441,34 +457,40 @@ function checkVariants(variants: Variants): void {
   }
 }
 
+function reported(items: () => Item[]): Item[] {
+  try {
+    return items();
+  } catch (error) {
+    if (error instanceof UnreadableError) return [{ kind: "note", text: error.message }];
+    throw error;
+  }
+}
+
 export function planKit(root: string, tools: Tools, variants: Variants = NO_VARIANTS): Item[] {
   checkVariants(variants);
   const ignoreLines = missingIgnoreLines(root);
   return [
-    ...gitignoreItems(root, ignoreLines),
-    ...worktreeIncludeItems(root, ignoreLines.includes(".env*")),
-    ...settingsItems(root, variants),
-    ...scriptItems(root, "scripts/check.sh", "check.sh", "the template: fill in the steps CI runs"),
-    ...devScriptItems(root, variants),
-    ...frontendRuleItems(root, variants),
-    ...architectureRuleItems(root, variants, "frontend"),
-    ...architectureRuleItems(root, variants, "backend"),
-    ...workflowItems(root),
-    ...preCommitItems(root),
-    ...hooksPathItems(root),
-    ...toolItems(tools),
-    ...legacyOpenSpecItems(root),
-    ...openspecItems(root),
-    ...claudeMdItems(root, variants),
-  ];
+    () => gitignoreItems(root, ignoreLines),
+    () => worktreeIncludeItems(root, ignoreLines.includes(".env*")),
+    () => settingsItems(root, variants),
+    () => scriptItems(root, "scripts/check.sh", "check.sh", "the template: fill in the steps CI runs"),
+    () => devScriptItems(root, variants),
+    () => frontendRuleItems(root, variants),
+    () => architectureRuleItems(root, variants, "frontend"),
+    () => architectureRuleItems(root, variants, "backend"),
+    () => workflowItems(root),
+    () => preCommitItems(root),
+    () => hooksPathItems(root),
+    () => toolItems(tools),
+    () => legacyOpenSpecItems(root),
+    () => openspecItems(root),
+    () => claudeMdItems(root, variants),
+  ].flatMap(reported);
 }
 
 function failureReason(error: unknown): string {
-  const code = (error as { code?: string }).code;
+  if (blocked(error)) return "the sandbox or the file's permissions blocked the write: run the kit with --write outside the sandbox";
   const text = error instanceof Error ? error.message : String(error);
-  if (code === "EROFS" || code === "EACCES" || code === "EPERM" || /read-only file system|permission denied/i.test(text)) {
-    return "the sandbox or the file's permissions blocked the write: run the kit with --write outside the sandbox";
-  }
   return text.split("\n")[0];
 }
 
