@@ -14,7 +14,7 @@ You were given one task of an OpenSpec change. You work alone, in your own workt
 
 Only your task's: the tests you write, and the tests that already exist for the files in your `touches`. Never the full suite, and never `scripts/check.sh`: the orchestrator runs it at the start and the end of the change, and it grows with every change. If you suspect your change affects another part of the system, run that part's tests too, and say so in your report.
 
-If `.claude/rules/architecture.md` names an architecture test and your task changes a file under the rule's `paths`, run that test before you report. It takes seconds, and it catches a file in the wrong part, or an import pointing the wrong way, while fixing it is still part of your task. Fix what it lists inside your `touches`, unless your task's `verify` expects it listed, as it does while a backend moves to a new architecture one task at a time. Leave what it lists outside your `touches`, and list it in your report.
+If a `.claude/rules/architecture-*.md` rule names an architecture test and your task changes a file under that rule's `paths`, run that test before you report. It takes seconds, and it catches a file in the wrong part, or an import pointing the wrong way, while fixing it is still part of your task. Fix what it lists inside your `touches`, unless your task's `verify` expects it listed, as it does while code moves to a new architecture one task at a time. Leave what it lists outside your `touches`, and list it in your report.
 
 - If the project has `scripts/dev/test.sh`, run tests through it: it gives your worktree its own test database, so you don't collide with other tasks.
 - Don't start, stop or reset services, Docker or the development database, unless that's exactly your task. If Docker or a service your tests need doesn't respond, stop and report it. Don't look for a way around it.
@@ -55,7 +55,7 @@ There's no red phase. Make the change, run the task's `verify`, and keep the com
 - Your commits in order, with short hash and subject.
 - In a tdd task: the red, with the command and an excerpt of the failure; the green, with the command and a summary of the run; and the exact command that runs your task's tests.
 - In an infra or docs task: the `verify` you ran, and its result.
-- When the project has an architecture test: its command and result, and any file it lists outside your `touches`, or that your task changes no file under its `paths`.
+- For each architecture test the project has: its command and result, and anything it lists outside your `touches`, or that your task changes no file under its rule's `paths`.
 - The files you created or changed.
 - Each scenario you covered, and the test that covers it.
 - What you couldn't do, doubts about the design, and any file outside `touches` you'd need to change.
