@@ -478,6 +478,14 @@ Settled in phase 5, from 2026-12-09:
       - `/nen:kit` on a flat storefront the owner moves to FSD, 5 of 5: nothing architectural outside the change's folder, the three templates copied byte for byte, and a plan whose first task writes the rule and the test and expects it to list all 8 files, with a task that fills the list before the final check. With one page, pages first put every file in `pages/products`, so the plan expects no violations left, and the run didn't try a list with entries; the reference tests do. The session told the owner that the cart's coupling stays inside that slice until a later change pulls out `entities/cart`.
       - Outside this release: inside the sandbox, `kit.ts`'s dry run failed with `EACCES` on the placeholder the sandbox puts where `.claude/settings.json` is missing, so the session ran it outside the sandbox.
 
+Settled in phase 6, from 2026-12-11:
+
+- **What the command covers.** It checks everything the harness needs and installs only the harness's own configuration. The owner chose this on 2026-12-11 over covering only the harness's pieces, and over installing every tool as well, which would have the script run `sudo` and global installs:
+  - it checks Claude Code, Bun, git, `gh`, `bubblewrap` and `socat`, Node and OpenSpec's version, gitleaks, a GitHub SSH key or `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`, the Context7 sign-in and the heavy-run lock;
+  - for each one missing, it prints the exact command, and the owner runs it: the script runs no `sudo` and installs no program;
+  - it writes only configuration under the home folder: the rules link, the settings, the OpenSpec schemas, OpenSpec's skills and the lock file.
+- **Its form,** settled in phases 0 and 1: TypeScript for Bun, grown from `apply.ts`. A new machine needs git, Bun and the clone before it runs, and the README keeps those as the only steps before it.
+
 ## Docs
 
 - [user/rules/](user/rules/): the global rules, one file per theme.
