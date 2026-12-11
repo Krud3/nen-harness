@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 4 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the plugin's first hatsu, `/nen:kit`, sets up a repo's common files and its stack variants. Phase 5 is under way, starting with Context7.
+**Status:** phases 0 to 5 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. Phase 6, the new machine, is under way.
 
 ## Scope
 
@@ -115,15 +115,15 @@ The decisions behind each part are under **Settled in phase 4**, below.
 | 2 | Empty plugin | It installs from GitHub on every machine in use | Done |
 | 3 | Permissions and guardrails | The existing allow rules are sorted, a common base is agreed, and hooks cover what permissions can't | Done |
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | Done |
-| 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | In progress |
-| 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | |
+| 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | Done |
+| 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | In progress |
 
 - Phases 1 to 4 are what a new project needs.
 - New hatsus come from work that keeps repeating, not from guessing in advance.
 
 ### Raised for later phases
 
-- **Phase 5:** the owner's OpenSpec flow becomes the first hatsu, with a model and an effort tagged on each task.
+- **Phase 6:** `apply.ts` grows into the new-machine command, under **Apply script** below, and installs OpenSpec's skills, under **OpenSpec**.
 
 ## Decisions
 
@@ -287,7 +287,7 @@ Settled in phase 4, from 2026-12-08:
 
 Settled in phase 5, from 2026-12-09:
 
-- **Scope and order.** First Context7, then the owner's OpenSpec flow as a hatsu, then `humanizador` and `security-audit`. `dibujos-examen` stays out: it lives only in the Windows desktop app. `security-audit` dropped out on 2026-12-11: it's Cloudflare's skill, not the owner's, so a repo that needs it installs it there. WSL's personal copy moved to `~/.local/share/nen/backup/2026-12-11/security-audit` the same day.
+- **Scope and order.** First Context7, then the owner's OpenSpec flow as a hatsu, then `humanizador` and `security-audit`. `dibujos-examen` stays out: it lives only in the Windows desktop app. `security-audit` dropped out on 2026-12-11: it's Cloudflare's skill, not the owner's, so a repo that needs it installs it there. WSL's personal copy moved to `~/.local/share/nen/backup/2026-12-11/security-audit` the same day. The owner closed the phase on 2026-12-11: moving gestion-emhm and piti onto the OpenSpec flow is a change in each repo, outside the phase.
 - **Context7.** The base enables `context7@claude-plugins-official`, Upstash's plugin in Anthropic's official marketplace, instead of a copy in `nen`.
   - It connects to Context7's hosted server and signs in once per machine through `/mcp`, in the browser, so no API key lives in this repo or in `~/.claude.json`. The plugin doesn't read `CONTEXT7_API_KEY`, whatever its README in the marketplace says ([Context7 for Claude Code](https://github.com/upstash/context7/blob/master/docs/clients/claude-code.mdx)).
   - A plugin's server tools are named `mcp__plugin_<plugin>_<server>__<tool>`, so the base allows `mcp__plugin_context7_context7__*` ([permissions](https://code.claude.com/docs/en/permissions)). The next apply takes the old `mcp__context7` out of a machine's settings, as with any entry the base drops.
