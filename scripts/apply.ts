@@ -110,24 +110,66 @@ function otherRules(dir: string, skip: string): string[] {
   return found;
 }
 
+
+type Group = "add" | "change" | "remove" | "present" | "nothing" | "todo" | "kept";
+type Report = Record<Group, string[]>;
+
+const ORDER: Group[] = ["add", "change", "remove", "present", "nothing", "todo", "kept"];
+
+function emptyReport(): Report {
+  return { add: [], change: [], remove: [], present: [], nothing: [], todo: [], kept: [] };
+}
+
+function title(group: Group, dryRun: boolean): string {
+  switch (group) {
+    case "add":
+      return dryRun ? "Would add:" : "Added:";
+    case "change":
+      return dryRun ? "Would change:" : "Changed:";
+    case "remove":
+      return dryRun ? "Would remove:" : "Removed:";
+    case "present":
+      return "Already in place:";
+    case "nothing":
+      return "Nothing to remove:";
+    case "todo":
+      return "For you to do:";
+    case "kept":
+      return "On this machine (kept):";
+  }
+}
+
+function printReport(report: Report, dryRun: boolean): void {
+  for (const group of ORDER) {
+    if (report[group].length === 0) continue;
+    console.log(`\n${title(group, dryRun)}`);
+    for (const line of report[group]) console.log(`  ${line}`);
+  }
+}
+
+function tilde(path: string): string {
+  const home = homedir();
+  if (path === home) return "~";
+  return path.startsWith(`${home}${sep}`) ? `~${path.slice(home.length)}` : path;
+}
+
 function stop(message: string): void {
   console.error(`Stopped: ${message}`);
   process.exitCode = 1;
 }
 
-function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boolean): boolean {
+function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boolean, report: Report): boolean {
+  const shown = `${tilde(linkPath)} -> ${tilde(rulesDir)}`;
   switch (state.kind) {
     case "ours":
-      console.log(`Already linked: ${linkPath} -> ${rulesDir}`);
+      report.present.push(shown);
       return true;
     case "absent":
-      if (dryRun) {
-        console.log(`Would link ${linkPath} -> ${rulesDir}`);
-      } else {
+      if (!dryRun) {
         mkdirSync(dirname(linkPath), { recursive: true });
         symlinkSync(rulesDir, linkPath);
-        console.log(`Linked ${linkPath} -> ${rulesDir}`);
       }
+      report.add.push(shown);
       return true;
     case "other-link":
       stop(`${linkPath} already links to ${state.target}. If that copy is stale, delete the link yourself and run this again.`);
@@ -141,18 +183,14 @@ function apply(state: LinkState, linkPath: string, rulesDir: string, dryRun: boo
   }
 }
 
-function remove(state: LinkState, linkPath: string, dryRun: boolean): void {
+function remove(state: LinkState, linkPath: string, dryRun: boolean, report: Report): void {
   switch (state.kind) {
     case "ours":
-      if (dryRun) {
-        console.log(`Would remove ${linkPath}`);
-      } else {
-        unlinkSync(linkPath);
-        console.log(`Removed ${linkPath}`);
-      }
+      if (!dryRun) unlinkSync(linkPath);
+      report.remove.push(tilde(linkPath));
       return;
     case "absent":
-      console.log(`Nothing to remove: ${linkPath} doesn't exist.`);
+      report.nothing.push(tilde(linkPath));
       return;
     case "other-link":
     case "broken-link":
@@ -164,7 +202,7 @@ function remove(state: LinkState, linkPath: string, dryRun: boolean): void {
   }
 }
 
-function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string): void {
+function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): void {
   const rulesDir = join(repo, "user", "rules");
   if (!existsSync(rulesDir)) {
     stop(`the harness rules folder ${rulesDir} is missing.`);
@@ -179,16 +217,12 @@ function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string): v
 
   const state = inspect(linkPath, rulesDir);
   if (mode === "remove") {
-    remove(state, linkPath, dryRun);
+    remove(state, linkPath, dryRun, report);
     return;
   }
-  if (!apply(state, linkPath, rulesDir, dryRun)) return;
+  if (!apply(state, linkPath, rulesDir, dryRun, report)) return;
 
-  const others = otherRules(rulesRoot, linkPath);
-  if (others.length > 0) {
-    console.log(`\nOther rules in ${rulesRoot} load next to nen's. Neither set overrides the other, so check them for contradictions:`);
-    for (const path of others) console.log(`  ${path}`);
-  }
+  for (const rule of otherRules(rulesRoot, linkPath)) report.kept.push(`${tilde(rule)}, which loads next to nen's rules: check that they agree`);
 }
 
 function readJsonObject(path: string, what: string): JsonObject | undefined | null {
@@ -238,89 +272,99 @@ function writeRecord(recordPath: string, entries: Entry[]): void {
   writeFileSync(recordPath, `${JSON.stringify({ entries }, null, 2)}\n`);
 }
 
-function printEntries(title: string, entries: Entry[]): void {
-  const shown = entries.filter((entry) => entry.kind !== "container");
-  if (shown.length === 0) return;
-  console.log(title);
-  for (const entry of shown) console.log(`  ${describe(entry)}`);
-}
+const shown = (entries: Entry[]) => entries.filter((entry) => entry.kind !== "container").map(describe);
 
-function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string): void {
+function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): string[] {
   const basePath = join(repo, "user", "settings.json");
   const settingsPath = join(config, "settings.json");
   const recordPath = join(config, RECORD_FILE);
-  console.log(`\nSettings: ${settingsPath}`);
+  const file = tilde(settingsPath);
 
   const base = readJsonObject(basePath, "the harness base");
   if (base === undefined) {
     stop(`the harness base ${basePath} is missing.`);
-    return;
+    return [];
   }
   const current = readJsonObject(settingsPath, "the settings file");
   const previous = readRecord(recordPath);
-  if (base === null || current === null || previous === null) return;
+  if (base === null || current === null || previous === null) return [];
   const settings = current ?? {};
 
   if (mode === "remove") {
     if (previous.length === 0) {
-      console.log(`Nothing to remove: there's no record of settings apply added (${recordPath}).`);
-      return;
+      report.nothing.push(`${file}: apply added nothing`);
+      return [];
     }
     const result = removeApplied(settings, previous);
-    printEntries(dryRun ? "Would remove:" : "Removed:", result.removed);
-    printEntries("Kept, because the value changed since apply set it:", result.kept);
+    for (const entry of shown(result.removed)) report.remove.push(`${file}: ${entry}`);
+    for (const entry of shown(result.kept)) report.kept.push(`${file}: ${entry}, which apply added but which changed since`);
     if (!dryRun) {
       if (!equal(result.settings, settings)) writeSettings(settingsPath, result.settings);
       writeRecord(recordPath, []);
     }
-    return;
+    return [];
   }
 
   const result = applyBase(settings, base, previous, { prune: mode === "prune" });
   const settingsChanged = current === undefined || !equal(result.settings, settings);
   const recordChanged = !equal(result.record, previous);
 
-  printEntries(dryRun ? "Would add:" : "Added:", result.added);
-  printEntries(dryRun ? "Would take out, no longer in the base:" : "Took out, no longer in the base:", result.dropped);
-  printEntries("No longer in the base, but kept because the value changed since apply set it:", result.kept);
-  printEntries(dryRun ? "Would prune, not in the base:" : "Pruned, not in the base:", result.pruned);
-  if (result.conflicts.length > 0) {
-    console.log("Conflicts, the machine's value stays. Resolve them by hand if the base should win:");
-    for (const conflict of result.conflicts) {
-      console.log(`  ${conflict.path.join(".")}: machine ${JSON.stringify(conflict.machine)}, base ${JSON.stringify(conflict.base)}`);
-    }
+  for (const entry of shown(result.added)) report.add.push(`${file}: ${entry}`);
+  for (const entry of shown(result.dropped)) report.change.push(`${file}: ${entry}, taken out: no longer in the base`);
+  for (const entry of shown(result.pruned)) report.change.push(`${file}: ${entry}, pruned: not in the base`);
+  for (const entry of shown(result.kept)) report.kept.push(`${file}: ${entry}, no longer in the base but changed since apply set it`);
+  for (const conflict of result.conflicts) {
+    report.todo.push(
+      `${file}: ${conflict.path.join(".")} is ${JSON.stringify(conflict.machine)} here and ${JSON.stringify(conflict.base)} in the base. The machine's value stays: change it by hand if the base should win.`,
+    );
   }
-  if (result.shadowed.length > 0) {
-    console.log("Machine allow rules that a base deny cancels, since a deny always wins:");
-    for (const { allow, deny } of result.shadowed) console.log(`  ${allow}  (denied by ${deny})`);
-  }
+  for (const { allow, deny } of result.shadowed) report.kept.push(`! ${file}: permissions.allow ${JSON.stringify(allow)} never applies: the base denies it with ${JSON.stringify(deny)}`);
+
   if (!settingsChanged && !recordChanged) {
-    console.log("Settings already match the base.");
-    return;
+    if (result.conflicts.length === 0) report.present.push(`${file}, matching the base`);
+    return [];
   }
-  if (dryRun) return;
-  if (settingsChanged) {
-    writeSettings(settingsPath, result.settings);
-    if (current !== undefined) console.log(`Backup of the previous file: ${settingsPath}${BACKUP_SUFFIX}`);
-  }
+  if (dryRun) return [];
+  if (settingsChanged) writeSettings(settingsPath, result.settings);
   writeRecord(recordPath, result.record);
+  return settingsChanged && current !== undefined ? [`Backup of the previous settings: ${file}${BACKUP_SUFFIX}`] : [];
 }
 
-function buildSchemas(mode: Mode, dryRun: boolean, repo: string): void {
-  const data = dataDir();
-  console.log(`\nOpenSpec schemas: ${join(data, "openspec", "schemas")}`);
+function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report): void {
   const outcomes = syncSchemas(mode === "remove" ? "remove" : "apply", {
     overlaysDir: join(repo, "user", "openspec", "schemas"),
     layersDir: join(repo, "user", "openspec", "layers"),
     combinationsFile: join(repo, "user", "openspec", COMBINATIONS_FILE),
-    dataDir: data,
+    dataDir: dataDir(),
     dryRun,
     source: openspecSource(),
   });
-  if (outcomes.length === 0) console.log(mode === "remove" ? "Nothing to remove: apply built no schema here." : "The harness has no schemas.");
   for (const outcome of outcomes) {
-    if (outcome.status === "failed") stop(outcome.message);
-    else console.log(outcome.message);
+    const target = tilde(outcome.target);
+    switch (outcome.status) {
+      case "built":
+        report.add.push(`${target}, from ${outcome.from}`);
+        break;
+      case "updated":
+        report.change.push(`${target}, rebuilt from ${outcome.from}`);
+        break;
+      case "current":
+        report.present.push(target);
+        break;
+      case "removed":
+        if (mode === "remove") report.remove.push(target);
+        else report.change.push(`${target}, removed: no longer in the harness`);
+        break;
+      case "absent":
+        report.nothing.push(target);
+        break;
+      case "skipped":
+        report.todo.push(`${target}: needs OpenSpec. Run this again once it's installed.`);
+        break;
+      case "failed":
+        stop(outcome.message);
+        break;
+    }
   }
 }
 
@@ -338,10 +382,13 @@ function main(): void {
 
   const repo = resolve(import.meta.dir, "..");
   const config = configDir();
-  console.log(`Config folder: ${config}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
-  linkRules(args.mode, args.dryRun, repo, config);
-  mergeSettings(args.mode, args.dryRun, repo, config);
-  buildSchemas(args.mode, args.dryRun, repo);
+  const report = emptyReport();
+  console.log(`Config folder: ${tilde(config)}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
+  linkRules(args.mode, args.dryRun, repo, config, report);
+  const notes = mergeSettings(args.mode, args.dryRun, repo, config, report);
+  buildSchemas(args.mode, args.dryRun, repo, report);
+  printReport(report, args.dryRun);
+  for (const note of notes) console.log(`\n${note}`);
 }
 
 main();

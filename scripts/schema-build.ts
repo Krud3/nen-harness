@@ -307,7 +307,7 @@ export type BaseSource = {
 };
 
 export type SchemaStatus = "built" | "updated" | "current" | "removed" | "absent" | "skipped" | "failed";
-export type SchemaOutcome = { name: string; target: string; status: SchemaStatus; message: string };
+export type SchemaOutcome = { name: string; target: string; status: SchemaStatus; message: string; from?: string };
 export type SyncOptions = {
   overlaysDir: string;
   dataDir: string;
@@ -473,13 +473,14 @@ function buildOne(spec: Target, target: string, options: SyncOptions, version: s
     throw error;
   }
   const marker: Marker = { builtBy: BUILT_BY, base, openspec: version, sha256: hashFiles(files) };
+  const from = `OpenSpec ${version}'s ${base}`;
 
   if (!existsSync(target)) {
     if (!options.dryRun) {
       mkdirSync(dirname(target), { recursive: true });
       writeSchema(target, files, marker);
     }
-    return { name, target, status: "built", message: `${options.dryRun ? "Would build" : "Built"} ${target} from OpenSpec ${version}'s ${base}` };
+    return { name, target, status: "built", message: `${options.dryRun ? "Would build" : "Built"} ${target} from ${from}`, from };
   }
   const previous = readMarker(target);
   if (previous === null) return fail(`${target} wasn't built by apply. It was left untouched; move it away to install the harness's ${name} schema.`);
@@ -496,7 +497,8 @@ function buildOne(spec: Target, target: string, options: SyncOptions, version: s
     name,
     target,
     status: "updated",
-    message: `${options.dryRun ? "Would rebuild" : "Rebuilt"} ${target} from OpenSpec ${version}'s ${base}`,
+    message: `${options.dryRun ? "Would rebuild" : "Rebuilt"} ${target} from ${from}`,
+    from,
   };
 }
 
