@@ -1,7 +1,8 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, writeTools } from "./fake-tools.ts";
 
 const SCRIPTS = import.meta.dir;
 const made: string[] = [];
@@ -57,7 +58,7 @@ type Machine = { repo: string; home: string; bin: string };
 
 function machine(repoParent = temp("apply-repo-")): Machine {
   const repo = join(repoParent, "nen-harness");
-  for (const file of ["apply.ts", "settings-merge.ts", "schema-build.ts"]) cpSync(join(SCRIPTS, file), join(repo, "scripts", file));
+  for (const file of ["apply.ts", "machine.ts", "settings-merge.ts", "schema-build.ts"]) cpSync(join(SCRIPTS, file), join(repo, "scripts", file));
   write(join(repo, "user", "rules", "style.md"), "# Style\n");
   write(join(repo, "user", "settings.json"), `${JSON.stringify(BASE, null, 2)}\n`);
   write(join(repo, "user", "openspec", "schemas", "tdd-orchestrated", "overlay.yaml"), OVERLAY);
@@ -66,25 +67,22 @@ function machine(repoParent = temp("apply-repo-")): Machine {
   write(join(specDriven, "schema.yaml"), SPEC_DRIVEN);
   write(join(specDriven, "templates", "tasks.md"), "## 1. Group\n");
   const bin = temp("apply-bin-");
-  write(
-    join(bin, "openspec"),
-    `#!/bin/sh
-case "$*" in
+  writeTools(bin, {
+    ...FAKE_TOOLS,
+    openspec: `case "$*" in
   --version) echo 2.3.0 ;;
   "schema which spec-driven --json") echo '{"name":"spec-driven","source":"package","path":"${specDriven}"}' ;;
   *) exit 1 ;;
-esac
-`,
-  );
-  chmodSync(join(bin, "openspec"), 0o755);
+esac`,
+  });
   return { repo, home: temp("apply-home-"), bin };
 }
 
 type Run = { code: number; out: string; err: string };
 
-function run(at: Machine, args: string[] = [], env: Record<string, string> = {}, path = `${at.bin}:/usr/bin:/bin`): Run {
+function run(at: Machine, args: string[] = [], env: Record<string, string> = {}): Run {
   const result = Bun.spawnSync([process.execPath, join(at.repo, "scripts", "apply.ts"), ...args], {
-    env: { HOME: at.home, PATH: path, ...env },
+    env: { HOME: at.home, PATH: at.bin, ...env },
     cwd: at.home,
   });
   return { code: result.exitCode, out: result.stdout.toString(), err: result.stderr.toString() };
@@ -146,7 +144,7 @@ group("apply", () => {
     const { code, out } = run(at);
     expect(code).toBe(0);
     expect(titles(out)).toEqual(["Already in place:"]);
-    expect(section(out, "Already in place:")).toEqual([rulesLink(at), "~/.claude/settings.json, matching the base", SCHEMA]);
+    expect(section(out, "Already in place:")).toEqual([...FAKE_TOOLS_IN_PLACE, rulesLink(at), "~/.claude/settings.json, matching the base", SCHEMA]);
   });
 
   test("keeps the machine's own settings, and leaves a value that differs from the base to the owner", () => {
@@ -230,10 +228,25 @@ group("apply", () => {
 
   test("without OpenSpec it leaves the schema for the owner", () => {
     const at = machine();
-    const { code, out } = run(at, [], {}, "/usr/bin:/bin");
+    rmSync(join(at.bin, "openspec"));
+    const { code, out } = run(at);
     expect(code).toBe(0);
-    expect(section(out, "For you to do:")).toContain(`${SCHEMA}: needs OpenSpec. Run this again once it's installed.`);
+    expect(section(out, "For you to do:")).toEqual([
+      "OpenSpec: missing. Install it: npm install -g @fission-ai/openspec@latest",
+      `${SCHEMA}: needs OpenSpec. Run this again once it's installed.`,
+    ]);
     expect(existsSync(schemaDir(at))).toBe(false);
+  });
+
+  test("checks the machine's tools first, and leaves a missing one for the owner", () => {
+    const at = machine();
+    rmSync(join(at.bin, "gitleaks"));
+    const { code, out } = run(at, ["--dry-run"]);
+    expect(code).toBe(0);
+    expect(section(out, "Already in place:")).toEqual(FAKE_TOOLS_IN_PLACE.filter((line) => !line.startsWith("gitleaks")));
+    expect(section(out, "For you to do:")).toEqual([
+      "gitleaks: missing. The kit's pre-commit hook needs it: install the release binary as https://github.com/Krud3/nen-harness#gitleaks says",
+    ]);
   });
 
   test("the groups come in the report's order", () => {
