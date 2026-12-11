@@ -285,7 +285,7 @@ Settled in phase 4, from 2026-12-08:
 
 Settled in phase 5, from 2026-12-09:
 
-- **Scope and order.** First Context7, then the owner's OpenSpec flow as a hatsu, then `humanizador` and `security-audit`. `dibujos-examen` stays out: it lives only in the Windows desktop app.
+- **Scope and order.** First Context7, then the owner's OpenSpec flow as a hatsu, then `humanizador` and `security-audit`. `dibujos-examen` stays out: it lives only in the Windows desktop app. `security-audit` dropped out on 2026-12-11: it's Cloudflare's skill, not the owner's, so a repo that needs it installs it there. WSL's personal copy moved to `~/.local/share/nen/backup/2026-12-11/security-audit` the same day.
 - **Context7.** The base enables `context7@claude-plugins-official`, Upstash's plugin in Anthropic's official marketplace, instead of a copy in `nen`.
   - It connects to Context7's hosted server and signs in once per machine through `/mcp`, in the browser, so no API key lives in this repo or in `~/.claude.json`. The plugin doesn't read `CONTEXT7_API_KEY`, whatever its README in the marketplace says ([Context7 for Claude Code](https://github.com/upstash/context7/blob/master/docs/clients/claude-code.mdx)).
   - A plugin's server tools are named `mcp__plugin_<plugin>_<server>__<tool>`, so the base allows `mcp__plugin_context7_context7__*` ([permissions](https://code.claude.com/docs/en/permissions)). The next apply takes the old `mcp__context7` out of a machine's settings, as with any entry the base drops.
