@@ -72,6 +72,9 @@ function machine(repoParent = temp("apply-repo-")): Machine {
     openspec: `case "$*" in
   --version) echo 2.3.0 ;;
   "schema which spec-driven --json") echo '{"name":"spec-driven","source":"package","path":"${specDriven}"}' ;;
+  "init --scope global --tools claude --no-animation "*)
+    /bin/mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/openspec-propose" "$7/openspec"
+    echo "$7" > "$HOME/openspec-init-folder" ;;
   *) exit 1 ;;
 esac`,
   });
@@ -95,6 +98,9 @@ const schemaDir = (at: Machine) => join(at.home, ".local", "share", "openspec", 
 const setSettings = (at: Machine, settings: object) => write(settingsPath(at), `${JSON.stringify(settings, null, 2)}\n`);
 
 const SCHEMA = "~/.local/share/openspec/schemas/tdd-orchestrated";
+const SKILLS_ADDED = "~/.claude/skills: OpenSpec's skills, from openspec init --scope global --tools claude";
+const LOCK = "~/.cache/nen/heavy.lock";
+const LOCK_ADDED = `${LOCK}, the lock that lets one heavy run go at a time`;
 const rulesLink = (at: Machine) => `~/.claude/rules/nen -> ${join(at.repo, "user", "rules")}`;
 
 function section(out: string, title: string): string[] {
@@ -119,9 +125,13 @@ group("apply", () => {
       '~/.claude/settings.json: permissions.allow: "Bash(git status)"',
       '~/.claude/settings.json: permissions.deny: "Read(//**/.env)"',
       `${SCHEMA}, from OpenSpec 2.3.0's spec-driven`,
+      SKILLS_ADDED,
+      LOCK_ADDED,
     ]);
     expect(existsSync(config(at))).toBe(false);
     expect(existsSync(join(at.home, ".local"))).toBe(false);
+    expect(existsSync(join(at.home, ".cache"))).toBe(false);
+    expect(existsSync(join(at.home, "openspec-init-folder"))).toBe(false);
   });
 
   test("links the rules, merges the settings and builds the schema, and reports them as added", () => {
@@ -138,13 +148,64 @@ group("apply", () => {
     expect(readFileSync(join(schemaDir(at), "schema.yaml"), "utf8")).toContain("Tag every task.");
   });
 
+  test("installs OpenSpec's skills from a temporary folder, which it deletes, and creates the lock", () => {
+    const at = machine();
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(section(out, "Added:")).toEqual(expect.arrayContaining([SKILLS_ADDED, LOCK_ADDED]));
+    expect(existsSync(join(config(at), "skills", "openspec-propose"))).toBe(true);
+    const initFolder = readFileSync(join(at.home, "openspec-init-folder"), "utf8").trim();
+    expect(initFolder).not.toBe(at.home);
+    expect(existsSync(initFolder)).toBe(false);
+    expect(readFileSync(join(at.home, ".cache", "nen", "heavy.lock"), "utf8")).toBe("");
+  });
+
+  test("leaves OpenSpec's skills and the lock alone when they're there", () => {
+    const at = machine();
+    write(join(config(at), "skills", "openspec-explore", "SKILL.md"), "mine\n");
+    write(join(config(at), "skills", "openspec-propose", "SKILL.md"), "mine\n");
+    write(join(at.home, ".cache", "nen", "heavy.lock"), "");
+    const { out } = run(at);
+    expect(section(out, "Already in place:")).toEqual(expect.arrayContaining(["~/.claude/skills: 2 of OpenSpec's skills", LOCK]));
+    expect(existsSync(join(at.home, "openspec-init-folder"))).toBe(false);
+  });
+
+  test("stops with OpenSpec's output when its init fails", () => {
+    const at = machine();
+    writeTools(at.bin, {
+      openspec: `case "$1" in
+  --version) echo 2.3.0 ;;
+  init) echo "no space left" >&2; exit 1 ;;
+  *) exit 1 ;;
+esac`,
+    });
+    const { code, err } = run(at);
+    expect(code).toBe(1);
+    expect(err).toContain("openspec init --scope global --tools claude failed");
+    expect(err).toContain("no space left");
+  });
+
+  test("XDG_CACHE_HOME moves the lock", () => {
+    const at = machine();
+    const { out } = run(at, [], { XDG_CACHE_HOME: join(at.home, "cache") });
+    expect(section(out, "Added:")).toContain("~/cache/nen/heavy.lock, the lock that lets one heavy run go at a time");
+    expect(existsSync(join(at.home, "cache", "nen", "heavy.lock"))).toBe(true);
+  });
+
   test("a second run finds everything in place", () => {
     const at = machine();
     run(at);
     const { code, out } = run(at);
     expect(code).toBe(0);
     expect(titles(out)).toEqual(["Already in place:"]);
-    expect(section(out, "Already in place:")).toEqual([...FAKE_TOOLS_IN_PLACE, rulesLink(at), "~/.claude/settings.json, matching the base", SCHEMA]);
+    expect(section(out, "Already in place:")).toEqual([
+      ...FAKE_TOOLS_IN_PLACE,
+      rulesLink(at),
+      "~/.claude/settings.json, matching the base",
+      SCHEMA,
+      "~/.claude/skills: 1 of OpenSpec's skills",
+      LOCK,
+    ]);
   });
 
   test("keeps the machine's own settings, and leaves a value that differs from the base to the owner", () => {
@@ -234,6 +295,7 @@ group("apply", () => {
     expect(section(out, "For you to do:")).toEqual([
       "OpenSpec: missing. Install it: npm install -g @fission-ai/openspec@latest",
       `${SCHEMA}: needs OpenSpec. Run this again once it's installed.`,
+      "~/.claude/skills: OpenSpec's skills need OpenSpec. Run this again once it's installed.",
     ]);
     expect(existsSync(schemaDir(at))).toBe(false);
   });
@@ -266,6 +328,7 @@ group("apply", () => {
     const { out } = run(at, [], { CLAUDE_CONFIG_DIR: elsewhere });
     expect(out.split("\n")[0]).toBe("Config folder: ~/claude-nen");
     expect(lstatSync(join(elsewhere, "rules", "nen")).isSymbolicLink()).toBe(true);
+    expect(existsSync(join(elsewhere, "skills", "openspec-propose"))).toBe(true);
     expect(existsSync(config(at))).toBe(false);
   });
 
