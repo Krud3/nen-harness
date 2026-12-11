@@ -5,19 +5,22 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { applyBase, describe, isObject, type Json, type JsonObject } from "../../scripts/settings-merge.ts";
 
-const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>]... [--backend <glob>... --architecture <name>] [--docker] [--dev] [--plugin <id>]... [repo]
+const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>... [--frontend-architecture <name>]] [--backend <glob>... --backend-architecture <name>] [--docker] [--dev] [--plugin <id>]... [repo]
 
   Shows what the per-repo kit would add to <repo>, the current folder by
   default. With --write it adds it. It never overwrites a file: the project's
   settings are merged, and every other file is created only when it's missing.
 
-  --frontend <glob>  a rule for the frontend's files: semantic tokens and the mockup checklist
-  --backend <glob>   the backend's files, which the architecture rule applies to
-  --architecture     the backend's architecture: hexagonal writes the hexagonal rule; framework,
-                     for a framework's own conventions, or other write a stub to fill in with the owner
-  --docker           allow docker compose, and run Docker and scripts/check.sh outside the sandbox
-  --dev              scripts/dev/up.sh, test.sh and clean.sh, for a project with local services
-  --plugin <id>      turn on a plugin for this project, such as vercel@claude-plugins-official`;
+  --frontend <glob>        a rule for the frontend's files: semantic tokens and the mockup checklist
+  --frontend-architecture  the frontend's architecture: fsd writes the Feature-Sliced Design rule;
+                           framework, for a framework's own conventions, or other write a stub to
+                           fill in with the owner. Leave it out for a frontend moving to FSD
+  --backend <glob>         the backend's files, which the architecture rule applies to
+  --backend-architecture   the backend's architecture: hexagonal writes the hexagonal rule; framework,
+                           for a framework's own conventions, or other write a stub to fill in with the owner
+  --docker                 allow docker compose, and run Docker and scripts/check.sh outside the sandbox
+  --dev                    scripts/dev/up.sh, test.sh and clean.sh, for a project with local services
+  --plugin <id>            turn on a plugin for this project, such as vercel@claude-plugins-official`;
 
 const TEMPLATES = join(import.meta.dir, "templates");
 const README = "https://github.com/Krud3/nen-harness";
@@ -55,15 +58,39 @@ export type Item =
 
 export type ApplyResult = { done: string[]; failed: { target: string; reason: string }[] };
 
-export type Variants = { frontend: string[]; backend: string[]; architecture: string | undefined; docker: boolean; dev: boolean; plugins: string[] };
+export type Variants = {
+  frontend: string[];
+  frontendArchitecture: string | undefined;
+  backend: string[];
+  backendArchitecture: string | undefined;
+  docker: boolean;
+  dev: boolean;
+  plugins: string[];
+};
 
-export const NO_VARIANTS: Variants = { frontend: [], backend: [], architecture: undefined, docker: false, dev: false, plugins: [] };
+export const NO_VARIANTS: Variants = { frontend: [], frontendArchitecture: undefined, backend: [], backendArchitecture: undefined, docker: false, dev: false, plugins: [] };
 
-const ARCHITECTURES: Record<string, { template: string; detail: string }> = {
-  hexagonal: { template: "architecture-hexagonal.md", detail: "hexagonal, from the template: fill in its startup, layout and test lines" },
+type Side = "frontend" | "backend";
+type Architecture = { template: string; detail: string };
+
+const STUBS: Record<string, Architecture> = {
   framework: { template: "architecture-stub.md", detail: "a stub: write the framework's conventions into it with the owner" },
   other: { template: "architecture-stub.md", detail: "a stub: write the chosen architecture into it with the owner" },
 };
+
+const ARCHITECTURES: Record<Side, Record<string, Architecture>> = {
+  frontend: { fsd: { template: "architecture-fsd.md", detail: "Feature-Sliced Design, from the template: fill in its layout and test lines" }, ...STUBS },
+  backend: { hexagonal: { template: "architecture-hexagonal.md", detail: "hexagonal, from the template: fill in its startup, layout and test lines" }, ...STUBS },
+};
+
+const GLOB_EXAMPLES: Record<Side, string> = { frontend: "src/**/*.{ts,tsx}", backend: "src/**/*.ts" };
+
+const chosen = (variants: Variants, side: Side) => (side === "frontend" ? variants.frontendArchitecture : variants.backendArchitecture);
+
+function choices(side: Side): string {
+  const names = Object.keys(ARCHITECTURES[side]);
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
 
 function git(root: string, args: string[], config: string[] = []): { status: number; stdout: string } {
   const result = spawnSync("git", [...config, "-C", root, ...args], { encoding: "utf8" });
@@ -205,10 +232,11 @@ function frontendRuleItems(root: string, variants: Variants): Item[] {
   return ruleItems(root, "frontend.md", variants.frontend, "frontend.md", "semantic tokens and the mockup checklist");
 }
 
-function architectureRuleItems(root: string, variants: Variants): Item[] {
-  const architecture = variants.architecture === undefined ? undefined : ARCHITECTURES[variants.architecture];
+function architectureRuleItems(root: string, variants: Variants, side: Side): Item[] {
+  const name = chosen(variants, side);
+  const architecture = name === undefined ? undefined : ARCHITECTURES[side][name];
   if (architecture === undefined) return [];
-  return ruleItems(root, "architecture.md", variants.backend, architecture.template, architecture.detail);
+  return ruleItems(root, `architecture-${side}.md`, variants[side], architecture.template, architecture.detail);
 }
 
 function workflowItems(root: string): Item[] {
@@ -396,20 +424,20 @@ function checkVariants(variants: Variants): void {
   if (unnamed.length > 0) {
     throw new KitError(`${unnamed.join(", ")}: name each plugin with its marketplace, such as vercel@claude-plugins-official.`);
   }
-  if (variants.frontend.some((glob) => glob.trim() === "")) {
-    throw new KitError("--frontend needs a glob for the frontend's files, such as \"src/**/*.{ts,tsx}\".");
+  for (const side of ["frontend", "backend"] as const) {
+    const name = chosen(variants, side);
+    if (variants[side].some((glob) => glob.trim() === "")) {
+      throw new KitError(`--${side} needs a glob for the ${side}'s files, such as "${GLOB_EXAMPLES[side]}".`);
+    }
+    if (name !== undefined && !Object.hasOwn(ARCHITECTURES[side], name)) {
+      throw new KitError(`--${side}-architecture ${name}: pick ${choices(side)}.`);
+    }
+    if (name !== undefined && variants[side].length === 0) {
+      throw new KitError(`--${side}-architecture needs --${side} <glob> for the ${side}'s files, such as "${GLOB_EXAMPLES[side]}".`);
+    }
   }
-  if (variants.backend.some((glob) => glob.trim() === "")) {
-    throw new KitError("--backend needs a glob for the backend's files, such as \"src/**/*.ts\".");
-  }
-  if (variants.architecture !== undefined && !Object.hasOwn(ARCHITECTURES, variants.architecture)) {
-    throw new KitError(`--architecture ${variants.architecture}: pick hexagonal, framework or other.`);
-  }
-  if (variants.backend.length > 0 && variants.architecture === undefined) {
-    throw new KitError("--backend needs --architecture hexagonal, framework or other.");
-  }
-  if (variants.architecture !== undefined && variants.backend.length === 0) {
-    throw new KitError("--architecture needs --backend <glob> for the backend's files, such as \"src/**/*.ts\".");
+  if (variants.backend.length > 0 && variants.backendArchitecture === undefined) {
+    throw new KitError(`--backend needs --backend-architecture ${choices("backend")}.`);
   }
 }
 
@@ -423,7 +451,8 @@ export function planKit(root: string, tools: Tools, variants: Variants = NO_VARI
     ...scriptItems(root, "scripts/check.sh", "check.sh", "the template: fill in the steps CI runs"),
     ...devScriptItems(root, variants),
     ...frontendRuleItems(root, variants),
-    ...architectureRuleItems(root, variants),
+    ...architectureRuleItems(root, variants, "frontend"),
+    ...architectureRuleItems(root, variants, "backend"),
     ...workflowItems(root),
     ...preCommitItems(root),
     ...hooksPathItems(root),
@@ -490,8 +519,9 @@ function parseCommandLine(): { help: boolean; write: boolean; variants: Variants
         help: { type: "boolean", short: "h" },
         write: { type: "boolean" },
         frontend: { type: "string", multiple: true },
+        "frontend-architecture": { type: "string" },
         backend: { type: "string", multiple: true },
-        architecture: { type: "string" },
+        "backend-architecture": { type: "string" },
         docker: { type: "boolean" },
         dev: { type: "boolean" },
         plugin: { type: "string", multiple: true },
@@ -504,8 +534,9 @@ function parseCommandLine(): { help: boolean; write: boolean; variants: Variants
       write: values.write ?? false,
       variants: {
         frontend: values.frontend ?? [],
+        frontendArchitecture: values["frontend-architecture"],
         backend: values.backend ?? [],
-        architecture: values.architecture,
+        backendArchitecture: values["backend-architecture"],
         docker: values.docker ?? false,
         dev: values.dev ?? false,
         plugins: values.plugin ?? [],
