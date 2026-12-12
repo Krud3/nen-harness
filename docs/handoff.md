@@ -22,7 +22,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 
 ## Next
 
-- Phase 7 is built on the `phase-7` branch, in one pull request for the owner to merge. Three things wait on the owner: a throwaway GitHub repo with Actions for the CI part of the trial; whether a plan approved in advance still gets shown, with the picks, before the tasks launch; and the merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox.
+- Phase 7 is built on the `phase-7` branch, in one pull request for the owner to merge. Left: the CI part of the trial, in a throwaway private GitHub repo Claude makes, as the owner chose on 2026-12-12, which the owner deletes afterwards; and the merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox.
 - Outside phase 7, what's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases".
 
 ## Phase 7, lessons from piti's FSD migration, started on 2026-12-12
@@ -32,7 +32,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 - Settled on 2026-12-12: the owner's triage of the feedback, with three items dropped; that the orchestrator picks each subagent's model and effort, with the tags as suggestions; and the base branch, set by a `Base:` line in the proposal, with the main checkout on the base and a `worktree.ts` in the orchestrate skill; and that the orchestrator waits for the pull request's CI and fixes what fails, for up to two rounds; and which small fixes skip OpenSpec, with what check, written in the kit's `CLAUDE.md` template; and the split of shared into generic and business modules in the FSD template, with hexagonal left as it is.
 - The build plan, nine steps, approved by the owner on 2026-12-12. Steps 1 to 7 are built, plugin `0.10.0`: model and effort as suggestions in `plan.ts`, the schema and the skill; `worktree.ts` with `base` and `add`, and the `Base:` line; the wait for CI; the small-fix lines in the kit's `CLAUDE.md` template; and the shared lists in the FSD template. 327 tests across `scripts/`. Notes in the README under "Settled in phase 7", in "Build" and "Trial".
 - Step 6, skill-creator: orchestrate's trigger evals scored 18 of 20, the two misses shared with the old description.
-- Step 8, the trial, on 2026-12-12: run 1 stopped as it should with the main checkout on `main`; run 2, from `integration`, passed 9 of 10, and run 3 the same: with the plan approved in advance, both launched without showing their picks first, and whether an advance OK still gets the plan waits on the owner; the kit's FSD test caught shared's unlisted modules. The CI part waits on the owner's throwaway GitHub repo.
+- Step 8, the trial, on 2026-12-12: run 1 stopped as it should with the main checkout on `main`; run 2, from `integration`, passed 9 of 10, and run 3 the same: with the plan approved in advance, both launched without showing their picks first, and the owner chose on 2026-12-12 to leave it so, since an advance OK trusts the picks; the kit's FSD test caught shared's unlisted modules. The CI part waits on the owner's throwaway GitHub repo.
 - Step 9, the pull request from `phase-7`: open, for the owner to merge.
 
 ## Phase 6, new machine, closed on 2026-12-11
