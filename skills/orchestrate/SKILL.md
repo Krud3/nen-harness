@@ -2,7 +2,9 @@
 name: orchestrate
 description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the start and the end, and opens a pull request. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
 argument-hint: "<change> [max subagents]"
-allowed-tools: Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
+allowed-tools:
+  - Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
+  - Bash(bun "${CLAUDE_SKILL_DIR}/worktree.ts" *)
 ---
 
 # Orchestrate an OpenSpec change
@@ -17,32 +19,38 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 - `scope --task <id> --branch <branch>`: whether a task's branch stayed inside its `touches`, and, in a `tdd` task, which commit is its test commit.
 - `untested`: the scenarios no test names yet.
 
+**Worktrees.** `bun "${CLAUDE_SKILL_DIR}/worktree.ts" <command>`, from the main checkout or any worktree of it:
+- `base [<base>]`: whether the main checkout is on the base branch, origin's default branch when none is given.
+- `add <name> --branch <branch> [--base <base>]`: fetches the base, adds a worktree at `.claude/worktrees/<name>` of the main checkout, always that absolute path, on a new branch from `origin/<base>` that tracks nothing, and copies in the ignored files `.worktreeinclude` lists. Run it outside the sandbox.
+
 ## Fixed rules
 
 - Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and at the end. In between, each task and each wave runs only its own tests, because the suite grows with every change and running it per task makes each change slower than the last.
 - At most the agreed number of subagents at once, since the machine is shared with the owner's editor, Docker and other sessions. Read `free -h` before each launch, and launch fewer when the memory left looks short for that many test runs. Say so when you do.
-- Push only the change branch, and never merge into the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
+- Push only the change branch, and never merge into its base or the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
 - Never run anything against production. A step there is a `user` task: give the owner the exact commands.
 - If Docker doesn't respond, ask the owner to start Docker Desktop and wait. Don't start, install or work around it: it's part of the owner's machine.
 - Once you enter the change worktree, Claude Code holds your git commands to it: it refuses `git -C` into the main checkout or another worktree, and git inside a compound command it can't check ([worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)). Run git as plain, separate commands from the change worktree. `git diff <change branch>...<task branch>`, `git merge` and `git worktree remove <path>` work from there; read a task's files with the Read tool.
-- In the sandbox, `.git/config` and `.git/worktrees` are read-only, so `git worktree add`, `git worktree remove` and `git branch -d` on a branch with config entries can fail there. Run those outside the sandbox.
+- In the sandbox, `.git/config` and `.git/worktrees` are read-only, so `worktree.ts add`, `git worktree remove` and `git branch -d` on a branch with config entries can fail there. Run those outside the sandbox.
 - Commits follow the project's conventions, conventional commits with the change's name as the scope by default. Each carries a `Task: <id>` footer when it belongs to a task, and `Refs: <backlog ID>` when the proposal has one.
 
 ## 1. Start
 
-1. From the repo's main checkout, run `openspec status --change <change> --json` and `openspec instructions apply --change <change> --json`.
+1. Find the change's **base**, the branch it starts from and goes back to: the one the owner names, or the `Base: <branch>` line near the top of its proposal, or else origin's default branch. A migration, for one, may run its changes on an integration branch until it's stable. Run `worktree.ts base <base>`. If the main checkout isn't on the base, stop and ask the owner to check the base out there: git in their checkout is theirs, and the steps below that run from the main checkout, OpenSpec's status, `scripts/check.sh` and the dev scripts, have to see the base's files. If the main checkout doesn't have the change at all, it was planned on another branch: ask the owner which.
+2. From the repo's main checkout, run `openspec status --change <change> --json` and `openspec instructions apply --change <change> --json`.
    - If `schemaName` isn't `tdd-orchestrated` or a combination starting with it, stop: the change uses OpenSpec's own apply.
    - A combination, such as `tdd-orchestrated-docs`, adds layers. Its apply `instruction` ends with `LAYER STEPS`: steps for two hook points, `after-task` and `before-final`. Keep them: you run them at those points, in the order given.
    - If `state` is `blocked`, artifacts are missing: suggest finishing them, and stop.
    - If it's `all_done`, go to step 4, Finish.
-2. Read the `contextFiles`: proposal, specs, design and tasks. If the proposal's first line is `Backlog: <ID>`, the ID goes in the branch name, the `Refs:` footers and the pull request.
-3. The project needs `scripts/check.sh`. Without it, stop and propose `/nen:kit` first. The settings in effect need `worktree.baseRef` set to `"head"`, as the nen-harness base sets it: read `~/.claude/settings.json` and the project's `.claude/settings.json` and `.claude/settings.local.json`. Without it, each subagent's worktree would start from `origin`'s default branch, without the change: stop, and ask the owner to run `bun scripts/apply.ts` from a nen-harness clone.
-4. Prepare the environment from the main checkout: `scripts/dev/clean.sh`, then `scripts/dev/up.sh`, each only if it exists.
-5. Set up the change worktree, `.claude/worktrees/<change>`, on the branch `change/<change>`, or `change/<ID>-<change>` with a backlog ID. If it already exists, this is a resume: see "Resume" below.
-   - Otherwise run `git fetch origin` and `git worktree add --no-track -b <branch> .claude/worktrees/<change> origin/<default branch>`. Without `--no-track`, the change branch would track the default branch, and a plain `git push` from it would land there. A worktree made with git doesn't get what Claude Code copies into the ones it makes: copy in the ignored files `.worktreeinclude` lists, from the main checkout, and install the dependencies the way the project's `CLAUDE.md` says.
-   - Each subagent's worktree is a copy of the change branch's last commit, so the change's artifacts must be committed there before any task starts. If they were planned on another branch, start from that branch instead. If they're uncommitted files in the main checkout, copy `openspec/changes/<change>/` into the change worktree and commit it, `docs(<change>): plan the change`. Then tell the owner they can delete the copies in the main checkout.
+3. Read the `contextFiles`: proposal, specs, design and tasks. If the proposal's first line is `Backlog: <ID>`, the ID goes in the branch name, the `Refs:` footers and the pull request.
+4. The project needs `scripts/check.sh`. Without it, stop and propose `/nen:kit` first. The settings in effect need `worktree.baseRef` set to `"head"`, as the nen-harness base sets it: read `~/.claude/settings.json` and the project's `.claude/settings.json` and `.claude/settings.local.json`. Without it, each subagent's worktree would start from `origin`'s default branch, without the change: stop, and ask the owner to run `bun scripts/apply.ts` from a nen-harness clone.
+5. Prepare the environment from the main checkout: `scripts/dev/clean.sh`, then `scripts/dev/up.sh`, each only if it exists.
+6. Set up the change worktree, `.claude/worktrees/<change>`, on the branch `change/<change>`, or `change/<ID>-<change>` with a backlog ID. If it already exists, this is a resume: see "Resume" below.
+   - Otherwise run `worktree.ts add <change> --branch <branch> --base <base>`, outside the sandbox. The branch tracks nothing, so a plain `git push` from it can't land on the base. The script copies in the ignored files `.worktreeinclude` lists, which Claude Code copies only into the worktrees it makes itself. Then install the dependencies there the way the project's `CLAUDE.md` says.
+   - The worktree starts from origin's copy of the base. If the base has commits origin doesn't, ask the owner to push it first.
+   - Each subagent's worktree is a copy of the change branch's last commit, so the change's artifacts must be committed there before any task starts. If the new worktree doesn't have `openspec/changes/<change>/`, copy it in from where it was planned, such as uncommitted files in the main checkout, and commit it, `docs(<change>): plan the change`. If the owner named a base the proposal doesn't have, add its `Base:` line in the same commit. Then tell the owner they can delete the uncommitted copies.
    - Enter it with the `EnterWorktree` tool, giving its `path`. From now on you work there, and the base's `worktree.baseRef: "head"` makes every subagent's worktree branch from the change's latest commit.
-6. Run `scripts/check.sh` in the change worktree as the baseline. It must pass: if it doesn't, stop and report, since TDD doesn't start on a broken base.
+7. Run `scripts/check.sh` in the change worktree as the baseline. It must pass: if it doesn't, stop and report, since TDD doesn't start on a broken base.
 
 ## 2. Plan
 
@@ -105,9 +113,9 @@ Repeat until only the final verification is left.
 4. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
 5. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
 6. Run `scripts/dev/clean.sh` if it exists.
-7. Push the change branch, `git push origin <change branch>`, and open a pull request, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
+7. Push the change branch, `git push origin <change branch>`, and open a pull request into the base, `gh pr create --base <base>`, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
    - The title is a conventional commit.
-   - The body has the change and its backlog ID, the tasks with the model and effort each ran at, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
+   - The body has the change, its backlog ID and its base, the tasks with the model and effort each ran at, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
    - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
 8. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
 9. Tell the owner, leading with what needs them: the pull request, pending user tasks, and anything left undone.

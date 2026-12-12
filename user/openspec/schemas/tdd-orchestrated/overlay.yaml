@@ -10,6 +10,13 @@ add:
     branch, the commits and the pull request carry the same ID. When OpenSpec
     is the project's backlog, leave the line out.
 
+    BASE. If this change starts from, and goes back to, a branch other than
+    the default branch, such as an integration branch for a migration, put
+    `Base: <branch>` on the next line, or on the first line without a
+    `Backlog:` line. The orchestrator branches the change from it and opens
+    the pull request into it. Without the line, the base is the default
+    branch.
+
   specs: |
     TESTS FIRST. A change made with this schema is built with TDD: each
     scenario becomes at least one automated test before the code exists. So:
