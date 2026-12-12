@@ -23,7 +23,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 ## Next
 
 - Phase 7 merged in pull request #37 on 2026-12-12. WSL has `0.10.0`, and `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0 the same day; both pass `openspec schema validate`. Left: deleting the CI trial's throwaway repo, `Krud3/nen-ci-trial`, which the `gh` token can't.
-- The harness audit of `/nen:orchestrate`, plugin `0.11.0`, is built on the `orchestrate-audit` branch, in one pull request for the owner to merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox. In the README under "Settled in phase 7", in "Harness audit". Its trial passed 5 of 7, for $3.07: the rule for small tasks missed under an advance OK, and moved to the picks, where it hasn't run yet.
+- The harness audit of `/nen:orchestrate`, plugin `0.11.0`, is built on the `orchestrate-audit` branch, in one pull request for the owner to merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox. In the README under "Settled in phase 7", in "Harness audit". Its two trials cost $4.58. The rule for small tasks missed in both, each time under an advance OK of the suggested picks, which the orchestrator followed, so it hasn't run under an OK that leaves the picks to the orchestrator.
 - Outside phase 7, what's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases".
 
 ## Phase 7, lessons from piti's FSD migration, started on 2026-12-12
