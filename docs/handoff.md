@@ -1,12 +1,12 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-12, with phase 7 built as plugin `0.10.0` on the `phase-7` branch, tried on throwaway repos, CI included, and waiting on the owner for the merge. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-12, with phase 7 merged as plugin `0.10.0`, and the harness audit of `/nen:orchestrate` built as plugin `0.11.0` on the `orchestrate-audit` branch, waiting on the owner for the merge. Update or replace it as phases are approved and built.
 
 ## Status
 
 - Phases 0 to 6 are done. Phase 1 added the global rules in [user/rules/](../user/rules/), 11 files with one theme each, reviewed one by one with the owner, and [scripts/apply.ts](../scripts/apply.ts), which links them into the config folder.
 - To install the rules, run `bun scripts/apply.ts` from the main checkout. Run from a worktree, it would link to a folder that disappears with the worktree; the script warns about that.
-- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.9.1` from GitHub since 2026-12-11, updated by hand with `claude plugin update nen@nen-harness` right after the merge, as `0.9.0` was. `claude plugin update nen@nen-harness` fails inside the sandbox and runs outside it. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
+- Phase 2 added the empty `nen` plugin, [.claude-plugin/plugin.json](../.claude-plugin/plugin.json), and its `nen-harness` marketplace, [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json), with the decisions in the README. WSL has `0.10.0` from GitHub since 2026-12-12, updated by hand with `claude plugin update nen@nen-harness` right after the merge, as `0.9.0` and `0.9.1` were. `claude plugin update nen@nen-harness` fails inside the sandbox and runs outside it. WSL is the only machine in use, and a native Linux, if it joins, installs with the README steps. Auto-update is on since the phase 3 base was applied. It hadn't fetched the marketplace between 2026-12-08 and 2026-12-09, so `0.2.0` came in by hand with `claude plugin update nen@nen-harness`, and there were no debug logs to say why.
 - `claude plugin validate .` passes with two expected findings: the root `CLAUDE.md` isn't loaded as plugin context, and there's no LICENSE, which only Anthropic's plugin directory requires.
 - Phase 3 added, with the decisions in the README under "Settled in phase 3":
   - [user/settings.json](../user/settings.json), the settings base, merged by `apply.ts` through [scripts/settings-merge.ts](../scripts/settings-merge.ts)
@@ -22,7 +22,8 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 
 ## Next
 
-- Phase 7 is built on the `phase-7` branch, in one pull request for the owner to merge. Left: deleting the CI trial's throwaway repo, `Krud3/nen-ci-trial`, which the `gh` token can't; and the merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox.
+- Phase 7 merged in pull request #37 on 2026-12-12. WSL has `0.10.0`, and `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0 the same day; both pass `openspec schema validate`. Left: deleting the CI trial's throwaway repo, `Krud3/nen-ci-trial`, which the `gh` token can't.
+- The harness audit of `/nen:orchestrate`, plugin `0.11.0`, is built on the `orchestrate-audit` branch, in one pull request for the owner to merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox. In the README under "Settled in phase 7", in "Harness audit". Its two trials cost $4.58. The rule for small tasks missed in both, each time under an advance OK of the suggested picks, which the orchestrator followed, so it hasn't run under an OK that leaves the picks to the orchestrator.
 - Outside phase 7, what's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases".
 
 ## Phase 7, lessons from piti's FSD migration, started on 2026-12-12
@@ -33,7 +34,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 - The build plan, nine steps, approved by the owner on 2026-12-12. Steps 1 to 7 are built, plugin `0.10.0`: model and effort as suggestions in `plan.ts`, the schema and the skill; `worktree.ts` with `base` and `add`, and the `Base:` line; the wait for CI; the small-fix lines in the kit's `CLAUDE.md` template; and the shared lists in the FSD template. 327 tests across `scripts/`. Notes in the README under "Settled in phase 7", in "Build" and "Trial".
 - Step 6, skill-creator: orchestrate's trigger evals scored 18 of 20, the two misses shared with the old description.
 - Step 8, the trial, on 2026-12-12: run 1 stopped as it should with the main checkout on `main`; run 2, from `integration`, passed 9 of 10, and run 3 the same: with the plan approved in advance, both launched without showing their picks first, and the owner chose on 2026-12-12 to leave it so, since an advance OK trusts the picks; the kit's FSD test caught shared's unlisted modules. The CI part ran in two rounds on a throwaway private repo, both green on the first CI run: each time the orchestrator found the planted runner difference while planning, `bun test`'s UTC in round 1 and Bun's refusal to write snapshots in CI in round 2. A red CI run, and the fix after it, didn't come up.
-- Step 9, the pull request from `phase-7`: open, for the owner to merge.
+- Step 9, the pull request from `phase-7`: merged as pull request #37 on 2026-12-12.
 
 ## Phase 6, new machine, closed on 2026-12-11
 
@@ -152,11 +153,11 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 
 | | |
 |---|---|
-| Claude Code | CLI 2.1.334, installed with npm under nvm |
+| Claude Code | CLI 2.1.346 on 2026-12-12, installed with npm under nvm |
 | Model and effort | `opus`; effort `xhigh`, set per model in `modelSettings` |
 | Permissions | Before phase 3: 13 allow rules and 3 additional directories. Now the base's rules, and the same 3 directories |
 | Personal skills | None of the owner's own: `context7-mcp` moved to the backup folder on 2026-12-09, `humanizador` on 2026-12-10 and `security-audit` on 2026-12-11; from 2026-12-09, 10 `openspec-*` links into `~/.agents/skills/`, which also holds `context7-mcp`, `find-skills` and `skill-creator` from another skills installer, without links |
-| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.9.1`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
+| Plugins | `skill-creator`, `vercel` and, from 2026-12-09, `context7`, signed in, from the official marketplace; `nen` `0.10.0`, from `nen-harness`, with auto-update on since the phase 3 base was applied |
 | User MCP servers | None: on 2026-12-09 the Context7 server, with its API key, was already gone. The claude.ai account's connectors also load: Claude Docs, Piti, Google Drive, Google Calendar, Gmail, and Context7, which the base blocks |
 | User rules | nen's rules, linked as `rules/nen`; `context7.md` moved to the backup folder on 2026-12-09 |
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |

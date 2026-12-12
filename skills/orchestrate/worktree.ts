@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-const USAGE = `Usage: bun worktree.ts <base|add> [options]
+const USAGE = `Usage: bun worktree.ts <base|add|baseref> [options]
 
   base [<base>]
       Check that the main checkout is on the base branch. Works from the main
@@ -14,6 +15,12 @@ const USAGE = `Usage: bun worktree.ts <base|add> [options]
       checkout, the ignored files .worktreeinclude lists. Run it outside the
       sandbox: git worktree add writes to .git/worktrees, and the fetch may
       need ssh.
+  baseref
+      Print the worktree.baseRef setting in effect, and the file it comes
+      from: the main checkout's .claude/settings.local.json, then its
+      .claude/settings.json, then the user's settings.json, in
+      $CLAUDE_CONFIG_DIR or ~/.claude. It reads only that key and prints
+      nothing else from those files. Exits 0 when it's "head".
 
 The base defaults to origin's default branch.
 
@@ -67,6 +74,42 @@ function worktreeIncludes(main: string): string[] {
   return ignored.stdout.split("\0").filter(Boolean).sort();
 }
 
+export type Unreadable = { path: string; reason: "blocked" | "not JSON" };
+export type BaseRef = { ok: boolean; value: unknown; source: string | null; unreadable: Unreadable[] };
+
+function blocked(error: unknown): boolean {
+  const code = (error as { code?: string }).code;
+  return code === "EACCES" || code === "EPERM";
+}
+
+export function checkBaseRef(cwd: string, configDir: string): BaseRef {
+  const main = mainCheckout(cwd);
+  const files = [join(main, ".claude", "settings.local.json"), join(main, ".claude", "settings.json"), join(configDir, "settings.json")];
+  const unreadable: Unreadable[] = [];
+  for (const path of files) {
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch (error) {
+      if (blocked(error)) unreadable.push({ path, reason: "blocked" });
+      else if ((error as { code?: string }).code !== "ENOENT") throw error;
+      continue;
+    }
+    if (text.trim() === "") continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      unreadable.push({ path, reason: "not JSON" });
+      continue;
+    }
+    const worktree = (parsed as { worktree?: unknown } | null)?.worktree;
+    const value = typeof worktree === "object" && worktree !== null ? (worktree as { baseRef?: unknown }).baseRef : undefined;
+    if (value !== undefined) return { ok: value === "head", value, source: path, unreadable };
+  }
+  return { ok: false, value: null, source: null, unreadable };
+}
+
 export type Added = { path: string; branch: string; base: string; start: string; copied: string[] };
 
 export function addWorktree(cwd: string, name: string, branch: string, base?: string): Added {
@@ -92,7 +135,7 @@ export function addWorktree(cwd: string, name: string, branch: string, base?: st
   return { path, branch, base: wanted, start, copied };
 }
 
-type Options = { command: "base" | "add"; positional: string[]; branch?: string; base?: string; json: boolean };
+type Options = { command: "base" | "add" | "baseref"; positional: string[]; branch?: string; base?: string; json: boolean };
 
 function parseArgs(argv: string[]): Options | "help" | string {
   const positional: string[] = [];
@@ -125,7 +168,11 @@ function parseArgs(argv: string[]): Options | "help" | string {
     if (spawnSync("git", ["check-ref-format", "--branch", branch]).status !== 0) return `"${branch}" isn't a valid branch name.`;
     return { command, positional: [name], branch, base, json };
   }
-  return "Give a command: base or add.";
+  if (command === "baseref") {
+    if (rest.length > 0 || branch !== undefined || base !== undefined) return "baseref takes no arguments.";
+    return { command, positional: [], json };
+  }
+  return "Give a command: base, add or baseref.";
 }
 
 function main(): number {
@@ -144,6 +191,20 @@ function main(): number {
       if (args.json) console.log(JSON.stringify(check));
       else if (check.ok) console.log(`The main checkout, ${check.main}, is on ${check.base}.`);
       else console.log(`The main checkout, ${check.main}, is on ${check.branch || "a detached HEAD"}, not ${check.base}: check out ${check.base} there first, so the steps that run from it, such as scripts/dev/up.sh, use the base.`);
+      return check.ok ? 0 : 1;
+    }
+    if (args.command === "baseref") {
+      const check = checkBaseRef(process.cwd(), process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"));
+      if (args.json) console.log(JSON.stringify(check));
+      else {
+        if (check.source === null) console.log(`worktree.baseRef isn't set in any settings file it could read. Set it to "head", as nen-harness's settings base does with bun scripts/apply.ts, so each subagent's worktree starts from the change.`);
+        else if (check.ok) console.log(`worktree.baseRef is "head", from ${check.source}.`);
+        else console.log(`worktree.baseRef is ${JSON.stringify(check.value)}, from ${check.source}, not "head": each subagent's worktree would start from origin's default branch, without the change. Set it to "head" there.`);
+        for (const file of check.unreadable) {
+          if (file.reason === "blocked") console.log(`Couldn't read ${file.path}: the sandbox or the file's permissions block it, so run this outside the sandbox to read it.`);
+          else console.log(`${file.path} isn't valid JSON, so it was skipped.`);
+        }
+      }
       return check.ok ? 0 : 1;
     }
     const added = addWorktree(process.cwd(), args.positional[0], args.branch!, args.base);

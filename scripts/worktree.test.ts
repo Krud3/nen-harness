@@ -1,6 +1,6 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -164,5 +164,108 @@ group("worktree.ts base", () => {
   test("takes origin's default branch when no base is given", () => {
     const { main } = repo();
     expect(JSON.parse(run(main, "base", "--json").stdout)).toMatchObject({ ok: true, base: "main" });
+  });
+});
+
+group("worktree.ts baseref", () => {
+  function settings(baseRef?: string, extra: Record<string, unknown> = {}): string {
+    return JSON.stringify(baseRef === undefined ? extra : { ...extra, worktree: { baseRef } });
+  }
+
+  function runWith(env: Record<string, string | undefined>, cwd: string, ...args: string[]) {
+    const merged: Record<string, string> = {};
+    for (const [key, value] of Object.entries({ ...process.env, ...env })) if (value !== undefined) merged[key] = value;
+    return spawnSync("bun", [WORKTREE, ...args], { cwd, encoding: "utf8", env: merged });
+  }
+
+  test("takes the value from the highest file that sets it: the project's local settings, its shared settings, then the user's", () => {
+    const { main } = repo();
+    const config = temp("config-");
+    write(config, { "settings.json": settings("fresh") });
+    write(main, { ".claude/settings.json": settings("head") });
+    const shared = runWith({ CLAUDE_CONFIG_DIR: config }, main, "baseref", "--json");
+    expect(shared.status).toBe(0);
+    expect(JSON.parse(shared.stdout)).toEqual({ ok: true, value: "head", source: join(main, ".claude", "settings.json"), unreadable: [] });
+
+    write(main, { ".claude/settings.local.json": settings("fresh") });
+    const local = runWith({ CLAUDE_CONFIG_DIR: config }, main, "baseref");
+    expect(local.status).toBe(1);
+    expect(local.stdout).toContain(`worktree.baseRef is "fresh", from ${join(main, ".claude", "settings.local.json")}`);
+  });
+
+  test("reads the user's settings from ~/.claude when CLAUDE_CONFIG_DIR isn't set", () => {
+    const { main } = repo();
+    const home = temp("home-");
+    write(home, { ".claude/settings.json": settings("head") });
+    const result = runWith({ HOME: home, CLAUDE_CONFIG_DIR: undefined }, main, "baseref", "--json");
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).source).toBe(join(home, ".claude", "settings.json"));
+  });
+
+  test("prints only the key, never the rest of the files", () => {
+    const { main } = repo();
+    const config = temp("config-");
+    write(config, { "settings.json": settings("head", { env: { API_TOKEN: "planted-secret-value" }, model: "opus" }) });
+    for (const args of [["baseref"], ["baseref", "--json"]]) {
+      const result = runWith({ CLAUDE_CONFIG_DIR: config }, main, ...args);
+      expect(result.status).toBe(0);
+      expect(result.stdout + result.stderr).not.toContain("planted-secret-value");
+      expect(result.stdout + result.stderr).not.toContain("opus");
+    }
+  });
+
+  test("fails when no file sets it, and says what to do", () => {
+    const { main } = repo();
+    const config = temp("config-");
+    write(config, { "settings.json": settings(undefined, { worktree: {} }) });
+    const result = runWith({ CLAUDE_CONFIG_DIR: config }, main, "baseref");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("worktree.baseRef isn't set");
+    expect(result.stdout).toContain("bun scripts/apply.ts");
+  });
+
+  test("reads the main checkout's project settings when it runs from a worktree", () => {
+    const { main } = repo();
+    const config = temp("config-");
+    write(main, { ".claude/settings.json": settings("head") });
+    expect(run(main, "add", "demo", "--branch", "change/demo", "--base", "main").status).toBe(0);
+    const result = runWith({ CLAUDE_CONFIG_DIR: config }, join(main, ".claude", "worktrees", "demo"), "baseref", "--json");
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, source: join(main, ".claude", "settings.json") });
+  });
+
+  test("skips an empty file, as the sandbox's placeholder for a missing one reads", () => {
+    const { main } = repo();
+    const config = temp("config-");
+    write(config, { "settings.json": settings("head") });
+    write(main, { ".claude/settings.local.json": "" });
+    const result = runWith({ CLAUDE_CONFIG_DIR: config }, main, "baseref", "--json");
+    expect(JSON.parse(result.stdout)).toEqual({ ok: true, value: "head", source: join(config, "settings.json"), unreadable: [] });
+  });
+
+  test("lists a file it can't read or parse, and still reports what the others say", () => {
+    const { main } = repo();
+    const config = temp("config-");
+    write(config, { "settings.json": settings("head") });
+    write(main, { ".claude/settings.json": settings("fresh"), ".claude/settings.local.json": "{ not json" });
+    chmodSync(join(main, ".claude", "settings.json"), 0o000);
+    try {
+      const json = runWith({ CLAUDE_CONFIG_DIR: config }, main, "baseref", "--json");
+      expect(json.status).toBe(0);
+      expect(JSON.parse(json.stdout)).toEqual({
+        ok: true,
+        value: "head",
+        source: join(config, "settings.json"),
+        unreadable: [
+          { path: join(main, ".claude", "settings.local.json"), reason: "not JSON" },
+          { path: join(main, ".claude", "settings.json"), reason: "blocked" },
+        ],
+      });
+      const text = runWith({ CLAUDE_CONFIG_DIR: config }, main, "baseref").stdout;
+      expect(text).toContain(`${join(main, ".claude", "settings.json")}: the sandbox or the file's permissions block it`);
+      expect(text).toContain("run this outside the sandbox");
+      expect(text).toContain(`${join(main, ".claude", "settings.local.json")} isn't valid JSON`);
+    } finally {
+      chmodSync(join(main, ".claude", "settings.json"), 0o644);
+    }
   });
 });
