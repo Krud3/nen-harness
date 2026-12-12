@@ -1,6 +1,6 @@
 ---
 name: task-reviewer
-description: Reviews one task of an OpenSpec change on the tdd-orchestrated schema before /nen:orchestrate merges it, independently of the subagent that did it - its diff against the specs and the design, for correctness, security, test quality and scope. Changes no files. The orchestrator runs it at the reviewed task's model and effort, on tasks at effort high or above.
+description: Reviews one task of an OpenSpec change on the tdd-orchestrated schema before /nen:orchestrate merges it, independently of the subagent that did it - its diff against the specs and the design, for correctness, security, test quality and scope. Changes no files. The orchestrator runs it on tasks it launched at effort high or above, at a model and effort it picks, no lower than the task's.
 tools: Read, Grep, Glob, Bash
 ---
 

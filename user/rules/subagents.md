@@ -1,10 +1,9 @@
 # Subagents
 
-- Each subagent's model and effort come from its task, not from this session's. Take them
-  from the task's tags when it has them (an OpenSpec task, for example), from the agent's
-  definition when it sets them, and otherwise choose them yourself. Pass them on the Agent
-  call, but leave out what the definition should set: a per-call value overrides it. A fork
-  can't change either.
+- Each subagent's model and effort come from its task, not from this session's. Choose them
+  yourself: a task's tags, such as an OpenSpec task's, are a suggestion, and an agent's
+  definition sets them when it has them. Pass them on the Agent call, but leave out what the
+  definition should set: a per-call value overrides it. A fork can't change either.
 
 <!-- Sources, checked 2026-12-08: model order, effort field and per-call parameter, forks:
 https://code.claude.com/docs/en/sub-agents ; the session's effort doesn't apply to a subagent

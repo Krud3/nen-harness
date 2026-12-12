@@ -4,8 +4,8 @@
 
 - [ ] 1.1 <!-- Task description -->
   - type: <!-- tdd | infra | docs | integration | user -->
-  - model: <!-- haiku | sonnet | opus | fable; on tdd, infra and docs tasks -->
-  - effort: <!-- low | medium | high | xhigh | max; on tdd, infra and docs tasks -->
+  - model: <!-- optional suggestion on tdd, infra and docs tasks: haiku | sonnet | opus | fable -->
+  - effort: <!-- optional suggestion on tdd, infra and docs tasks: low | medium | high | xhigh | max -->
   - touches: <!-- files or globs it creates or changes, separated by commas -->
   - after: <!-- task ids separated by commas, or — -->
   - scenarios: <!-- capability › scenario; capability › scenario -->

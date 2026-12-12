@@ -12,7 +12,7 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 **Input.** The change's name, from `$ARGUMENTS`, or from the conversation. If neither says it, run `openspec list --json` and ask. A second argument, or the owner, sets how many subagents run at once; 3 by default.
 
 **Planner.** `bun "${CLAUDE_SKILL_DIR}/plan.ts" <command> <change> --root <change worktree>` reads the change's `tasks.md`:
-- `check`: every tag and dependency, every scenario covered, the waves, and each task's model and effort.
+- `check`: every tag and dependency, every scenario covered, the waves, and the model and effort each task suggests.
 - `ready --max <n> --running <ids> --json`: what can start now. Leave out `--running` when nothing runs.
 - `scope --task <id> --branch <branch>`: whether a task's branch stayed inside its `touches`, and, in a `tdd` task, which commit is its test commit.
 - `untested`: the scenarios no test names yet.
@@ -47,8 +47,13 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 ## 2. Plan
 
 1. Run `plan.ts check`. If it reports problems, uncovered scenarios or tasks that can never start, go through them with the owner. Fix `tasks.md` in the change worktree, commit it, and check again.
-2. Show the owner the waves, with each task's model and effort, and point out the ones the planner flags: `xhigh`, `max` or `fable`. A task's reviewer, when it has one, runs at the same model and effort. Confirm how many subagents run at once.
-3. Wait for an explicit OK. If the owner changes a model or an effort, edit the task's tags, commit, and show the plan again.
+2. Pick each subagent task's model and effort, as below, and show the owner the waves with your picks. Point out any `fable`, `xhigh` or `max`. Confirm how many subagents run at once.
+3. Wait for an explicit OK. If the owner changes a pick, write it into the task's tags and commit, so a resume keeps it, and show the plan again.
+
+**Picking model and effort.** You pick them, for each task when you launch it, and you can change a pick as the change goes on: you know things the planner didn't when it wrote `tasks.md`.
+- A task's `model` and `effort` tags are the planner's suggestion, from when it understood the task. Start there, and weigh the task itself, its size, its `touches`, and whether it handles security, money, concurrency or data migrations, and how earlier tasks went: if a task like it needed a relaunch, its neighbors may too.
+- Pick the cheapest you expect to pass the task's check. A failed task costs one relaunch; a pick bigger than needed costs on every task.
+- `fable`, `xhigh` and `max` cost several times more for a few points: launch them only with the owner's OK, whether you picked them or a tag suggested them.
 
 ## 3. Run the tasks
 
@@ -59,7 +64,7 @@ Repeat until only the final verification is left.
 3. **User tasks.** Give the owner the exact steps or commands, gathering the ones that are ready into one message, and carry on with the rest meanwhile. Mark them done when the owner confirms.
 4. **Subagent tasks.** For each one, launch the Agent tool in the background with:
    - `subagent_type`: the task's `agent` tag, or `general-purpose`. If the tag names an agent the project doesn't have, ask the owner.
-   - `model` and `effort`: the task's tags.
+   - `model` and `effort`: your pick for the task.
    - `isolation`: `"worktree"`.
    - `prompt`: the task brief below.
    Then tell the owner what's running and stay available. Don't poll: each subagent's notification brings you back.
@@ -68,7 +73,7 @@ Repeat until only the final verification is left.
    2. Run `plan.ts scope --task <id> --branch <its branch>`. If it changed files outside its `touches`, or a `tdd` task's first commit isn't its test commit, send it back: with `SendMessage` while the subagent is still reachable, otherwise as a relaunch.
    3. **TDD proof**, on `tdd` tasks. Don't take the report's word for the red. In the change worktree, with nothing uncommitted there, check out the test commit `scope` named: `git checkout -q --detach <commit>`. Run the test command from the report: it must fail, for the reason the report gave. Then go back with `git checkout -q <change branch>`. If the tests pass at the test commit, they don't test the new behavior: send the task back.
       - The change worktree is the place because it has the project's dependencies and ignored files, and the isolation above refuses git in the task's worktree. A copy made with `git archive` has neither, so every test in it fails for the wrong reason.
-   4. **Review**, on tasks at effort `high` or above. Launch the `nen:task-reviewer` agent with the task's model and effort and the review brief below. Blocking and important findings get fixed before the merge, with the same proof as a task: first a test that reproduces the finding and fails, committed alone, then the fix.
+   4. **Review**, on tasks you launched at effort `high` or above. Launch the `nen:task-reviewer` agent with the review brief below, at a model and effort you pick, no lower than the task's: review loses much of its catch at low effort. Blocking and important findings get fixed before the merge, with the same proof as a task: first a test that reproduces the finding and fails, committed alone, then the fix.
       - Ask the task's subagent with `SendMessage`. If it's gone, launch a new subagent, with `isolation: "worktree"`, whose brief starts with `git reset --hard <task branch>`. Its branch then replaces the task's.
       - Check the fix with `scope` and the proof, and review again after a blocking finding.
       - Minor findings go in the change's summary.
@@ -81,7 +86,7 @@ Repeat until only the final verification is left.
 7. Give the owner a short status: what merged, what's running, and what's waiting on them.
 
 **When something fails.**
-- A task comes back blocked or without green: relaunch it once, one step up, effort first and then model, with the previous report in its brief. If it fails again, hold what depends on it, carry on with the rest, and ask the owner.
+- A task comes back blocked or without green: relaunch it once with a stronger pick, usually one step up, effort first and then model, with the previous report in its brief. If it fails again, hold what depends on it, carry on with the rest, and ask the owner.
 - The implementation shows a problem in the design or the specs: stop, and propose updating the artifacts before going on.
 - A task isn't clear: ask. Don't guess.
 
@@ -102,7 +107,7 @@ Repeat until only the final verification is left.
 6. Run `scripts/dev/clean.sh` if it exists.
 7. Push the change branch, `git push origin <change branch>`, and open a pull request, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
    - The title is a conventional commit.
-   - The body has the change and its backlog ID, the tasks with their model and effort, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
+   - The body has the change and its backlog ID, the tasks with the model and effort each ran at, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
    - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
 8. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
 9. Tell the owner, leading with what needs them: the pull request, pending user tasks, and anything left undone.
