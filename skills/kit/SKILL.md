@@ -7,7 +7,7 @@ allowed-tools: Bash(bun "${CLAUDE_SKILL_DIR}/kit.ts" *)
 
 # Per-repo kit
 
-The kit sets up a repo the way the owner works. Its decisions and their reasons are in the nen-harness README, under "Settled in phase 4". It never overwrites what a repo has: the project's settings are merged, every other file is created only when it's missing, and everything that needs judgment is shown to the owner before it's written.
+The kit sets up a repo the way the owner works. Its decisions and their reasons are in nen-harness's `docs/decisions/phase-4.md`. It never overwrites what a repo has: the project's settings are merged, every other file is created only when it's missing, and everything that needs judgment is shown to the owner before it's written.
 
 Work in a worktree of the target repo, as the git rules say, so the kit reaches its default branch through a pull request. A brand-new repo with no commits can take the kit as its first commit.
 

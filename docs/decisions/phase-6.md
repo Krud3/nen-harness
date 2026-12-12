@@ -1,0 +1,57 @@
+# Phase 6: New machine
+
+Settled in phase 6, from 2026-12-11.
+
+- **What the command covers.** It checks everything the harness needs and installs only the harness's own configuration. The owner chose this on 2026-12-11 over covering only the harness's pieces, and over installing every tool as well, which would have the script run `sudo` and global installs:
+  - it checks Claude Code, Bun, git, `gh`, `bubblewrap` and `socat`, Node and OpenSpec's version, gitleaks, a GitHub SSH key or `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`, the Context7 sign-in and the heavy-run lock;
+  - for each one missing, it prints the exact command, and the owner runs it: the script runs no `sudo` and installs no program;
+  - it writes only configuration under the home folder: the rules link, the settings, the OpenSpec schemas, OpenSpec's skills and the lock file.
+- **Its form,** settled in phases 0 and 1: TypeScript for Bun, grown from `apply.ts`. A new machine needs git, Bun and the clone before it runs, and the README keeps those as the only steps before it.
+- **The report.** One text report, grouped the way `/nen:kit`'s is. The owner chose this on 2026-12-11 over a file-by-file diff, and over adding a JSON output:
+  - **Would add, Would change and Already in place,** for the harness's own pieces, with each settings key's value on the machine next to the base's.
+  - **For you to do:** each missing tool with its command, and the Context7 sign-in.
+  - **On this machine, kept:**
+    - its own `CLAUDE.md` and rules;
+    - personal skills, agents, commands and output styles ([Claude Code features](https://code.claude.com/docs/en/agent-sdk/claude-code-features), [permissions](https://code.claude.com/docs/en/permissions));
+    - hooks in its settings;
+    - plugins at user scope, from `claude plugin list --json`, leaving out the project's own and Claude Code's built-in ones ([plugin CLI](https://code.claude.com/docs/en/plugins/cli-reference));
+    - MCP servers, from `claude mcp list`, which also shows the Context7 sign-in by marking a server that needs a browser sign-in `! Needs authentication` ([MCP](https://code.claude.com/docs/en/mcp));
+    - managed settings in `/etc/claude-code/`, which take precedence over the user's ([managed settings](https://code.claude.com/docs/en/managed-settings)).
+  - **Flagged among them:**
+    - a personal skill or agent with the name of one of nen's;
+    - a second Context7 next to the plugin;
+    - allow rules that aren't in the base, which `prune` would drop;
+    - managed settings that override the base.
+  - `--dry-run` prints the report and changes nothing of the harness's, though the `claude mcp list` it runs writes Claude Code's own MCP logs. A run writes, then prints what it did, as the kit does.
+- **Tests.** Unit tests in `scripts/`, with temporary folders and fake tools on a trimmed `PATH`, so each check is tested with its tool there and missing. Then two trials, as the owner chose on 2026-12-11 over a throwaway home folder alone, or a container alone:
+  - **An empty machine:** a fresh `ubuntu:24.04` container under Docker Desktop, given only git, Bun and the clone. The report lists every missing tool with its command. Then some are installed in the container and the command runs again.
+  - **A machine with a setup:** a copy of WSL's `~/.claude` without `.credentials.json`, in a throwaway home folder, for the part the machine keeps and the conflicts flagged in it.
+  - The trial's containers and images are removed afterwards.
+- **What `remove` does with the new writes.** It leaves OpenSpec's skills and the lock file, and lists them as kept: projects that use OpenSpec still need the skills, and the kit's scripts still take the lock. The owner chose this on 2026-12-11 over deleting both, or the lock alone.
+- **OpenSpec's profile.** The script reports a profile without `verify` or `archive`, the workflows `/nen:orchestrate` runs, and leaves OpenSpec's config to the owner, as the first decision says. The owner chose this on 2026-12-11 over the script writing WSL's `custom` profile into OpenSpec's config, or saying nothing. A new machine gets OpenSpec's `core` profile, which has no `verify`; WSL has `custom`, with `propose`, `explore`, `new`, `continue`, `apply`, `ff`, `archive` and `verify`.
+- **Build,** on 2026-12-11, in steps 1 to 5 of the approved plan, each test first:
+  - Tests for what `apply.ts` already did, then the report's groups, in [scripts/apply.test.ts](../../scripts/apply.test.ts). A built schema names its source, such as `from OpenSpec 2.3.0's spec-driven`.
+  - The tool checks and the inventory in [scripts/machine.ts](../../scripts/machine.ts), tested in [scripts/machine.test.ts](../../scripts/machine.test.ts) with the fake tools in [scripts/fake-tools.ts](../../scripts/fake-tools.ts), on a `PATH` that holds only them, so a real tool on the machine never answers. One `claude mcp list` serves both the Context7 check and the list of MCP servers.
+  - OpenSpec's skills, its profile, and the lock, in `apply.ts`.
+  - Found while building:
+    - OpenSpec follows `CLAUDE_CONFIG_DIR`: with it set, `openspec init --scope global --tools claude` linked the skills into `$CLAUDE_CONFIG_DIR/skills`, tried in a throwaway home folder. `openspec update` with no skills on the machine and no `openspec/` folder exits 1, so the script checks the skills folder instead.
+    - On WSL, `claude mcp list` didn't list the `claude.ai context7` connector the base blocks.
+    - `~/.claude/skills/` also holds `synced/`, the skills synced from claude.ai, and a hidden `.trash/`. The script counts a folder as a personal skill only when it has a `SKILL.md`, and leaves `openspec*` to OpenSpec.
+    - Inside Claude Code's sandbox, the SSH probe can't see the key or resolve `github.com`, and `claude mcp list` can't reach the servers, so both checks fail there. The usage text and the Install steps say to run it from your own terminal.
+- **Review,** on 2026-12-11, of pull request #34 with `/code-review` at `high`. Fixed on the branch, each with a failing test first; 308 tests across `scripts/`:
+  - A tool that runs but fails, such as an OpenSpec that needs a newer Node, was read as present, with a version taken from its error. It's now left to the owner with its first line of error.
+  - With an OpenSpec too old for the kit, `apply.ts` still ran `openspec init`. It now leaves the skills to the owner until OpenSpec is updated.
+  - A key that GitHub would accept, on a machine where `github.com` isn't in `known_hosts` yet, was reported as no key. It's now named as a missing host key, with GitHub's fingerprints to check it against ([fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)).
+  - A warning on stderr broke the parse of `claude plugin list --json`, and a failed or slow `claude mcp list` read as a missing Context7 plugin. Output is now read from stdout, and a failed command is reported as failed.
+  - From phase 1: after stopping on `rules/nen`, the script still merged the settings and built the schemas. It now stops there and prints what it found.
+  - Smaller: an allow rule the base dropped in the same run was also flagged as the machine's; a failed `openspec init` was listed as added; a lock it couldn't create threw before the report; plugins at project scope were listed as the machine's.
+- **Trial on a machine with a setup,** on 2026-12-11, 11 of 12 assertions written before the run. A copy of WSL's `~/.claude` without `.credentials.json`, and without transcripts, history, caches and logs, which the script never reads, in a throwaway home folder. The rules link pointed at the branch's clone, and the data folder at a copy. Planted: a `CLAUDE.md`, a personal `kit` skill and `doc-writer` agent, a Stop hook, an allow rule outside the base, and a user MCP server named `context7`.
+  - The dry run would add only the lock. It found the tools, the settings matching the base, both schemas and the 10 OpenSpec skills in place; left to the owner the Context7 sign-in, missing without credentials, and OpenSpec's `core` profile, since the copy had no OpenSpec config; and listed, in order, the `CLAUDE.md`, the flagged skill and agent, the hook, the flagged allow rule, the `vercel` plugin and its server, and the flagged second Context7. It listed nothing from `synced/` or `.trash/`, and no claude.ai connector.
+  - A real run added only the lock and left `settings.json` byte for byte; a second run had nothing to add; `remove --dry-run` would take out the link, the recorded settings and both schemas, and kept OpenSpec's skills and the lock.
+  - The miss was in the prediction: the GitHub check passed though the throwaway home had no `~/.ssh`, because ssh finds keys through the account's home directory, not `$HOME`.
+  - Nothing that `apply.ts` writes changed in the dry run, but the `claude mcp list` it runs writes Claude Code's own MCP logs under `~/.cache/claude-cli-nodejs/`.
+- **Trial on an empty machine,** on 2026-12-11, 7 of 8 assertions written before the run. A fresh `ubuntu:24.04` container under Docker Desktop, given git, curl and unzip from apt, Bun 1.4.5 from its installer, and the branch's tracked files.
+  - The dry run exited 0 and wrote nothing. Only Bun and git were in place. It would add the rules link, 73 settings entries and the lock. "For you to do" gave each missing tool its command, in order: Claude Code, `gh`, `bubblewrap` and `socat`, Node, OpenSpec, gitleaks, the GitHub key, then the two schemas and OpenSpec's skills waiting on OpenSpec. It had no Context7 line, since Claude Code was missing.
+  - A real run left `settings.json` equal to the base, and a second run had nothing to add. After `apt-get install bubblewrap socat nodejs`, the sandbox packages were in place, and Ubuntu's Node 18.19.1 was reported as older than 22.20.0. Ubuntu's `nodejs` package has no npm, and Node from nodejs.org or a version manager does.
+  - The miss was in the prediction again: `apt-get install git` also installs `openssh-client`, which git recommends, so the report said no key, not that ssh was missing. The missing-ssh line is covered only by the unit tests.
+  - The container and the image, which wasn't on the machine before, were removed afterwards.

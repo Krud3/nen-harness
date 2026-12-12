@@ -1,0 +1,9 @@
+# Phase 2: Empty plugin
+
+Settled in phase 2, on 2026-12-08.
+
+- **Names:** the plugin is `nen` and the marketplace is `nen-harness`, so it installs as `nen@nen-harness` and its skills are typed as `/nen:<hatsu>`. The plugin name prefixes every skill and agent ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#name)), and a user can't have two marketplaces with the same name ([publish a plugin](https://code.claude.com/docs/en/plugins/publish)).
+- **Versions:** `plugin.json` carries a `version`, and every release bumps it. A machine keeps its copy until that string changes, so a merge without a bump reaches no one. The marketplace entry carries no `version`: when both have one, Claude Code uses the `plugin.json` value without warning ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version)).
+- **Releases:** the first version is `0.1.0`. The PR that changes the plugin bumps it, by semver: a patch for a fix, a minor for a new hatsu, hook, agent or MCP server, a major for a rename or removal that changes what you type. A PR that only touches docs or `user/rules/` doesn't bump. No release tags until another plugin depends on a version range of this one ([publish a plugin](https://code.claude.com/docs/en/plugins/publish)).
+- **Auto-update:** on, on every machine. Third-party marketplaces have it off by default and `marketplace.json` can't turn it on, so each machine turns it on in `/plugin`, until phase 3 sets `"autoUpdate": true` in `extraKnownMarketplaces` ([loading](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs), [settings reference](https://code.claude.com/docs/en/settings-reference)).
+- **Machines:** phase 2 closed with WSL as the only machine in use. A native Linux, if it joins, installs with the steps above.
