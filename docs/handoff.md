@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-12, with phase 7 started from the feedback of piti's FSD migration, and its first two decisions settled. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-12, with phase 7 started from the feedback of piti's FSD migration, and its first three decisions settled. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -29,8 +29,8 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 
 - Done when the orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes have a path without OpenSpec, and the FSD template keeps business code out of shared. Every decision is in the README under "Settled in phase 7".
 - The order, proposed on 2026-12-12: model and effort; the base branch and a script for the change worktree; waiting for CI; small fixes without OpenSpec; the split of shared in the FSD template.
-- Settled on 2026-12-12: the owner's triage of the feedback, with three items dropped; that the orchestrator picks each subagent's model and effort, with the tags as suggestions; and the base branch, set by a `Base:` line in the proposal, with the main checkout on the base and a `worktree.ts` in the orchestrate skill.
-- Next: waiting for the pull request's CI.
+- Settled on 2026-12-12: the owner's triage of the feedback, with three items dropped; that the orchestrator picks each subagent's model and effort, with the tags as suggestions; and the base branch, set by a `Base:` line in the proposal, with the main checkout on the base and a `worktree.ts` in the orchestrate skill; and that the orchestrator waits for the pull request's CI and fixes what fails, for up to two rounds.
+- Next: small fixes without OpenSpec.
 
 ## Phase 6, new machine, closed on 2026-12-11
 
