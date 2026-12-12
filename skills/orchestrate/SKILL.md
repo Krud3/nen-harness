@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the start and the end, and opens a pull request. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
+description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the start and the end, opens a pull request into the change's base branch, and waits for its CI, fixing what fails. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
 argument-hint: "<change> [max subagents]"
 allowed-tools:
   - Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
@@ -112,13 +112,18 @@ Repeat until only the final verification is left.
    - The task is marked done only once the check passes.
 4. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
 5. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
-6. Run `scripts/dev/clean.sh` if it exists.
-7. Push the change branch, `git push origin <change branch>`, and open a pull request into the base, `gh pr create --base <base>`, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
+6. Push the change branch, `git push origin <change branch>`, and open a pull request into the base, `gh pr create --base <base>`, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
    - The title is a conventional commit.
    - The body has the change, its backlog ID and its base, the tasks with the model and effort each ran at, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
    - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
-8. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
-9. Tell the owner, leading with what needs them: the pull request, pending user tasks, and anything left undone.
+7. **Wait for CI.** The local check ran on one machine, in one time zone, in one go, so failures that depend on the runner or the hour show up only in CI. Tell the owner the pull request is open and its checks are running. Then run `gh pr checks <pr> --watch --fail-fast` in the background: its exit brings you back, so there's nothing to poll. If the pull request has no checks, say so and go on.
+   - **A failed check.** `gh pr checks <pr> --json name,state,link` gives each check's link. For a GitHub Actions job, the run's id is in that link: read `gh run view <run id> --log-failed`, and run the failing test in the change worktree.
+   - **Passes here, fails there.** The difference is in the runner: compare its time zone, locale, system and tool versions with this machine's before you guess. A test that reads the local date and passes here, in a time zone behind UTC, but fails on a runner in UTC, is the usual case.
+   - **The fix** goes the way the final verification's do: a fix subagent, with a failing test first when the fix changes behavior, one that sets the runner's condition, such as its time zone, so it fails here too. Then `scripts/check.sh`, a push, and another wait.
+   - **When to stop.** After two rounds of fixes, report what still fails. A failure that isn't the change's, such as a runner outage, a missing secret, or another service's check the change doesn't touch, goes to the owner without a fix.
+8. Run `scripts/dev/clean.sh` if it exists.
+9. Leave the change worktree with `ExitWorktree` and `action: "keep"`: it can go once the owner merges.
+10. Tell the owner, leading with what needs them: the pull request and its CI, pending user tasks, and anything left undone.
 
 ## Task brief
 
