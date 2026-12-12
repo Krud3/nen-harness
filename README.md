@@ -8,7 +8,7 @@ A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt 
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 6 are done, and phase 7's work is merged: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command.
+**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command.
 
 ## Scope
 
@@ -155,7 +155,7 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | Done |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | Done |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | Done |
-| 7 | Lessons from piti's FSD migration | The orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes follow OpenSpec's own light path, and the FSD template keeps business code out of shared | In progress |
+| 7 | Lessons from piti's FSD migration | The orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes follow OpenSpec's own light path, and the FSD template keeps business code out of shared | Done |
 
 - Phases 1 to 4 are what a new project needs.
 - New hatsus come from work that keeps repeating, not from guessing in advance.
