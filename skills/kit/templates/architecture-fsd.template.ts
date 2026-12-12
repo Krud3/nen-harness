@@ -7,6 +7,8 @@ const FRONTEND = join(ROOT, "src");
 const LAYERS: Record<Layer, string> = { app: "app", pages: "pages", widgets: "widgets", features: "features", entities: "entities", shared: "shared" };
 const EXCEPTIONS: string[] = [];
 const KNOWN_VIOLATIONS: string[] = [];
+const SHARED_GENERIC: string[] = [];
+const SHARED_BUSINESS: string[] = [];
 const TSCONFIG = join(ROOT, "tsconfig.json");
 
 type Layer = "app" | "pages" | "widgets" | "features" | "entities" | "shared";
@@ -74,4 +76,29 @@ test("imports follow the import rule and the public APIs", () => {
 
 test("every listed violation still happens", () => {
   expect(KNOWN_VIOLATIONS.filter((key) => !found.some((entry) => entry.key === key))).toEqual([]);
+});
+
+const sharedModules = (() => {
+  const bySegment = new Map<string, Set<string>>();
+  for (const { rel } of frontend) {
+    const [folder, segment, entry, ...rest] = rel.split("/");
+    if (folder !== LAYERS.shared || !segment || !entry || exception(rel)) continue;
+    const modules = bySegment.get(segment) ?? new Set<string>();
+    bySegment.set(segment, modules);
+    if (rest.length > 0) modules.add(`${segment}/${entry}`);
+    else if (bare(entry) !== "index") modules.add(`${segment}/${bare(entry)}`);
+  }
+  return [...bySegment].flatMap(([segment, modules]) => (modules.size === 0 ? [segment] : [...modules])).sort();
+})();
+
+test("every module of shared is listed once, as generic or business", () => {
+  const shown = (name: string) => `${LAYERS.shared}/${name}`;
+  const unlisted = sharedModules.filter((name) => !SHARED_GENERIC.includes(name) && !SHARED_BUSINESS.includes(name)).map((name) => `${shown(name)} is on neither SHARED_GENERIC nor SHARED_BUSINESS`);
+  const both = SHARED_GENERIC.filter((name) => SHARED_BUSINESS.includes(name)).map((name) => `${shown(name)} is on both SHARED_GENERIC and SHARED_BUSINESS`);
+  expect([...unlisted, ...both]).toEqual([]);
+});
+
+test("every listed module of shared still exists", () => {
+  const gone = (list: string[], name: string) => list.filter((entry) => !sharedModules.includes(entry)).map((entry) => `${name} lists ${LAYERS.shared}/${entry}, which no longer exists`);
+  expect([...gone(SHARED_GENERIC, "SHARED_GENERIC"), ...gone(SHARED_BUSINESS, "SHARED_BUSINESS")]).toEqual([]);
 });
