@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 6 closed, plugin `0.9.1` merged in pull request #35 and on WSL, and a new frontend's entry file left to each project. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-12, with phase 7 built as plugin `0.10.0` on the `phase-7` branch, tried on throwaway repos, CI included, and waiting on the owner for the merge. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -22,9 +22,18 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
 
 ## Next
 
-- Every phase in the README's roadmap is done: the owner closed phase 6 on 2026-12-11.
-- Nothing more is planned in this repo. What's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases". New hatsus come from work that keeps repeating, as the README says.
-- Start the next session here: ask the owner what comes next.
+- Phase 7 is built on the `phase-7` branch, in one pull request for the owner to merge. Left: deleting the CI trial's throwaway repo, `Krud3/nen-ci-trial`, which the `gh` token can't; and the merge, after which `claude plugin update nen@nen-harness` runs on WSL outside the sandbox.
+- Outside phase 7, what's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases".
+
+## Phase 7, lessons from piti's FSD migration, started on 2026-12-12
+
+- Done when the orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes follow OpenSpec's own light path, and the FSD template keeps business code out of shared. Every decision is in the README under "Settled in phase 7".
+- The order, proposed on 2026-12-12: model and effort; the base branch and a script for the change worktree; waiting for CI; small fixes without OpenSpec; the split of shared in the FSD template.
+- Settled on 2026-12-12: the owner's triage of the feedback, with three items dropped; that the orchestrator picks each subagent's model and effort, with the tags as suggestions; and the base branch, set by a `Base:` line in the proposal, with the main checkout on the base and a `worktree.ts` in the orchestrate skill; and that the orchestrator waits for the pull request's CI and fixes what fails, for up to two rounds; and how small fixes go, written in the kit's `CLAUDE.md` template: first as a list of changes that skip OpenSpec, then, the same day, as OpenSpec's own guidance, with `skip_specs: true` for changes to no behavior the specs describe, tried with OpenSpec 2.3.0; and the split of shared into generic and business modules in the FSD template, with hexagonal left as it is.
+- The build plan, nine steps, approved by the owner on 2026-12-12. Steps 1 to 7 are built, plugin `0.10.0`: model and effort as suggestions in `plan.ts`, the schema and the skill; `worktree.ts` with `base` and `add`, and the `Base:` line; the wait for CI; the small-fix lines in the kit's `CLAUDE.md` template; and the shared lists in the FSD template. 327 tests across `scripts/`. Notes in the README under "Settled in phase 7", in "Build" and "Trial".
+- Step 6, skill-creator: orchestrate's trigger evals scored 18 of 20, the two misses shared with the old description.
+- Step 8, the trial, on 2026-12-12: run 1 stopped as it should with the main checkout on `main`; run 2, from `integration`, passed 9 of 10, and run 3 the same: with the plan approved in advance, both launched without showing their picks first, and the owner chose on 2026-12-12 to leave it so, since an advance OK trusts the picks; the kit's FSD test caught shared's unlisted modules. The CI part ran in two rounds on a throwaway private repo, both green on the first CI run: each time the orchestrator found the planted runner difference while planning, `bun test`'s UTC in round 1 and Bun's refusal to write snapshots in CI in round 2. A red CI run, and the fix after it, didn't come up.
+- Step 9, the pull request from `phase-7`: open, for the owner to merge.
 
 ## Phase 6, new machine, closed on 2026-12-11
 

@@ -11,7 +11,7 @@ const USAGE = `Usage: bun plan.ts <check|ready|untested|scope> <change> [options
 
   check     Check the change's tasks.md: every tag, every dependency, and that
             every scenario in the change's specs is covered by a task. Print
-            the waves and the model and effort of each task, for approval.
+            the waves, with the model and effort each task suggests.
   ready     Print the tasks that can start now, given the ones running.
   untested  Print the scenarios of tdd tasks that no test names yet.
   scope     Check a task's branch against the change: the files it changed
@@ -100,8 +100,8 @@ function readTags(draft: Draft, problems: Problem[]): Task {
       if (found !== undefined) problem(`is a ${task.type} task, which no subagent runs, so it takes no ${name}.`, found.line);
       continue;
     }
-    if (found === undefined) problem(`needs a ${name}: ${allowed.join(", ")}.`);
-    else if (!(allowed as readonly string[]).includes(found.value)) problem(`has ${name} "${found.value}"; use ${allowed.join(", ")}.`, found.line);
+    if (found === undefined) continue;
+    if (!(allowed as readonly string[]).includes(found.value)) problem(`has ${name} "${found.value}"; use ${allowed.join(", ")}.`, found.line);
     else task[name] = found.value;
   }
 
@@ -318,7 +318,7 @@ export type Check = {
   uncovered: string[];
   waves: string[][];
   stuck: string[];
-  approval: { id: string; model: string; effort: string; flagged: boolean }[];
+  suggested: { id: string; model?: string; effort?: string; flagged: boolean }[];
 };
 
 function dependencyProblems(tasks: Task[]): Problem[] {
@@ -408,17 +408,17 @@ export function checkChange(tasks: Task[], parseProblems: Problem[], changeScena
   }
   const stuck = tasks.filter((task) => !done.has(task.id)).map((task) => task.id);
 
-  const approval = tasks
-    .filter((task) => !task.done && task.model !== undefined && task.effort !== undefined)
+  const suggested = tasks
+    .filter((task) => !task.done && (task.model !== undefined || task.effort !== undefined))
     .map((task) => ({
       id: task.id,
-      model: task.model!,
-      effort: task.effort!,
-      flagged: APPROVE_MODELS.has(task.model!) || APPROVE_EFFORTS.has(task.effort!),
+      model: task.model,
+      effort: task.effort,
+      flagged: APPROVE_MODELS.has(task.model ?? "") || APPROVE_EFFORTS.has(task.effort ?? ""),
     }));
 
   problems.sort((a, b) => a.line - b.line);
-  return { problems, uncovered, waves, stuck, approval };
+  return { problems, uncovered, waves, stuck, suggested };
 }
 
 const TEST_DIR = /(^|\/)(tests?|specs?|__tests__|e2e)\//i;
@@ -525,8 +525,13 @@ function parseArgs(argv: string[]): Options | "help" | string {
   return { command, change, ...options };
 }
 
+function suggestion(item: { model?: string; effort?: string }): string {
+  return `${item.model ?? "—"}/${item.effort ?? "—"}`;
+}
+
 function describeTask(task: Task): string {
-  const how = isSubagentTask(task) ? ` ${task.model ?? "?"}/${task.effort ?? "?"}${task.agent ? ` ${task.agent}` : ""}` : "";
+  const suggests = task.model !== undefined || task.effort !== undefined ? ` suggests ${suggestion(task)}` : "";
+  const how = isSubagentTask(task) ? `${suggests}${task.agent ? ` ${task.agent}` : ""}` : "";
   return `${task.id} [${task.type ?? "?"}${how}] ${task.description}`;
 }
 
@@ -649,10 +654,10 @@ function main(): number {
     });
   }
   if (check.stuck.length > 0) console.log(`Tasks that can never start: ${check.stuck.join(", ")}.`);
-  const flagged = check.approval.filter((item) => item.flagged);
+  const flagged = check.suggested.filter((item) => item.flagged);
   if (flagged.length > 0) {
-    console.log("Model or effort above the usual, for the owner to approve on its own:");
-    for (const item of flagged) console.log(`  ${item.id}: ${item.model}/${item.effort}`);
+    console.log("Suggested above the usual: the orchestrator launches these only with the owner's OK.");
+    for (const item of flagged) console.log(`  ${item.id}: ${suggestion(item)}`);
   }
   if (!blocked) console.log("The plan is ready for approval.");
   return blocked ? 1 : 0;

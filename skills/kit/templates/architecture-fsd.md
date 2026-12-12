@@ -22,7 +22,7 @@ From top to bottom. A file in a slice imports only from layers strictly below it
 
 <The layout: the layers' folders sit at the frontend's root, such as `src/`. With Next.js, `app` and `pages` are named `_app` and `_pages`, and Next's own `app/` or `pages/` folder only re-exports from `_pages` (https://feature-sliced.design/docs/guides/tech/with-nextjs).>
 
-`<the test's command>` checks the import rule and the public APIs, and that every frontend file sits in a layer, slice and segment. The table of layers it checks is in `<the test's file>`.
+`<the test's command>` checks the import rule and the public APIs, that every frontend file sits in a layer, slice and segment, and that every module of Shared, each folder or file right under a segment, is listed in its `SHARED_GENERIC` or its `SHARED_BUSINESS`. The table of layers and the two lists are in `<the test's file>`.
 
 ## Rules
 
@@ -33,6 +33,7 @@ From top to bottom. A file in a slice imports only from layers strictly below it
 - App and Shared have no slices: their segments import each other freely.
 - Every slice, and every segment of App and Shared, has a public API, an `index` file. Code outside it imports only from that file, never from the files inside, so the inside can change freely.
 - Name segments by purpose: `ui` for display, `api` for backend calls, `model` for data and business logic, `lib` for code the slice needs, `config` for configuration and feature flags, or a name of your own that says what the code is for. Never by what the code is: `components`, `hooks`, `types`, `utils` and `helpers` say nothing about its purpose.
-- Shared's `ui` is the UI kit: business-themed components are fine, business logic isn't. Each library in `shared/lib` has one area of focus, such as dates.
+- Shared holds no business domains: business logic belongs in Entities or higher (https://feature-sliced.design/docs/reference/layers). Generic, and fine in Shared: the API client, and functions that make requests to specific backend endpoints; the UI kit, business-themed but without business logic; libraries with one area of focus each, such as dates; configuration, route constants and translations. Business, and out of Shared: data models, stores and rules about the domain.
+- A new module of Shared goes on `SHARED_GENERIC`, so its classification shows in the pull request. `SHARED_BUSINESS` lists business code still parked in Shared while the frontend moves to FSD: it only shrinks, as changes pull each module out to an entity or a feature.
 - The docs discourage Widgets: they compose UI and may take on user actions, so their role overlaps that of Features.
 - Processes is deprecated: don't create it.

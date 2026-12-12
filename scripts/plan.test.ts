@@ -115,8 +115,9 @@ group("parseTasks", () => {
     expect(one({ type: "test", touches: "a", after: "—" })[0]).toContain('has type "test"');
   });
 
-  test("needs model and effort on tasks a subagent runs, with known values", () => {
-    expect(one({ type: "infra", touches: "a", after: "—", verify: "x" })).toEqual(["1.1 needs a model: haiku, sonnet, opus, fable.", "1.1 needs a effort: low, medium, high, xhigh, max."]);
+  test("takes model and effort as optional suggestions on tasks a subagent runs, with known values", () => {
+    expect(one({ type: "infra", touches: "a", after: "—", verify: "x" })).toEqual([]);
+    expect(one({ type: "tdd", model: "haiku", touches: "a", after: "—", scenarios: "c › s" })).toEqual([]);
     expect(one({ type: "docs", model: "gpt", effort: "huge", touches: "a", after: "—", verify: "x" }).join("\n")).toMatch(/model "gpt"[\s\S]*effort "huge"/);
   });
 
@@ -310,7 +311,7 @@ group("checkChange", () => {
     expect(result.uncovered).toEqual([]);
     expect(result.waves).toEqual([["1.1"], ["2.1", "2.2"], ["3.1"], ["4.1"]]);
     expect(result.stuck).toEqual([]);
-    expect(result.approval.map((item) => [item.id, item.flagged])).toEqual([
+    expect(result.suggested.map((item) => [item.id, item.flagged])).toEqual([
       ["1.1", false],
       ["2.1", false],
       ["2.2", true],
@@ -323,10 +324,27 @@ group("checkChange", () => {
     expect(result.waves).toEqual([["1.1", "1.2"], ["1.3"], ["1.4"]]);
   });
 
-  test("leaves done tasks out of the waves and the approval", () => {
+  test("leaves done tasks out of the waves and the suggestions", () => {
     const result = check({ Work: [{ ...tdd("1.1", "a", "—", "c › s"), done: true }, tdd("1.2", "b", "1.1", "c › s"), final("1.3", "1.2")] });
     expect(result.waves).toEqual([["1.2"], ["1.3"]]);
-    expect(result.approval.map((item) => item.id)).toEqual(["1.2"]);
+    expect(result.suggested.map((item) => item.id)).toEqual(["1.2"]);
+  });
+
+  test("lists the suggestions a task has, and flags a suggested fable, xhigh or max", () => {
+    const bare = { type: "tdd", touches: "a", after: "—", scenarios: "c › s" };
+    const result = check({
+      Work: [
+        { id: "1.1", tags: bare },
+        { id: "1.2", tags: { ...bare, touches: "b", model: "fable" } },
+        { id: "1.3", tags: { ...bare, touches: "c", effort: "low" } },
+        final("1.4", "1.1, 1.2, 1.3"),
+      ],
+    });
+    expect(result.problems).toEqual([]);
+    expect(result.suggested).toEqual([
+      { id: "1.2", model: "fable", effort: undefined, flagged: true },
+      { id: "1.3", model: undefined, effort: "low", flagged: false },
+    ]);
   });
 
   test("reports unknown, self and circular dependencies", () => {
@@ -511,8 +529,17 @@ group("plan.ts command", () => {
   test("check passes a sound plan and prints its waves", () => {
     const result = run(change(sound), "check", "demo");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("1.1 [tdd sonnet/medium] Task 1.1");
+    expect(result.stdout).toContain("1.1 [tdd suggests sonnet/medium] Task 1.1");
     expect(result.stdout).toContain("The plan is ready for approval.");
+  });
+
+  test("check prints a task without suggestions by its type, and the suggestions that need the owner's OK", () => {
+    const bare = { type: "tdd", touches: "a", after: "—", scenarios: "c › s" };
+    const result = run(change({ Work: [{ id: "1.1", tags: bare }, { id: "1.2", tags: { ...bare, touches: "b", effort: "xhigh" } }, final("1.3", "1.1, 1.2")] }), "check", "demo");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("1.1 [tdd] Task 1.1");
+    expect(result.stdout).toContain("1.2 [tdd suggests —/xhigh] Task 1.2");
+    expect(result.stdout).toContain("Suggested above the usual: the orchestrator launches these only with the owner's OK.\n  1.2: —/xhigh");
   });
 
   test("check fails with the problems and the uncovered scenarios", () => {
@@ -522,7 +549,7 @@ group("plan.ts command", () => {
     expect(result.stdout).toContain("Scenarios no task covers:\n  c › s\n  c › third");
   });
 
-  test("check --json gives the tasks, waves and approval", () => {
+  test("check --json gives the tasks, waves and suggestions", () => {
     const result = run(change(sound), "check", "demo", "--json", "--max", "1");
     const output = JSON.parse(result.stdout);
     expect(output.ok).toBe(true);
@@ -532,7 +559,7 @@ group("plan.ts command", () => {
 
   test("ready lists what can start next to the running tasks", () => {
     const root = change(sound);
-    expect(run(root, "ready", "demo").stdout).toBe("Launch: 1.1 [tdd sonnet/medium] Task 1.1\nLaunch: 1.2 [tdd sonnet/medium] Task 1.2\n");
+    expect(run(root, "ready", "demo").stdout).toBe("Launch: 1.1 [tdd suggests sonnet/medium] Task 1.1\nLaunch: 1.2 [tdd suggests sonnet/medium] Task 1.2\n");
     const output = JSON.parse(run(root, "ready", "demo", "--running", "1.1", "--json").stdout);
     expect(output.launch.map((item: Task) => item.id)).toEqual(["1.2"]);
     expect(output.allDone).toBe(false);

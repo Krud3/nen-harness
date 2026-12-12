@@ -817,8 +817,17 @@ group("FSD architecture test reference", () => {
     "src/shared/lib/classes.ts": "export const classes = (name: string) => name;\n",
   };
 
-  function fsdProject(files: Record<string, string>, edits: [string, string][] = []): string {
-    return architectureProject("frontend", "architecture-fsd.template.ts", { ...FSD_APP, ...files }, edits);
+  const GENERIC = ["lib/classes", "ui/button"];
+
+  function sharedLists(generic: string[], business: string[] = []): [string, string][] {
+    return [
+      ["SHARED_GENERIC: string[] = []", `SHARED_GENERIC: string[] = ${JSON.stringify(generic)}`],
+      ["SHARED_BUSINESS: string[] = []", `SHARED_BUSINESS: string[] = ${JSON.stringify(business)}`],
+    ];
+  }
+
+  function fsdProject(files: Record<string, string>, edits: [string, string][] = [], generic = GENERIC, business: string[] = []): string {
+    return architectureProject("frontend", "architecture-fsd.template.ts", { ...FSD_APP, ...files }, [...sharedLists(generic, business), ...edits]);
   }
 
   function runTest(root: string) {
@@ -827,7 +836,7 @@ group("FSD architecture test reference", () => {
 
   test("passes on an app whose imports follow the import rule and the public APIs", () => {
     const result = runTest(fsdProject({}));
-    expect(result.stderr).toContain("3 pass");
+    expect(result.stderr).toContain("5 pass");
     expect(result.status).toBe(0);
   });
 
@@ -890,7 +899,7 @@ group("FSD architecture test reference", () => {
       "src/generated/api.ts": "export type Api = {};\n",
       "src/shared/api/index.ts": 'export type { Api } from "../../generated/api";\n',
     };
-    const strict = runTest(fsdProject(files, [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["generated/api.ts"]']]));
+    const strict = runTest(fsdProject(files, [["EXCEPTIONS: string[] = []", 'EXCEPTIONS: string[] = ["generated/api.ts"]']], [...GENERIC, "api"]));
     expect(strict.status).toBe(0);
     const stray = runTest(fsdProject({ "src/config.ts": "export const url = 1;\n", "src/shared/api/index.ts": 'export { url } from "../../config";\n' }));
     expect(stray.status).not.toBe(0);
@@ -901,7 +910,7 @@ group("FSD architecture test reference", () => {
     const renamed = Object.fromEntries(
       Object.entries(FSD_APP).map(([path, text]) => [path.replace("src/app/", "src/_app/").replace("src/pages/", "src/_pages/"), text.replaceAll("@/pages/", "@/_pages/")]),
     );
-    const root = architectureProject("frontend", "architecture-fsd.template.ts", renamed, [['app: "app", pages: "pages"', 'app: "_app", pages: "_pages"']]);
+    const root = architectureProject("frontend", "architecture-fsd.template.ts", renamed, [...sharedLists(GENERIC), ['app: "app", pages: "pages"', 'app: "_app", pages: "_pages"']]);
     const clean = runArchitectureTest(root, "frontend");
     expect(clean.status).toBe(0);
     mkdirSync(join(root, "src/features/add-to-cart/model"), { recursive: true });
@@ -920,7 +929,7 @@ group("FSD architecture test reference", () => {
         ["KNOWN_VIOLATIONS: string[] = []", 'KNOWN_VIOLATIONS: string[] = [\'src/pages/home/model/cart.ts → "@/pages/cart"\', \'src/entities/user/model/session.ts → "@/features/add-to-cart"\']'],
       ]),
     );
-    expect(listed.stderr).toContain("3 pass");
+    expect(listed.stderr).toContain("5 pass");
     expect(listed.status).toBe(0);
 
     const unlisted = runTest(fsdProject(files, [["KNOWN_VIOLATIONS: string[] = []", 'KNOWN_VIOLATIONS: string[] = [\'src/pages/home/model/cart.ts → "@/pages/cart"\']']]));
@@ -933,6 +942,42 @@ group("FSD architecture test reference", () => {
     );
     expect(stale.status).not.toBe(0);
     expect(stale.stderr).toContain('"src/pages/home/model/cart.ts → "@/pages/cart""');
+  });
+
+  test("fails on a module of shared on neither list, and on a listed one that no longer exists", () => {
+    const orders = { "src/shared/api/index.ts": 'export { orders } from "./orders";\n', "src/shared/api/orders.ts": "export const orders = 1;\n" };
+    const unlisted = runTest(fsdProject(orders));
+    expect(unlisted.status).not.toBe(0);
+    expect(unlisted.stderr).toContain("shared/api/orders is on neither SHARED_GENERIC nor SHARED_BUSINESS");
+
+    const stale = runTest(fsdProject({}, [], [...GENERIC, "config/env"], ["api/orders"]));
+    expect(stale.status).not.toBe(0);
+    expect(stale.stderr).toContain("SHARED_GENERIC lists shared/config/env, which no longer exists");
+    expect(stale.stderr).toContain("SHARED_BUSINESS lists shared/api/orders, which no longer exists");
+  });
+
+  test("passes business code in shared listed as debt in SHARED_BUSINESS, and fails on a module on both lists", () => {
+    const orders = { "src/shared/api/index.ts": 'export { orders } from "./orders";\n', "src/shared/api/orders.ts": "export const orders = 1;\n" };
+    expect(runTest(fsdProject(orders, [], GENERIC, ["api/orders"])).status).toBe(0);
+    const both = runTest(fsdProject(orders, [], [...GENERIC, "api/orders"], ["api/orders"]));
+    expect(both.status).not.toBe(0);
+    expect(both.stderr).toContain("shared/api/orders is on both SHARED_GENERIC and SHARED_BUSINESS");
+  });
+
+  test("takes a segment with only its public API as one module, each folder in a segment as one, and leaves out tests and hidden folders", () => {
+    const files = {
+      "src/shared/config/index.ts": "export const env = 1;\n",
+      "src/shared/i18n/index.ts": 'export { es } from "./es";\n',
+      "src/shared/i18n/es/index.ts": 'export { common as es } from "./common";\n',
+      "src/shared/i18n/es/common.ts": "export const common = {};\n",
+      "src/shared/lib/classes.test.ts": "export {};\n",
+      "src/shared/lib/__tests__/more.ts": "export {};\n",
+      "src/shared/.claude/.cc-writes/placeholder.ts": "export {};\n",
+      "src/shared/ui/.cache/build.ts": "export {};\n",
+    };
+    const listed = runTest(fsdProject(files, [], [...GENERIC, "config", "i18n/es"]));
+    expect(listed.stderr).toContain("5 pass");
+    expect(listed.status).toBe(0);
   });
 });
 

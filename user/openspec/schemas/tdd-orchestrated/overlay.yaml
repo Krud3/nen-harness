@@ -10,6 +10,13 @@ add:
     branch, the commits and the pull request carry the same ID. When OpenSpec
     is the project's backlog, leave the line out.
 
+    BASE. If this change starts from, and goes back to, a branch other than
+    the default branch, such as an integration branch for a migration, put
+    `Base: <branch>` on the next line, or on the first line without a
+    `Backlog:` line. The orchestrator branches the change from it and opens
+    the pull request into it. Without the line, the base is the default
+    branch.
+
   specs: |
     TESTS FIRST. A change made with this schema is built with TDD: each
     scenario becomes at least one automated test before the code exists. So:
@@ -68,18 +75,21 @@ replace:
           Needs `verify`.
         - `user`: done by the user, from the exact commands or steps the
           orchestrator gives. Needs `verify`.
-      - `model`: `haiku`, `sonnet`, `opus` or `fable`. Required on `tdd`, `infra`
-        and `docs` tasks. Pick the cheapest model you expect to pass the task's
-        check: `haiku` for mechanical work with exact instructions, `sonnet` for
-        product code with a clear spec, `opus` for security, money, concurrency,
-        data migrations, or design with several open options. `fable` only when
-        the user asks for it.
-      - `effort`: `low`, `medium`, `high`, `xhigh` or `max`. Required on the same
-        tasks. `low` for mechanical work, `medium` for logic with a clear spec,
-        `high` for the delicate cases above. `xhigh` and `max` only for new
-        integrations with a lot of uncertainty, or when the user asks. The
-        orchestrator shows every task's model and effort for approval before it
-        launches anything.
+      - `model`: optional, on `tdd`, `infra` and `docs` tasks. `haiku`,
+        `sonnet`, `opus` or `fable`: the model you suggest. The orchestrator
+        picks each task's model and effort when it launches it, and your
+        suggestion carries what you learned about the task while planning it.
+        Suggest the cheapest model you expect to pass the task's check: `haiku`
+        for mechanical work with exact instructions, `sonnet` for product code
+        with a clear spec, `opus` for security, money, concurrency, data
+        migrations, or design with several open options. `fable` only when the
+        user asks for it.
+      - `effort`: optional, on the same tasks. `low`, `medium`, `high`, `xhigh`
+        or `max`: the effort you suggest. `low` for mechanical work, `medium`
+        for logic with a clear spec, `high` for the delicate cases above.
+        `xhigh` and `max` only for new integrations with a lot of
+        uncertainty, or when the user asks. The orchestrator shows its picks
+        for approval before it launches anything.
       - `agent`: optional. A subagent the project defines for this kind of work,
         in `.claude/agents/`. Without it, a general-purpose subagent does the task.
       - `touches`: required on every type but `user`. Every file or glob the task
