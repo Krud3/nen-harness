@@ -155,6 +155,7 @@ The decisions behind each part are under **Settled in phase 4**, below.
 | 4 | Per-repo kit | A new project starts with its `CLAUDE.md`, settings, check script and git hooks | Done |
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | Done |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | Done |
+| 7 | Lessons from piti's FSD migration | The orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes have a path without OpenSpec, and the FSD template keeps business code out of shared | In progress |
 
 - Phases 1 to 4 are what a new project needs.
 - New hatsus come from work that keeps repeating, not from guessing in advance.
@@ -567,6 +568,19 @@ Settled in phase 6, from 2026-12-11:
   - A real run left `settings.json` equal to the base, and a second run had nothing to add. After `apt-get install bubblewrap socat nodejs`, the sandbox packages were in place, and Ubuntu's Node 18.19.1 was reported as older than 22.20.0. Ubuntu's `nodejs` package has no npm, and Node from nodejs.org or a version manager does.
   - The miss was in the prediction again: `apt-get install git` also installs `openssh-client`, which git recommends, so the report said no key, not that ssh was missing. The missing-ssh line is covered only by the unit tests.
   - The container and the image, which wasn't on the machine before, were removed afterwards.
+
+Settled in phase 7, from 2026-12-12:
+
+- **Where it comes from.** Feedback from moving piti's frontend to FSD on an integration branch, `integracion/fsd`, with `/nen:orchestrate`. The owner went through it on 2026-12-12 and kept five items: a base branch other than the default, a script for the change worktree, waiting for the pull request's CI, a path for small fixes without OpenSpec, and splitting shared into generic and business modules in the FSD template. They added a sixth: the orchestrator picks its subagents' models and efforts.
+- **Dropped,** by the owner on 2026-12-12:
+  - A trial move of one screen, with measurements, before an architecture migration. Whether to migrate is the developer's call: the kit keeps its criteria and adds no steps.
+  - A far-off timezone in the kit's `check.sh`, so date bugs fail every hour of the day. It's too particular, and a failing CI run already points to it.
+  - Checking that the CI job is a required check on the default branch. Each repo sets its own rules: [user/rules/git.md](user/rules/git.md) already only reports an unprotected branch and drafts the steps, and that stays a suggestion.
+- **Hidden folders.** The feedback asked the FSD template to skip hidden folders, such as the `.claude/.cc-writes` the sandbox leaves where a command runs. The kit's import reader already skips them, from plugin `0.8.0`. The bug was in piti's own test of shared's modules, which listed folders its own way, fixed in piti's `59cb023`; the split of shared that comes into the template brings the fix with it.
+- **Model and effort of each subagent.** The orchestrator picks them, as the owner chose on 2026-12-12 over dropping the tags from `tasks.md`, or keeping them binding:
+  - The `model` and `effort` tags stay in `tasks.md`, optional, as the planner's suggestion from when it understood the task. `plan.ts` no longer requires them, and still checks their values.
+  - The orchestrator picks both when it launches each task, from the suggestion, the task itself and how earlier tasks went, and may change a pick later without asking. It picks the reviewer's too.
+  - The plan the owner approves lists the picks, and `fable`, `xhigh` and `max` still wait for the owner's OK, under the cost rule in [user/rules/subagents.md](user/rules/subagents.md). That rule's first bullet changes to match.
 
 ## Docs
 

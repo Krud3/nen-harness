@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-11, with phase 6 closed, plugin `0.9.1` merged in pull request #35 and on WSL, and a new frontend's entry file left to each project. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-12, with phase 7 started from the feedback of piti's FSD migration, and its first decision settled. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -22,9 +22,15 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-11
 
 ## Next
 
-- Every phase in the README's roadmap is done: the owner closed phase 6 on 2026-12-11.
-- Nothing more is planned in this repo. What's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases". New hatsus come from work that keeps repeating, as the README says.
-- Start the next session here: ask the owner what comes next.
+- Phase 7 is in progress, on the `phase-7` branch: the decisions come one at a time, then one build plan and one trial on a throwaway repo, as in phase 6.
+- Outside phase 7, what's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases".
+
+## Phase 7, lessons from piti's FSD migration, started on 2026-12-12
+
+- Done when the orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes have a path without OpenSpec, and the FSD template keeps business code out of shared. Every decision is in the README under "Settled in phase 7".
+- The order, proposed on 2026-12-12: model and effort; the base branch and a script for the change worktree; waiting for CI; small fixes without OpenSpec; the split of shared in the FSD template.
+- Settled on 2026-12-12: the owner's triage of the feedback, with three items dropped, and the first decision, that the orchestrator picks each subagent's model and effort, with the tags as suggestions.
+- Next: the base branch and the worktree script.
 
 ## Phase 6, new machine, closed on 2026-12-11
 
