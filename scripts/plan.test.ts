@@ -111,8 +111,15 @@ group("parseTasks", () => {
   });
 
   test("needs a known type", () => {
-    expect(one({ touches: "a", after: "—" })).toContain("1.1 needs a type: tdd, infra, docs, integration or user.");
-    expect(one({ type: "test", touches: "a", after: "—" })[0]).toContain('has type "test"');
+    expect(one({ touches: "a", after: "—" })).toContain("1.1 needs a type: tdd, test, infra, docs, integration or user.");
+    expect(one({ type: "chore", touches: "a", after: "—" })[0]).toContain('has type "chore"; use tdd, test, infra, docs, integration or user.');
+  });
+
+  test("takes test tasks, run by a subagent, with scenarios and touches that are all test files", () => {
+    expect(one({ type: "test", model: "sonnet", effort: "low", agent: "backend", touches: "supabase/functions/tests/**, src/a.test.ts", after: "—", scenarios: "c › s" })).toEqual([]);
+    expect(one({ type: "test", touches: "src/a.test.ts", after: "—" })[0]).toContain("is a test task, so it needs scenarios");
+    const outside = one({ type: "test", touches: "src/a.test.ts, src/a.ts, config.json", after: "—", scenarios: "c › s" });
+    expect(outside).toEqual(['1.1 is a test task, so it touches only test files; "src/a.ts" and "config.json" aren\'t.']);
   });
 
   test("takes model and effort as optional suggestions on tasks a subagent runs, with known values", () => {
@@ -452,9 +459,15 @@ group("findUntested", () => {
     expect(findUntested(root, tasks).untested).toEqual([{ task: "1.1", scenario: "auth › Wrong password" }]);
   });
 
-  test("checks only the tasks asked for, and only tdd tasks", () => {
+  test("checks only the tasks asked for, and not infra tasks", () => {
     const root = project({ "src/x.test.ts": "" });
     expect(findUntested(root, tasks, ["1.2", "1.3"]).untested).toEqual([{ task: "1.2", scenario: "auth › Locked account" }]);
+  });
+
+  test("checks test tasks like tdd tasks", () => {
+    const root = project({ "tests/mcp.test.ts": 'test("Lists receipts", () => {});' });
+    const tested = [task("2.1", { type: "test", scenarios: ["mcp › Lists receipts", "mcp › Reads a receipt"] })];
+    expect(findUntested(root, tested).untested).toEqual([{ task: "2.1", scenario: "mcp › Reads a receipt" }]);
   });
 });
 
@@ -519,6 +532,11 @@ group("taskScope", () => {
   test("doesn't ask other task types for a test commit", () => {
     const root = changeWithTask([["chore(demo): config", { "config.json": "{}" }]]);
     expect(taskScope(root, task("1.1", { type: "infra", touches: ["config.json"] }), "task")).toMatchObject({ outside: [], testsFirst: null });
+  });
+
+  test("doesn't ask a test task for a test commit before code it doesn't write", () => {
+    const root = changeWithTask([["test(demo): cover the receipts across the MCP", { "tests/mcp.test.ts": "t" }]]);
+    expect(taskScope(root, task("1.1", { type: "test", touches: ["tests/**"] }), "task")).toMatchObject({ outside: [], testsFirst: null });
   });
 });
 
