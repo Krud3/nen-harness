@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-12, after phase 7 closed, with its work in plugin `0.10.0` and the harness audit of `/nen:orchestrate` in `0.11.0`, and again the same day after phase 8's items 1 to 4 merged, in plugins `0.11.2` to `0.11.4`. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-12, after phase 7 closed, with its work in plugin `0.10.0` and the harness audit of `/nen:orchestrate` in `0.11.0`, and again the same day after phase 8's items 1 to 4 merged, in plugins `0.11.2` to `0.11.4`, and with item 6 built in `0.12.0`. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -26,7 +26,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 - The harness audit of `/nen:orchestrate`, plugin `0.11.0`, merged in pull request #38 on 2026-12-12, and WSL has it since the same day. In [phase 7's decisions](decisions/phase-7.md), under "Harness audit". Its two trials cost $4.58. Left for real runs, from the tokens and time each pull request's body now lists: whether the orchestrator does a tiny `docs` or `infra` task itself under an OK that leaves the picks to it, since both trials approved the suggested picks and it followed them; the effort each kind of task needs on Claude Opus 5.5 and Claude Sonnet 5.5; and whether two rounds of CI fixes are enough. Phase 8's item 5 found that those token counts cover only each subagent's final request.
 - From the `/claude-api prompt-audit` of 2026-12-12, waiting on the owner's pick: in `CLAUDE.md`, drop the dates from the line on Codex, OpenCode and Gemini CLI and from the line on `skill-creator`, and narrow the approval rule in "How to work here" to designs not agreed yet; in [user/rules/asking.md](../user/rules/asking.md), narrow "a conclusion that depends on interpretation" to one later work builds on; and move the closed phases 4 to 6 out of this file, leaving their history in [docs/decisions/](decisions/).
 - Outside phase 8, what's open waits on the owner: the work in gestion-emhm and piti, under phase 5 below, and the items under "Carried to later phases".
-- Phase 8, from piti's `adjuntar-facturas` run, below: items 1 to 4 are built and on WSL, in plugin `0.11.4`. Items 5 and 6 wait on the owner's OK for their design, and a trial of `/nen:orchestrate` is proposed once item 6 is built.
+- Phase 8, from piti's `adjuntar-facturas` run, below: items 1 to 4 are built and on WSL, in plugin `0.11.4`. Item 6 is built in `0.12.0`, in a pull request waiting on the owner. Item 5 waits on the owner's OK for its design, and a trial of `/nen:orchestrate` is proposed now that item 6 is built.
 
 ## Phase 8, lessons from piti's adjuntar-facturas run, from 2026-12-12
 
@@ -36,10 +36,9 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
   - Plugin `0.11.3`, pull request #44, item 2: when a wave closes, the orchestrator also runs the tests related to the files the wave changed, with the runner's own mode where it has one, such as Jest's `--findRelatedTests`.
   - Plugin `0.11.4`, pull request #45, items 3 and 4: every commit after a task's test commit leaves its tests passing; a task that changes a shared factory or a result's shape lists the tests that compare it; sample texts in a design come from the project's formatters; and a new task type, `test`, for tests of behavior earlier tasks built, with no red to prove.
 - On WSL since 2026-12-12: plugin `0.11.4`, and both schemas rebuilt by `bun scripts/apply.ts` from the main checkout after #45 merged; both pass `openspec schema validate`. 349 tests across `scripts/`.
-- No trial has run `/nen:orchestrate` with `0.11.3` or `0.11.4`, which changed its skill, its task guide and its reviewer. Proposed: one trial on a throwaway repo once item 6 is built, covering items 2, 3, 4 and 6 together.
-- Waiting on the owner's OK for their design:
-  - **5. Real usage in the pull request.** One choice is open: read each subagent's transcript, whose format isn't documented, with a script that fails loudly when it changes; or OpenTelemetry's token counters, documented but needing a collector, which WSL doesn't run.
-  - **6. One script for the merge steps.** The steps it runs and where it stops for the orchestrator's judgment are in [phase 8's decisions](decisions/phase-8.md); its commands, and how the steps split among them, are open.
+- Item 6 is built in plugin `0.12.0`, from the design the owner approved on 2026-12-12: [skills/orchestrate/merge.ts](../skills/orchestrate/merge.ts), with `prove`, `merge` and `done`, which step 5 of the skill now runs. 375 tests across `scripts/`. After the merge, WSL gets it with `claude plugin update nen@nen-harness`, outside the sandbox.
+- No trial has run `/nen:orchestrate` with `0.11.3` to `0.12.0`, which changed its skill, its task guide, its reviewer and its merge steps. Proposed: one trial on a throwaway repo, covering items 2, 3, 4 and 6 together, waiting on the owner's OK.
+- Waiting on the owner's OK for its design: **5. Real usage in the pull request.** One choice is open: read each subagent's transcript, whose format isn't documented, with a script that fails loudly when it changes; or OpenTelemetry's token counters, documented but needing a collector, which WSL doesn't run.
 
 ## Phase 7, lessons from piti's FSD migration, closed on 2026-12-12
 
