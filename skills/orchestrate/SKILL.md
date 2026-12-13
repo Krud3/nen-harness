@@ -6,6 +6,7 @@ allowed-tools:
   - Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/worktree.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/merge.ts" *)
+  - Bash(bun "${CLAUDE_SKILL_DIR}/usage.ts" *)
 ---
 
 # Orchestrate an OpenSpec change
@@ -29,6 +30,8 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 - `prove --task <id> --branch <branch> --test "<command>" [--commit <hash>]`: for a `tdd` task, checks the branch's scope, checks out its test commit detached, runs the test command, and goes back to the change branch, even when the command can't run. It stops when the scope fails or the tests pass at the test commit. `--commit` proves another test commit on the branch, such as a review fix's.
 - `merge --task <id> --branch <branch> [--test "<command>"]`: checks the scope again, merges with `--no-ff`, the task's message and its footers, and runs the task's tests. On a conflict it aborts the merge and lists the files. A `tdd` or `test` task needs `--test`.
 - `done --task <ids> [--branch <branches>]`: marks the tasks done in `tasks.md` and commits that file alone, then removes each branch's worktree and the branch, never forcing either. It leaves a branch that isn't merged, and a worktree with changes, and says so. Run it outside the sandbox.
+
+**Usage.** `bun "${CLAUDE_SKILL_DIR}/usage.ts" --session ${CLAUDE_SESSION_ID}` sums the tokens of this session and of every subagent it launched, from the transcripts Claude Code keeps, and prints a Markdown table: your row, a row for each subagent under the description it was launched with, and the totals by model. A subagent's notification reports only its last request, its context size at the end, so it can't show what a pick cost; the table can, which is what lets picks be compared across changes. The transcripts' format isn't documented, so the script exits 2 and names the line when it can't read one, instead of printing a wrong sum.
 
 ## Fixed rules
 
@@ -82,6 +85,7 @@ Repeat until only the final verification is left.
    - `subagent_type`: the task's `agent` tag, or `general-purpose`. If the tag names an agent the project doesn't have, ask the owner.
    - `model` and `effort`: your pick for the task.
    - `isolation`: `"worktree"`.
+   - `description`: `Task <id>` and a few words, such as `Task 1.2 summary day`, and `Review task <id>` for a review, so the usage table's rows name their tasks.
    - `prompt`: the task brief below.
    Then tell the owner what's running and stay available. Don't poll: each subagent's notification brings you back.
 5. **When a subagent finishes**, take the finished tasks in id order. `merge.ts` runs the steps that need no judgment and stops where yours is needed; what it prints is what you judge.
@@ -110,6 +114,7 @@ Repeat until only the final verification is left.
 - For each leftover task worktree in `git worktree list`: if its branch has the task's commits and `merge.ts prove` passes, or `plan.ts scope` for a task with no red to prove, carry on from the review.
 - Otherwise remove it and launch the task again.
 - A task already merged into the change but not marked done stopped before its `after-task` steps: run its tests and those steps, then `merge.ts done` for it.
+- The usage table reads only the sessions in its command. When this session picks up a run an earlier one started, add that session's id if you know it, separated by a comma, or say in the body that the table leaves the earlier part out.
 
 ## 4. Finish
 
@@ -122,7 +127,7 @@ Repeat until only the final verification is left.
 5. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. OpenSpec's CLI itself points agents to the skill for archiving.
 6. Push the change branch, `git push origin <change branch>`, and open a pull request into the base, `gh pr create --base <base>`, after the default-branch check the git rules ask for. Without a hosting service, such as a local `origin`, there's no pull request: say so.
    - The title is a conventional commit.
-   - The body has the change, its backlog ID and its base, the tasks with the model and effort each ran at and the tokens and time each subagent's notification reported, relaunches and reviews included, so picks can be compared across changes, the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
+   - The body has the change, its backlog ID and its base, the tasks with the model and effort each ran at and the time each subagent's notification reported, relaunches and reviews included, and `usage.ts`'s table, run right before you open the pull request, so picks can be compared across changes. Without a pull request, give the owner the table in your report. If `usage.ts` exits 2, leave the table out and say why. Then the reviews' minor findings, what the layers' steps changed, such as docs, the scenarios checked by hand, and the tests run.
    - It also says whether merging deploys. Take that from the project's `CLAUDE.md` or docs, and ask the owner if they don't say.
 7. **Wait for CI.** The local check ran on one machine, in one time zone, in one go, so failures that depend on the runner or the hour show up only in CI. Tell the owner the pull request is open and its checks are running. Then run `gh pr checks <pr> --watch --fail-fast` in the background: its exit brings you back, so there's nothing to poll. Right after the pull request opens, gh may say that no checks were reported, even with `--watch`, because GitHub hasn't registered them yet. If the repo has a workflow that runs on pull requests, run the same command in the background after `sleep 30`, up to three times. If it still has no checks, or the repo has no such workflow, say so and go on.
    - **A failed check.** `gh pr checks <pr> --json name,state,link` gives each check's link. For a GitHub Actions job, the run's id is in that link: read `gh run view <run id> --log-failed`, and run the failing test in the change worktree.
