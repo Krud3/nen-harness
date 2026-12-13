@@ -36,8 +36,19 @@ A test is worth keeping when it would catch the bug and survive the next refacto
 
 Rules:
 - Never edit a test just to make it pass. If a test was wrong, fix it, show the red again, and say so in your report.
+- Every commit after the test commit leaves the tests in your `touches` passing, the older ones too, so the reviewer, and a later `git bisect`, can stop at any of them. When your change rightly changes what an older test expects, such as a new field in a result it compares, update that test in the same commit.
 - Leave no test skipped or disabled.
 - Cover your scenarios, no more: what the specs don't ask for isn't built.
+
+## A test task
+
+The behavior you test exists already: earlier tasks built it, and your tests cover what none of them could test alone. So there's no red phase, and your tests should pass.
+
+1. Write the tests for your task's `scenarios`: at least one per scenario, with the scenario's exact name in the test's name. The rules above on what makes a test worth keeping apply.
+2. Run them. A test that passes from its first run may test nothing: break its expected value once, see it fail, and put it back. Keep the command and the run.
+3. Commit: `test(<change>): <what it tests>`. Every commit in a test task holds only tests, with their fixtures and helpers.
+
+If a test fails, it may have found a bug in an earlier task. Don't change code to make it pass: your `touches` are test files. Report it as blocked, with the command, the failure and what you think is wrong.
 
 ## An infra or docs task
 
@@ -54,6 +65,7 @@ There's no red phase. Make the change, run the task's `verify`, and keep the com
 - Your worktree's path and branch: the output of `pwd` and `git branch --show-current`.
 - Your commits in order, with short hash and subject.
 - In a tdd task: the red, with the command and an excerpt of the failure; the green, with the command and a summary of the run; and the exact command that runs your task's tests.
+- In a test task: the exact command that runs your task's tests, a summary of the run, and how you saw each test fail.
 - In an infra or docs task: the `verify` you ran, and its result.
 - For each architecture test the project has: its command and result, and anything it lists outside your `touches`, or that your task changes no file under its rule's `paths`.
 - The files you created or changed.

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 
-export const TYPES = ["tdd", "infra", "docs", "integration", "user"] as const;
+export const TYPES = ["tdd", "test", "infra", "docs", "integration", "user"] as const;
 export const MODELS = ["haiku", "sonnet", "opus", "fable"] as const;
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export const DEFAULT_MAX = 3;
@@ -13,7 +13,7 @@ const USAGE = `Usage: bun plan.ts <check|ready|untested|scope> <change> [options
             every scenario in the change's specs is covered by a task. Print
             the waves, with the model and effort each task suggests.
   ready     Print the tasks that can start now, given the ones running.
-  untested  Print the scenarios of tdd tasks that no test names yet.
+  untested  Print the scenarios of tdd and test tasks that no test names yet.
   scope     Check a task's branch against the change: the files it changed
             that its touches don't cover, and, for a tdd task, that its first
             commit is the test commit. Run it from the change's worktree.
@@ -28,9 +28,11 @@ Options:
   --json           Print JSON.`;
 
 const TAGS = ["type", "model", "effort", "agent", "touches", "resources", "after", "scenarios", "verify"];
-const SUBAGENT_TYPES: string[] = ["tdd", "infra", "docs"];
+const SUBAGENT_TYPES: string[] = ["tdd", "test", "infra", "docs"];
+const TESTED_TYPES: string[] = ["tdd", "test"];
 const NEEDS_VERIFY: string[] = ["infra", "docs", "integration", "user"];
 const NONE = new Set(["—", "-"]);
+const TYPE_LIST = `${TYPES.slice(0, -1).join(", ")} or ${TYPES[TYPES.length - 1]}`;
 const APPROVE_MODELS = new Set(["fable"]);
 const APPROVE_EFFORTS = new Set(["xhigh", "max"]);
 const FULL_CHECK = "scripts/check.sh";
@@ -86,8 +88,8 @@ function readTags(draft: Draft, problems: Problem[]): Task {
   const isNone = (name: string) => NONE.has(tag(name)?.value ?? "");
 
   const type = tag("type");
-  if (type === undefined) problem("needs a type: tdd, infra, docs, integration or user.");
-  else if (!(TYPES as readonly string[]).includes(type.value)) problem(`has type "${type.value}"; use tdd, infra, docs, integration or user.`, type.line);
+  if (type === undefined) problem(`needs a type: ${TYPE_LIST}.`);
+  else if (!(TYPES as readonly string[]).includes(type.value)) problem(`has type "${type.value}"; use ${TYPE_LIST}.`, type.line);
   else task.type = type.value as TaskType;
 
   for (const [name, allowed] of [
@@ -119,6 +121,12 @@ function readTags(draft: Draft, problems: Problem[]): Task {
     if (task.type !== "integration" && task.type !== "user") problem("touches nothing; only an integration task can, such as the final verification.", touches.line);
   } else {
     task.touches = splitList(touches.value, ",").map(normalizePath);
+    const notTests = task.type === "test" ? task.touches.filter((path) => !isTestPath(path)) : [];
+    if (notTests.length > 0) {
+      const quoted = notTests.map((path) => `"${path}"`);
+      const list = quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(", ")} and ${quoted[quoted.length - 1]}`;
+      problem(`is a test task, so it touches only test files; ${list} ${notTests.length === 1 ? "isn't" : "aren't"}.`, touches.line);
+    }
   }
 
   const resources = tag("resources");
@@ -130,7 +138,7 @@ function readTags(draft: Draft, problems: Problem[]): Task {
 
   const scenarios = tag("scenarios");
   if (scenarios === undefined || scenarios.value === "") {
-    if (task.type === "tdd") problem("is a tdd task, so it needs scenarios: capability › scenario name, separated by ;.");
+    if (task.type !== undefined && TESTED_TYPES.includes(task.type)) problem(`is a ${task.type} task, so it needs scenarios: capability › scenario name, separated by ;.`);
   } else {
     for (const item of splitList(scenarios.value, ";")) {
       const parts = item.split("›");
@@ -450,7 +458,7 @@ export function findUntested(root: string, tasks: Task[], only: string[] = []): 
   const texts = files.map((path) => readFileSync(join(root, path), "utf8").toLowerCase());
   const untested: Untested[] = [];
   for (const task of tasks) {
-    if (task.type !== "tdd" || (only.length > 0 && !only.includes(task.id))) continue;
+    if (task.type === undefined || !TESTED_TYPES.includes(task.type) || (only.length > 0 && !only.includes(task.id))) continue;
     for (const scenario of task.scenarios) {
       const name = scenario.slice(scenario.indexOf("›") + 1).trim().toLowerCase();
       if (!texts.some((text) => text.includes(name))) untested.push({ task: task.id, scenario });
@@ -598,7 +606,7 @@ function main(): number {
     }
     const { files, untested } = findUntested(args.root, tasks, args.only);
     if (args.json) console.log(JSON.stringify({ testFiles: files, untested }, null, 2));
-    else if (untested.length === 0) console.log(`Every scenario of these tdd tasks is named in a test, across ${files} test files.`);
+    else if (untested.length === 0) console.log(`Every scenario of these tdd and test tasks is named in a test, across ${files} test files.`);
     else {
       console.log(`Scenarios no test names yet, across ${files} test files:`);
       for (const item of untested) console.log(`  ${item.task}: ${item.scenario}`);

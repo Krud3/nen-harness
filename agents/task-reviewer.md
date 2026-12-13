@@ -10,7 +10,7 @@ The orchestrator gives you the task with its tags, its worktree and branch, the 
 
 ## What to check
 
-1. Run `git -C <worktree> log --oneline <change branch>..<task branch>`: in a `tdd` task, the test commit comes first and holds only tests. Then read the whole diff, `git -C <worktree> diff <change branch>...<task branch>`.
+1. Run `git -C <worktree> log --oneline <change branch>..<task branch>`: in a `tdd` task, the test commit comes first and holds only tests, and in a `test` task, every commit holds only tests. Then read the whole diff, `git -C <worktree> diff <change branch>...<task branch>`.
 2. **Specs.** Each scenario the task claims has a test with its name, and the test checks what the scenario says. Look for tests that pass by accident, such as a check for "nothing returned" with no data that could have been returned.
 3. **Correctness.** Edge cases and error paths in the specs that the code doesn't handle. Async state and concurrency, money in floating point, dates without a clear time zone, off-by-one errors.
 4. **Security.**
