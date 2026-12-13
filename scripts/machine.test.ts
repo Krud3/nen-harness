@@ -2,8 +2,8 @@ import { afterAll, describe as group, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { CONTEXT7_CONNECTED, FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, fakeClaude, writeTools } from "./fake-tools.ts";
-import { checkMachine, inventory, type Setup } from "./machine.ts";
+import { CONTEXT7_CONNECTED, FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, fakeAgy, fakeClaude, writeTools } from "./fake-tools.ts";
+import { antigravityInventory, checkAntigravity, checkMachine, inventory, type AntigravitySetup, type Setup } from "./machine.ts";
 
 const made: string[] = [];
 afterAll(() => {
@@ -274,6 +274,72 @@ group("inventory", () => {
       `${managed}/managed-settings.d/10-telemetry.json, managed settings, which take precedence over yours`,
       `${managed}/managed-mcp.json, managed MCP servers`,
       `${managed}/CLAUDE.md, managed instructions that load in every session`,
+    ]);
+  });
+});
+
+const INSTALL_NEN = "agy plugin install https://github.com/Krud3/nen-harness";
+const checkAgy = (agy: string | undefined, pluginVersion: string | undefined = "0.1.0") =>
+  checkAntigravity({ PATH: bin({ agy }), HOME: temp("machine-home-") }, pluginVersion);
+
+group("checkAntigravity", () => {
+  test("a machine without agy has nothing to check", () => {
+    expect(checkAgy(undefined)).toBeUndefined();
+  });
+
+  test("agy with the repo's version of the nen plugin has both in place", () => {
+    expect(checkAgy(fakeAgy())).toEqual({ present: ["Antigravity CLI 1.5.30", "Antigravity: the nen plugin, 0.1.0"], todo: [], kept: [] });
+  });
+
+  test("without the nen plugin it gives the install command", () => {
+    expect(checkAgy(fakeAgy([]))?.todo).toEqual([`Antigravity: the nen plugin isn't installed. Install it: ${INSTALL_NEN}`]);
+  });
+
+  test("an older copy of the nen plugin is named next to the repo's version", () => {
+    expect(checkAgy(fakeAgy(), "0.2.0")?.todo).toEqual([
+      `Antigravity: the nen plugin is 0.1.0 and this repo has 0.2.0. Antigravity keeps its own copy of a plugin: bring it up to date with ${INSTALL_NEN}`,
+    ]);
+  });
+
+  test("a disabled nen plugin is left for the owner to enable", () => {
+    const report = checkAgy(fakeAgy([{ name: "nen", enabled: false, version: "0.1.0" }]));
+    expect(report?.todo).toEqual(["Antigravity: the nen plugin is disabled. Enable it: agy plugin enable nen"]);
+  });
+
+  test("lists the machine's other plugins as kept", () => {
+    const report = checkAgy(fakeAgy([{ name: "nen", enabled: true, version: "0.1.0" }, { name: "firebase", enabled: true }, { name: "old", enabled: false }]));
+    expect(report?.kept).toEqual(["Antigravity plugin firebase, enabled", "Antigravity plugin old, disabled"]);
+  });
+
+  test("a plugin list that fails or isn't a list is reported with the command", () => {
+    expect(checkAgy(fakeAgy("echo boom >&2; exit 3"))?.todo).toEqual(['Antigravity: its plugins are unknown: "agy plugin list --json" failed: boom']);
+    expect(checkAgy(fakeAgy("echo not-json"))?.todo).toEqual(['Antigravity: its plugins are unknown: "agy plugin list --json" failed: not-json']);
+  });
+});
+
+function antigravitySetup(overrides: Partial<AntigravitySetup> = {}): AntigravitySetup {
+  const home = temp("antigravity-home-");
+  return { home, gemini: join(home, ".gemini"), rulesDir: "/repo/user/rules", base: { permissions: { allow: ["command(nproc)"] } }, settings: {}, ...overrides };
+}
+
+group("antigravityInventory", () => {
+  test("a machine with nothing of its own has nothing to list", () => {
+    expect(antigravityInventory(antigravitySetup(), { entries: [{ path: "/repo/user/rules" }] })).toEqual([]);
+  });
+
+  test("lists the instructions and rules that load next to nen's, and the allow rules outside the base", () => {
+    const at = antigravitySetup({ settings: { permissions: { allow: ["command(nproc)", "command(ls)"] } } });
+    write(join(at.gemini, "GEMINI.md"), "# Mine\n");
+    write(join(at.gemini, "config", "AGENTS.md"), "# Mine\n");
+    write(join(at.gemini, "config", "rules", "style.md"), "---\ntrigger: always_on\n---\n");
+    write(join(at.gemini, "config", "rules", "notes.txt"), "not a rule\n");
+    const manifest = { entries: [{ path: "/repo/user/rules" }, { path: join(at.home, "work", "rules") }] };
+    expect(antigravityInventory(at, manifest)).toEqual([
+      "~/.gemini/GEMINI.md, which loads in every session next to nen's rules: check that they agree",
+      "~/.gemini/config/AGENTS.md, which loads in every session next to nen's rules: check that they agree",
+      "~/.gemini/config/rules/style.md, which loads next to nen's rules: check that they agree",
+      "~/.gemini/config/rules.json: ~/work/rules, rules that load next to nen's: check that they agree",
+      '! ~/.gemini/antigravity-cli/settings.json: permissions.allow "command(ls)" isn\'t in the base. bun scripts/apply.ts prune takes it out',
     ]);
   });
 });

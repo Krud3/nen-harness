@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Docs and library knowledge
 
 - Before using or describing a library, framework, CLI or service API, check its current

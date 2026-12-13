@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Git and what leaves the machine
 
 - Work happens in a worktree under `.claude/worktrees/`, a single session

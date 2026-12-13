@@ -19,17 +19,19 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import {
+  antigravityDenyCovers,
   applyBase,
   describe,
   equal,
   isObject,
   parseEntries,
   removeApplied,
+  type Covers,
   type Entry,
   type Json,
   type JsonObject,
 } from "./settings-merge.ts";
-import { checkMachine, homeRelative, inventory } from "./machine.ts";
+import { antigravityInventory, checkAntigravity, checkMachine, homeRelative, inventory } from "./machine.ts";
 import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
@@ -43,12 +45,18 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
              OpenSpec's own schema, install OpenSpec's skills for Claude Code
              when they're missing, and create <cache>/nen/heavy.lock. Then
              report it, with what the machine has of its own (the default).
+             Where Antigravity's CLI, agy, is installed, also list the
+             harness rules in ~/.gemini/config/rules.json, merge
+             user/antigravity/settings.json into
+             ~/.gemini/antigravity-cli/settings.json, and say whether
+             Antigravity has the nen plugin.
   prune      Do what apply does, then take every rule that isn't in the base
-             out of permissions.allow, ask and deny. Only the backup brings
-             them back.
+             out of permissions.allow, ask and deny, in Claude Code's
+             settings and in Antigravity's. Only the backup brings them back.
   remove     Delete that link, only if it points to this repo, take out the
              settings apply added, only where they still hold its value, and
              delete the schemas apply built, unless they changed since.
+             The same for what apply added to Antigravity's two files.
              OpenSpec's skills and the lock stay.
   --dry-run  Print what would happen and change nothing.
 
@@ -279,21 +287,27 @@ function writeRecord(recordPath: string, entries: Entry[]): void {
 const shown = (entries: Entry[]) => entries.filter((entry) => entry.kind !== "container").map(describe);
 
 type Merged = { notes: string[]; base?: JsonObject; settings?: JsonObject };
+type MergeTarget = { what: string; noun: string; base: JsonObject; path: string; recordPath: string; covers?: Covers };
+
+function readBase(path: string): JsonObject | null {
+  const base = readJsonObject(path, "the harness base");
+  if (base === undefined) stop(`the harness base ${path} is missing.`);
+  return base ?? null;
+}
 
 function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string, report: Report): Merged {
-  const basePath = join(repo, "user", "settings.json");
-  const settingsPath = join(config, "settings.json");
-  const recordPath = join(config, RECORD_FILE);
-  const file = tilde(settingsPath);
+  const base = readBase(join(repo, "user", "settings.json"));
+  if (base === null) return { notes: [] };
+  const target = { what: "the settings file", noun: "settings", base, path: join(config, "settings.json"), recordPath: join(config, RECORD_FILE) };
+  return mergeFile(mode, dryRun, target, report);
+}
 
-  const base = readJsonObject(basePath, "the harness base");
-  if (base === undefined) {
-    stop(`the harness base ${basePath} is missing.`);
-    return { notes: [] };
-  }
-  const current = readJsonObject(settingsPath, "the settings file");
+function mergeFile(mode: Mode, dryRun: boolean, target: MergeTarget, report: Report): Merged {
+  const { base, path: settingsPath, recordPath } = target;
+  const file = tilde(settingsPath);
+  const current = readJsonObject(settingsPath, target.what);
   const previous = readRecord(recordPath);
-  if (base === null || current === null || previous === null) return { notes: [] };
+  if (current === null || previous === null) return { notes: [] };
   const settings = current ?? {};
 
   if (mode === "remove") {
@@ -311,7 +325,7 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
     return { notes: [] };
   }
 
-  const result = applyBase(settings, base, previous, { prune: mode === "prune" });
+  const result = applyBase(settings, base, previous, { prune: mode === "prune", covers: target.covers });
   const settingsChanged = current === undefined || !equal(result.settings, settings);
   const recordChanged = !equal(result.record, previous);
 
@@ -334,7 +348,67 @@ function mergeSettings(mode: Mode, dryRun: boolean, repo: string, config: string
   if (dryRun) return merged;
   if (settingsChanged) writeSettings(settingsPath, result.settings);
   writeRecord(recordPath, result.record);
-  return settingsChanged && current !== undefined ? { ...merged, notes: [`Backup of the previous settings: ${file}${BACKUP_SUFFIX}`] } : merged;
+  return settingsChanged && current !== undefined ? { ...merged, notes: [`Backup of the previous ${target.noun}: ${file}${BACKUP_SUFFIX}`] } : merged;
+}
+
+const antigravityFiles = (gemini: string) => ({
+  rules: join(gemini, "config", "rules.json"),
+  rulesRecord: join(gemini, "config", RECORD_FILE),
+  settings: join(gemini, "antigravity-cli", "settings.json"),
+  settingsRecord: join(gemini, "antigravity-cli", RECORD_FILE),
+});
+
+function antigravityFolder(mode: Mode): string | undefined {
+  const gemini = join(homedir(), ".gemini");
+  if (Bun.which("agy") !== null) return gemini;
+  const files = antigravityFiles(gemini);
+  return mode === "remove" && (existsSync(files.rulesRecord) || existsSync(files.settingsRecord)) ? gemini : undefined;
+}
+
+function antigravityPluginVersion(repo: string): string | undefined {
+  const manifest = readJsonObject(join(repo, ".antigravity-plugin", "plugin.json"), "Antigravity's plugin manifest");
+  return manifest && typeof manifest.version === "string" ? manifest.version : undefined;
+}
+
+function expandHome(value: Json, home: string): Json {
+  if (typeof value === "string") return value.replace(/\(~(?=[/)])/, `(${home}`);
+  if (Array.isArray(value)) return value.map((item) => expandHome(item, home));
+  return isObject(value) ? expandHomeIn(value, home) : value;
+}
+
+function expandHomeIn(base: JsonObject, home: string): JsonObject {
+  return Object.fromEntries(Object.entries(base).map(([key, item]) => [key, expandHome(item, home)]));
+}
+
+function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, report: Report): string[] {
+  const files = antigravityFiles(gemini);
+  const rulesDir = join(repo, "user", "rules");
+  const rules = mergeFile(
+    mode,
+    dryRun,
+    { what: "Antigravity's rules manifest", noun: "rules manifest", base: { entries: [{ path: rulesDir }] }, path: files.rules, recordPath: files.rulesRecord },
+    report,
+  );
+  const base = readBase(join(repo, "user", "antigravity", "settings.json"));
+  if (base === null) return rules.notes;
+  const settings = mergeFile(
+    mode,
+    dryRun,
+    {
+      what: "Antigravity's settings file",
+      noun: "settings",
+      base: expandHomeIn(base, homedir()),
+      path: files.settings,
+      recordPath: files.settingsRecord,
+      covers: antigravityDenyCovers,
+    },
+    report,
+  );
+  if (rules.settings && settings.base && settings.settings) {
+    const setup = { home: homedir(), gemini, rulesDir, base: settings.base, settings: settings.settings };
+    report.kept.push(...antigravityInventory(setup, rules.settings));
+  }
+  return [...rules.notes, ...settings.notes];
 }
 
 function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report): void {
@@ -470,7 +544,7 @@ const MANAGED_DIR = "/etc/claude-code";
 
 function nenNames(repo: string): { skills: string[]; agents: string[] } {
   const skillsDir = join(repo, "skills");
-  const agentsDir = join(repo, "agents");
+  const agentsDir = join(repo, "agents", "claude");
   return {
     skills: existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => existsSync(join(skillsDir, name, "SKILL.md"))) : [],
     agents: existsSync(agentsDir) ? readdirSync(agentsDir).filter((name) => name.endsWith(".md")).map((name) => name.slice(0, -".md".length)) : [],
@@ -492,11 +566,15 @@ function main(): void {
   const repo = resolve(import.meta.dir, "..");
   const config = configDir();
   const report = emptyReport();
+  const gemini = antigravityFolder(args.mode);
   console.log(`Config folder: ${tilde(config)}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
+  if (gemini) console.log(`Antigravity's folder: ${tilde(gemini)}`);
   const tools = args.mode === "remove" ? undefined : checkMachine(process.env);
-  if (tools) {
-    report.present.push(...tools.present);
-    report.todo.push(...tools.todo);
+  const antigravityTools = gemini && args.mode !== "remove" ? checkAntigravity(process.env, antigravityPluginVersion(repo)) : undefined;
+  for (const found of [tools, antigravityTools]) {
+    if (found === undefined) continue;
+    report.present.push(...found.present);
+    report.todo.push(...found.todo);
   }
   if (!linkRules(args.mode, args.dryRun, repo, config, report)) {
     printReport(report, args.dryRun);
@@ -510,8 +588,10 @@ function main(): void {
     const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo) };
     report.kept.push(...inventory(setup, process.env, tools.servers));
   }
+  const antigravityNotes = gemini ? antigravity(args.mode, args.dryRun, repo, gemini, report) : [];
+  if (antigravityTools) report.kept.push(...antigravityTools.kept);
   printReport(report, args.dryRun);
-  for (const note of merged.notes) console.log(`\n${note}`);
+  for (const note of [...merged.notes, ...antigravityNotes]) console.log(`\n${note}`);
 }
 
 main();

@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Code and design
 
 - Extend what already exists instead of copying something similar: one form for create and

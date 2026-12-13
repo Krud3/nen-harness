@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "command(openspec list)",
+      "command(openspec status)",
+      "command(openspec instructions)",
+      "command(openspec validate)",
+      "command(openspec show)",
+      "command(openspec schemas)",
+      "command(openspec templates)",
+      "command(python3 -m json.tool)",
+      "command(gh issue view)",
+      "command(gh issue list)",
+      "command(gh pr view)",
+      "command(gh pr list)",
+      "command(gh pr diff)",
+      "command(gh pr checks)",
+      "command(gh run list)",
+      "command(gh run view)",
+      "command(gh repo view)",
+      "command(gh ruleset check)",
+      "command(gh ruleset list)",
+      "command(gh ruleset view)",
+      "command(free -h)",
+      "command(nproc)",
+      "read_url(antigravity.google)"
+    ],
+    "deny": [
+      "read_file(~/.ssh)",
+      "read_file(~/.git-credentials)",
+      "read_file(~/.config/gh/hosts.yml)",
+      "read_file(~/.claude/.credentials.json)",
+      "read_file(~/.claude.json)",
+      "read_file(~/.docker/config.json)",
+      "read_file(~/.netrc)",
+      "command(gh pr merge)"
+    ]
+  }
+}

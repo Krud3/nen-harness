@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Secrets
 
 - Never put keys, tokens or passwords in commits, memory, logs or anything that leaves the
