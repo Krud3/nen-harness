@@ -460,7 +460,7 @@ export function findUntested(root: string, tasks: Task[], only: string[] = []): 
 }
 
 export function covered(file: string, touches: string[]): boolean {
-  return touches.some((pattern) => (GLOB_CHARS.test(pattern) ? new Bun.Glob(pattern).match(file) : within(pattern, file)));
+  return touches.some((pattern) => within(pattern, file) || (GLOB_CHARS.test(pattern) && new Bun.Glob(pattern).match(file)));
 }
 
 export type Commit = { hash: string; subject: string };
