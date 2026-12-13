@@ -37,7 +37,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
   - [.antigravity-plugin/plugin.json](../.antigravity-plugin/plugin.json) next to Claude Code's manifest. Claude Code's two agents moved to [agents/claude/](../agents/claude/), and [antigravity/skills/](../antigravity/skills/) holds placeholders that keep the unported `kit` and `orchestrate` out of Antigravity.
   - Every rule in `user/rules/` has a `trigger`, and `apply.ts` lists that folder in `~/.gemini/config/rules.json`.
   - [user/antigravity/settings.json](../user/antigravity/settings.json), the permissions base, merged into `~/.gemini/antigravity-cli/settings.json`.
-  - 421 tests across `scripts/`. `agy plugin validate` and `claude plugin validate` both pass on a clean copy.
+  - 423 tests across `scripts/`. `agy plugin validate` and `claude plugin validate` both pass on a clean copy.
 - Waiting on the owner, in this order:
   1. Sign in to `agy`: run it once with no arguments. On 2026-12-13 it was installed, 1.5.30, and had never run.
   2. Review and merge the pull request.

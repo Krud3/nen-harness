@@ -53,7 +53,7 @@ Read in the docs on 2026-12-13. "Tested" marks what `agy` 1.5.30 showed that day
   | `sandbox`, `language`, `tui`, `env`, `worktree`, the plugin keys | None: left at Antigravity's defaults |
 
 - **`apply.ts`.** Where `agy` is on the `PATH`, it also reports the CLI's version, adds the rules entry, merges the base, and says whether Antigravity has the `nen` plugin and at which version, with the install command when it's missing or older than the repo's. `prune` and `remove` cover both files. Each file has its own record of what apply added, `nen-harness.applied.json` beside it, and its own backup. A machine without `agy` gets nothing of Antigravity's. A run that stops at Claude Code's rules link, because `rules/nen` is something else, writes nothing for Antigravity either, as it writes nothing else for Claude Code. A shadowed allow rule is found with Antigravity's own matching, `antigravityDenyCovers` in [scripts/settings-merge.ts](../../scripts/settings-merge.ts).
-- **Tests.** 421 across `scripts/`, up from 387. Tried on 2026-12-13 with the real `agy` and a throwaway home: a dry run wrote nothing of the harness's, a run wrote both files and both records, and a second run found everything in place.
+- **Tests.** 423 across `scripts/`, up from 387. Tried on 2026-12-13 with the real `agy` and a throwaway home: a dry run wrote nothing of the harness's, a run wrote both files and both records, and a second run found everything in place.
 
 ## Taken without the owner, for review
 
