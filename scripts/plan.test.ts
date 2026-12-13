@@ -237,6 +237,12 @@ group("pathsOverlap", () => {
     ["src/a/**", "src/b/**", false],
     ["src/**", "src/a/*.ts", true],
     ["src/{a,b}.ts", "src/b.ts", true],
+    ["app/(app)/movimiento/[id].tsx", "app/(app)/movimiento/[id].tsx", true],
+    ["app/(app)/movimiento/[id]", "app/(app)/movimiento/[id]/editar.tsx", true],
+    ["app/(app)/movimiento", "app/(app)/movimiento/[id].tsx", true],
+    ["app/(app)/movimiento/[id].tsx", "app/(app)/factura/[id].tsx", false],
+    ["app/(app)/movimiento/[id].tsx", "app/(app)/movimiento/index.tsx", false],
+    ["app/blog/[...slug].tsx", "app/blog/[...slug].tsx", true],
   ];
   for (const [a, b, expected] of cases) {
     test(`${a} and ${b}: ${expected ? "overlap" : "apart"}`, () => {
@@ -461,6 +467,12 @@ group("covered", () => {
     ["src/ab.ts", ["src/a"], false],
     ["docs/x.md", ["src/**", "docs/*.md"], true],
     ["README.md", [], false],
+    ["app/(app)/movimiento/[id].tsx", ["app/(app)/movimiento/[id].tsx"], true],
+    ["app/blog/[...slug].tsx", ["app/blog/[...slug].tsx"], true],
+    ["app/(app)/movimiento/[id]/editar.tsx", ["app/(app)/movimiento/[id]"], true],
+    ["app/(app)/_layout.tsx", ["app/(app)/_layout.tsx"], true],
+    ["app/(app)/movimiento/[id].tsx", ["app/**"], true],
+    ["app/(app)/factura/[id].tsx", ["app/(app)/movimiento/[id].tsx"], false],
   ];
   for (const [file, touches, expected] of cases) {
     test(`${file} in [${touches.join(", ")}]: ${expected}`, () => expect(covered(file, touches)).toBe(expected));
