@@ -45,6 +45,12 @@ add:
     belongs to. A file that fits no part is a question for the user, not a
     guess.
 
+    SAMPLE TEXTS. When the design shows a date, an amount or a message the
+    way the product prints it, take it from the project's own formatters and
+    texts, not from memory: the tasks copy it into their tests' expected
+    values, and a sample that doesn't match the formatter sends a task to
+    edit its test.
+
 replace:
   tasks:
     description: Task list with the tags the orchestrator plans from
@@ -67,6 +73,10 @@ replace:
       Tags:
       - `type`: required. One of:
         - `tdd`: has logic. Done red, then green, then refactor. Needs `scenarios`.
+        - `test`: only tests, for behavior that earlier tasks built and that
+          none of them could test alone, such as an integration test across
+          their modules or against a running service. No red is expected: the
+          behavior exists. Needs `scenarios`, and its `touches` are test files.
         - `infra`: configuration or tooling with no logic for automated tests to
           cover. Needs `verify`.
         - `docs`: documentation only. Needs `verify`.
@@ -75,7 +85,7 @@ replace:
           Needs `verify`.
         - `user`: done by the user, from the exact commands or steps the
           orchestrator gives. Needs `verify`.
-      - `model`: optional, on `tdd`, `infra` and `docs` tasks. `haiku`,
+      - `model`: optional, on `tdd`, `test`, `infra` and `docs` tasks. `haiku`,
         `sonnet`, `opus` or `fable`: the model you suggest. The orchestrator
         picks each task's model and effort when it launches it, and your
         suggestion carries what you learned about the task while planning it.
@@ -101,7 +111,7 @@ replace:
         such as a shared local database, separated by commas.
       - `after`: required. The ids of the tasks that must be done first,
         separated by commas, or `—`.
-      - `scenarios`: required on `tdd` tasks. The spec scenarios the task covers
+      - `scenarios`: required on `tdd` and `test` tasks. The spec scenarios the task covers
         with tests, written `capability › scenario name` and separated by `;`.
         An infra, integration or user task whose `verify` checks a scenario
         names it here too.
@@ -109,8 +119,13 @@ replace:
         The command or observable check that shows the task is done.
 
       Planning rules:
-      - No separate "write tests" tasks. In a `tdd` task the tests come first,
-        inside the same task.
+      - No separate "write tests" tasks for what a task builds. In a `tdd`
+        task the tests come first, inside the same task. A `test` task is only
+        for behavior no single earlier task could test alone.
+      - A task that changes a shared factory or fixture, or the shape of a
+        result other code reads, lists in its `touches` the tests that compare
+        that shape field by field. They break with the change, and outside the
+        task's `touches` nobody sees them break until the final check.
       - Every scenario in this change's specs appears in some task's `scenarios`.
       - Two tasks run in parallel only if their `touches` don't overlap, they
         share no `resources`, and neither is `after` the other. Shape the tasks
