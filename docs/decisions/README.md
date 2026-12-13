@@ -12,3 +12,4 @@ What each phase of the [roadmap](../../README.md#roadmap) settled, with the reas
 | [5, Hatsus and MCP](phase-5.md) | From 2026-12-09 |
 | [6, New machine](phase-6.md) | From 2026-12-11 |
 | [7, Lessons from piti's FSD migration](phase-7.md) | From 2026-12-12 |
+| [8, Lessons from piti's adjuntar-facturas run](phase-8.md) | From 2026-12-12 |

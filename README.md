@@ -156,6 +156,7 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | Done |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | Done |
 | 7 | Lessons from piti's FSD migration | The orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes follow OpenSpec's own light path, and the FSD template keeps business code out of shared | Done |
+| 8 | Lessons from piti's adjuntar-facturas run | The six items the owner kept from the orchestrator's feedback on that run are built | In progress |
 
 - Phases 1 to 4 are what a new project needs.
 - New hatsus come from work that keeps repeating, not from guessing in advance.
