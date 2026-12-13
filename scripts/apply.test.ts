@@ -467,6 +467,23 @@ group("apply with Antigravity", () => {
     });
   });
 
+  test("a home folder with a dollar sign in its name is written out as it is", () => {
+    const at = withAntigravity();
+    at.home = join(at.home, "we$&ird");
+    mkdirSync(at.home);
+    expect(run(at).code).toBe(0);
+    expect(readJson(agySettings(at)).permissions.deny[0]).toBe(`read_file(${at.home}/.ssh)`);
+  });
+
+  test("when Claude Code's rules link stops the run, Antigravity's files aren't written either", () => {
+    const at = withAntigravity();
+    write(join(config(at), "rules", "nen", "mine.md"), "# Mine\n");
+    const { code, err } = run(at);
+    expect(code).toBe(1);
+    expect(err).toContain("is a real file or folder, not a link");
+    expect(existsSync(gemini(at))).toBe(false);
+  });
+
   test("a second run finds Antigravity's files in place", () => {
     const at = withAntigravity();
     run(at);

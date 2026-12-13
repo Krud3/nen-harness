@@ -371,7 +371,7 @@ function antigravityPluginVersion(repo: string): string | undefined {
 }
 
 function expandHome(value: Json, home: string): Json {
-  if (typeof value === "string") return value.replace(/\(~(?=[/)])/, `(${home}`);
+  if (typeof value === "string") return value.replace(/\(~(?=[/)])/, () => `(${home}`);
   if (Array.isArray(value)) return value.map((item) => expandHome(item, home));
   return isObject(value) ? expandHomeIn(value, home) : value;
 }
