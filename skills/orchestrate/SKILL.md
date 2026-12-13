@@ -5,6 +5,7 @@ argument-hint: "<change> [max subagents]"
 allowed-tools:
   - Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/worktree.ts" *)
+  - Bash(bun "${CLAUDE_SKILL_DIR}/merge.ts" *)
 ---
 
 # Orchestrate an OpenSpec change
@@ -24,6 +25,11 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 - `add <name> --branch <branch> [--base <base>]`: fetches the base, adds a worktree at `.claude/worktrees/<name>` of the main checkout, always that absolute path, on a new branch from `origin/<base>` that tracks nothing, and copies in the ignored files `.worktreeinclude` lists. Run it outside the sandbox.
 - `baseref`: the `worktree.baseRef` setting in effect and the file it comes from, with nothing else from the settings files.
 
+**Merging.** `bun "${CLAUDE_SKILL_DIR}/merge.ts" <command> <change> --root <change worktree>` runs the steps of merging a task that need no judgment, and stops where yours is needed. It runs git only in the change worktree. Exit 0 means go on, 1 means stop and read what it printed, and 2 is a usage or git error. Each test run's whole output goes to a log in the temp folder; it prints the log's path and the last lines, 40 when the tests fail.
+- `prove --task <id> --branch <branch> --test "<command>" [--commit <hash>]`: for a `tdd` task, checks the branch's scope, checks out its test commit detached, runs the test command, and goes back to the change branch, even when the command can't run. It stops when the scope fails or the tests pass at the test commit. `--commit` proves another test commit on the branch, such as a review fix's.
+- `merge --task <id> --branch <branch> [--test "<command>"]`: checks the scope again, merges with `--no-ff`, the task's message and its footers, and runs the task's tests. On a conflict it aborts the merge and lists the files. A `tdd` or `test` task needs `--test`.
+- `done --task <ids> [--branch <branches>]`: marks the tasks done in `tasks.md` and commits that file alone, then removes each branch's worktree and the branch, never forcing either. It leaves a branch that isn't merged, and a worktree with changes, and says so. Run it outside the sandbox.
+
 ## Fixed rules
 
 - Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and at the end. In between, each task runs only its own tests, and each wave its tasks' tests and the ones related to the files it changed, because the suite grows with every change and running it per task makes each change slower than the last.
@@ -32,7 +38,7 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 - Never run anything against production. A step there is a `user` task: give the owner the exact commands.
 - If Docker doesn't respond, ask the owner to start Docker Desktop and wait. Don't start, install or work around it: it's part of the owner's machine.
 - Once you enter the change worktree, Claude Code holds your git commands to it: it refuses `git -C` into the main checkout or another worktree, and git inside a compound command it can't check ([worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)). Run git as plain, separate commands from the change worktree. `git diff <change branch>...<task branch>`, `git merge` and `git worktree remove <path>` work from there; read a task's files with the Read tool.
-- In the sandbox, `.git/config` and `.git/worktrees` are read-only, so `worktree.ts add`, `git worktree remove` and `git branch -d` on a branch with config entries can fail there. Run those outside the sandbox.
+- In the sandbox, `.git/config` and `.git/worktrees` are read-only, so `worktree.ts add`, `merge.ts done`, `git worktree remove` and `git branch -d` on a branch with config entries can fail there. Run those outside the sandbox.
 - Commits follow the project's conventions, conventional commits with the change's name as the scope by default. Each carries a `Task: <id>` footer when it belongs to a task, and `Refs: <backlog ID>` when the proposal has one.
 
 ## 1. Start
@@ -78,20 +84,20 @@ Repeat until only the final verification is left.
    - `isolation`: `"worktree"`.
    - `prompt`: the task brief below.
    Then tell the owner what's running and stay available. Don't poll: each subagent's notification brings you back.
-5. **When a subagent finishes**, take the finished tasks in id order:
+5. **When a subagent finishes**, take the finished tasks in id order. `merge.ts` runs the steps that need no judgment and stops where yours is needed; what it prints is what you judge.
    1. Read its report. If it's blocked or partial, see "When something fails".
-   2. Run `plan.ts scope --task <id> --branch <its branch>`. If it changed files outside its `touches`, or a `tdd` task's first commit isn't its test commit, send it back: with `SendMessage` while the subagent is still reachable, otherwise as a relaunch.
-   3. **TDD proof**, on `tdd` tasks. Don't take the report's word for the red. In the change worktree, with nothing uncommitted there, check out the test commit `scope` named: `git checkout -q --detach <commit>`. Run the test command from the report: it must fail, for the reason the report gave. Then go back with `git checkout -q <change branch>`. If the tests pass at the test commit, they don't test the new behavior: send the task back. A `test` task has no red to prove, since the behavior it tests was built by earlier tasks: its tests run with the merge, in step 6.
-      - The change worktree is the place because it has the project's dependencies and ignored files, and the isolation above refuses git in the task's worktree. A copy made with `git archive` has neither, so every test in it fails for the wrong reason.
-   4. **Review**, on tasks that handle security, money, concurrency or data migrations, and on any you launched at effort `high` or above. The task's risk decides, not only its effort, since a cheap pick on a risky task is where a second look pays off most. Launch the `nen:task-reviewer` agent with the review brief below, at a model and effort you pick, no lower than the task's: review loses much of its catch at low effort. Blocking and important findings get fixed before the merge, with the same proof as a task: first a test that reproduces the finding and fails, committed alone, then the fix.
+   2. **TDD proof**, on `tdd` tasks: `merge.ts prove --task <id> --branch <its branch> --test "<the report's test command>"`. Don't take the report's word for the red: the tests must fail at the test commit, and for the reason the report gave, which the output's last lines show. Send the task back if it stops: when the branch changed files outside its `touches`, when its first commit isn't its test commit, or when the tests pass at the test commit, since then they don't test the new behavior. Send it with `SendMessage` while the subagent is still reachable, otherwise as a relaunch. A `test` task has no red to prove, since the behavior it tests was built by earlier tasks: its tests run with the merge, and in step 6.
+      - The proof runs in the change worktree because it has the project's dependencies and ignored files, and the isolation above refuses git in the task's worktree. A copy made with `git archive` has neither, so every test in it fails for the wrong reason.
+      - Give `--test` the command as it runs from the repo's root. If the report's command starts with a `cd` into the task's worktree, drop it: run there, the tests would see the task's finished code and pass.
+   3. **Review**, on tasks that handle security, money, concurrency or data migrations, and on any you launched at effort `high` or above. The task's risk decides, not only its effort, since a cheap pick on a risky task is where a second look pays off most. Launch the `nen:task-reviewer` agent with the review brief below, at a model and effort you pick, no lower than the task's: review loses much of its catch at low effort. Blocking and important findings get fixed before the merge, with the same proof as a task: first a test that reproduces the finding and fails, committed alone, then the fix.
       - Ask the task's subagent with `SendMessage`. If it's gone, launch a new subagent, with `isolation: "worktree"`, whose brief starts with `git reset --hard <task branch>`. Its branch then replaces the task's.
-      - Check the fix with `scope` and the proof, and review again after a blocking finding.
+      - Prove the fix with `merge.ts prove`, adding `--commit <the fix's test commit>`, and review again after a blocking finding.
       - Minor findings go in the change's summary.
-   5. **Merge** into the change branch: `git merge --no-ff <branch> -m "chore(<change>): merge task <id>"`, with the footers. A conflict means some task's `touches` was wrong: run `git merge --abort`, stop, and go through the plan with the owner.
-   6. Run the task's tests yourself in the change worktree, without relying on the report.
-   7. **`after-task`**: run the layers' `after-task` steps, if the schema has any, in the change worktree. Finish them before you merge another task, since two steps editing the same file at once would collide.
-   8. Mark the task `- [x]` in the change worktree's `tasks.md` and commit. One commit can mark several tasks. A task is marked only after its `after-task` steps, so a resume knows which ones still need them.
-   9. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`. Git refuses while the worktree has changed or untracked files: look at them before you force it, since they may be work the report didn't mention.
+   4. **Merge** into the change branch: `merge.ts merge --task <id> --branch <its branch> --test "<the report's test command>"`, without `--test` for a task that has no tests, such as a `docs` task. It checks the scope again first, since a review fix can change the branch and a task with no red skips the proof: if it stops there, send the task back as above. It runs the task's tests itself after the merge, so you don't rely on the report.
+      - A conflict means some task's `touches` was wrong: the script aborts the merge. Stop, and go through the plan with the owner.
+      - If the task's tests fail after the merge, the merge stays in place: find out why before you merge anything else.
+   5. **`after-task`**: run the layers' `after-task` steps, if the schema has any, in the change worktree. Finish them before you merge another task, since two steps editing the same file at once would collide.
+   6. **Mark and clean up**: `merge.ts done --task <id> --branch <its branch>`, outside the sandbox. It marks the task `- [x]` in `tasks.md`, commits that file, and removes the task's worktree and branch. One run can take several tasks and branches. A task is marked only after its `after-task` steps, so a resume knows which ones still need them. When it says a worktree has changes, look at them with the Read tool before you force anything: they may be work the report didn't mention.
 6. **When a wave closes**, with nothing running, run together the tests of the tasks it merged and the tests related to the files it changed. A task can break a test outside its `touches`, such as one that compares a shared factory or a result field by field, and its own tests don't see it: without this, only the final check finds it, after other tasks have built on top. The files are `git diff --name-only <commit> HEAD` in the change worktree, from the change branch's commit when the previous wave closed, or before the first task for the first wave. Find their tests with the test runner's own mode where it has one, such as Jest's `--findRelatedTests <files>`, through the project's test script so its worker limits hold. Where the runner has no such mode, the tasks' own tests are what runs, and the final check catches the rest. If they fail, find the task that caused it and send it back before starting anything else.
 7. Give the owner a short status: what merged, what's running, and what's waiting on them.
 
@@ -101,9 +107,9 @@ Repeat until only the final verification is left.
 - A task isn't clear: ask. Don't guess.
 
 **Resume.** When the change worktree already exists, enter it with `EnterWorktree` and its `path`, and skip the baseline once some task is marked done.
-- For each leftover task worktree in `git worktree list`: if its branch has the task's commits, `scope` and the proof pass, and its tests pass, carry on from the review.
+- For each leftover task worktree in `git worktree list`: if its branch has the task's commits and `merge.ts prove` passes, or `plan.ts scope` for a task with no red to prove, carry on from the review.
 - Otherwise remove it and launch the task again.
-- A task already merged into the change but not marked done stopped before its `after-task` steps: run its tests and those steps, then mark it.
+- A task already merged into the change but not marked done stopped before its `after-task` steps: run its tests and those steps, then `merge.ts done` for it.
 
 ## 4. Finish
 
