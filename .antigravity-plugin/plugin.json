@@ -1,0 +1,11 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "nen",
+  "displayName": "nen",
+  "version": "0.14.0",
+  "description": "A personal agent harness: the hatsus of nen-harness that run in Antigravity.",
+  "logo": "assets/logo.png",
+  "author": { "name": "Krud3" },
+  "repository": "https://github.com/Krud3/nen-harness",
+  "skills": "antigravity/skills"
+}

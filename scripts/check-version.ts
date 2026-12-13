@@ -3,19 +3,35 @@ import { equal, isObject, type Json, type JsonObject } from "./settings-merge.ts
 
 const USAGE = `Usage: bun scripts/check-version.ts [base-ref]
 
-  Fails when the commits since <base-ref> change what Claude Code loads from
-  the plugin and the version in .claude-plugin/plugin.json didn't go up.
+  Fails when the commits since <base-ref> change what Claude Code or
+  Antigravity loads from the plugin and the version in
+  .claude-plugin/plugin.json didn't go up, or when
+  .antigravity-plugin/plugin.json carries a different version.
   <base-ref> defaults to origin/main.`;
 
 export const MANIFEST = ".claude-plugin/plugin.json";
-export const PLUGIN_FOLDERS = ["skills", "commands", "agents", "hooks", "output-styles", "workflows", "themes", "monitors", "bin"];
-export const PLUGIN_FILES = [".mcp.json", ".lsp.json"];
+export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
+export const PLUGIN_FOLDERS = [
+  "skills",
+  "commands",
+  "agents",
+  "hooks",
+  "output-styles",
+  "workflows",
+  "themes",
+  "monitors",
+  "bin",
+  "antigravity",
+  "rules",
+];
+export const PLUGIN_FILES = [".mcp.json", ".lsp.json", "hooks.json", "mcp_config.json"];
 export const SHARED_FILES = ["scripts/settings-merge.ts"];
 
 export type CheckInput = {
   changed: string[];
   baseManifest: JsonObject | undefined;
   headManifest: JsonObject;
+  antigravity?: { base: JsonObject | undefined; head: JsonObject | undefined };
 };
 
 export type CheckResult = { ok: boolean; lines: string[] };
@@ -53,17 +69,32 @@ function withoutVersion(manifest: JsonObject): JsonObject {
   return rest;
 }
 
-export function checkVersion({ changed, baseManifest, headManifest }: CheckInput): CheckResult {
+function manifestChanged(base: JsonObject | undefined, head: JsonObject | undefined): boolean {
+  if (base === undefined || head === undefined) return base !== head;
+  return !equal(withoutVersion(base), withoutVersion(head));
+}
+
+export function checkVersion({ changed, baseManifest, headManifest, antigravity }: CheckInput): CheckResult {
   const head = parseVersion(headManifest.version);
   if (head === undefined) {
     return { ok: false, lines: [`${MANIFEST} has no valid version: ${JSON.stringify(headManifest.version)}.`] };
+  }
+  if (antigravity?.head !== undefined && antigravity.head.version !== headManifest.version) {
+    return {
+      ok: false,
+      lines: [
+        `${ANTIGRAVITY_MANIFEST} has version ${JSON.stringify(antigravity.head.version)} and ${MANIFEST} has ${JSON.stringify(headManifest.version)}.`,
+        "The plugin has one version for both tools: set both manifests to the same one.",
+      ],
+    };
   }
   if (baseManifest === undefined) {
     return { ok: true, lines: [`${MANIFEST} is new; nothing to compare against.`] };
   }
 
   const touched = pluginFiles(changed);
-  if (!equal(withoutVersion(baseManifest), withoutVersion(headManifest))) touched.push(MANIFEST);
+  if (manifestChanged(baseManifest, headManifest)) touched.push(MANIFEST);
+  if (antigravity !== undefined && manifestChanged(antigravity.base, antigravity.head)) touched.push(ANTIGRAVITY_MANIFEST);
   if (touched.length === 0) {
     return { ok: true, lines: ["No plugin files changed, so no version bump is needed."] };
   }
@@ -89,10 +120,10 @@ function git(args: string[]): string {
   return execFileSync("git", args, { encoding: "utf8" });
 }
 
-function manifestAt(ref: string): JsonObject | undefined {
+function manifestAt(ref: string, manifest = MANIFEST): JsonObject | undefined {
   let text: string;
   try {
-    text = execFileSync("git", ["show", `${ref}:${MANIFEST}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    text = execFileSync("git", ["show", `${ref}:${manifest}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return undefined;
   }
@@ -115,7 +146,12 @@ function main(): void {
     process.exitCode = 1;
     return;
   }
-  const result = checkVersion({ changed, baseManifest: manifestAt(baseRef), headManifest });
+  const result = checkVersion({
+    changed,
+    baseManifest: manifestAt(baseRef),
+    headManifest,
+    antigravity: { base: manifestAt(baseRef, ANTIGRAVITY_MANIFEST), head: manifestAt("HEAD", ANTIGRAVITY_MANIFEST) },
+  });
   for (const line of result.lines) (result.ok ? console.log : console.error)(line);
   if (!result.ok) process.exitCode = 1;
 }
