@@ -167,7 +167,7 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 - [user/settings.json](user/settings.json): the settings base that `scripts/apply.ts` merges into each machine's `settings.json`.
 - [skills/kit/](skills/kit/): the `/nen:kit` hatsu, its script and its templates.
 - [skills/humanizador/](skills/humanizador/): the `/nen:humanizador` hatsu and the license notice of the skill it adapts.
-- [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its three scripts, with the [task reviewer](agents/task-reviewer.md) and the [doc writer](agents/doc-writer.md) it launches.
+- [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its four scripts, with the [task reviewer](agents/task-reviewer.md) and the [doc writer](agents/doc-writer.md) it launches.
 - [docs/decisions/](docs/decisions/): what each phase settled and why, one file per phase.
 - [docs/config-map.md](docs/config-map.md): where Claude Code keeps its configuration on Linux.
 - [docs/handoff.md](docs/handoff.md): the current state, for the next session.
