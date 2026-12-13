@@ -4,15 +4,15 @@
 
 # nen-harness
 
-A personal Claude Code setup, kept in one repo so it doesn't have to be rebuilt by hand after every change of job or machine.
+A personal setup for Claude Code, and from phase 9 for Google Antigravity's CLI, kept in one repo so it doesn't have to be rebuilt by hand after every change of job or machine.
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command.
+**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. Phase 9 is in progress: the same repo is now a plugin for Antigravity too, with the global rules and a permissions base for its CLI; there, `/nen:kit` and `/nen:orchestrate` aren't ported yet.
 
 ## Scope
 
-- Claude Code only.
+- Claude Code, and Google Antigravity's CLI, `agy`. Antigravity's desktop App and IDE are out for now.
 - Linux only: WSL and native Linux. Other systems get added if they're ever needed.
 - No credentials, API keys or tokens. This repo is public.
 
@@ -24,6 +24,8 @@ Two pieces, because a plugin can't carry everything:
 2. **A user-scope base** for what a plugin can't carry. A plugin is made of skills, subagents, hooks, MCP servers and similar components, and a `CLAUDE.md` at its root isn't loaded ([plugin components](https://code.claude.com/docs/en/plugins/components), [manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)). So global instructions go to `~/.claude/rules/` ([memory](https://code.claude.com/docs/en/memory)), and permissions and a few personal settings are merged into the existing `~/.claude/settings.json` ([settings](https://code.claude.com/docs/en/settings)).
 
 Both pieces merge with what a machine already has and never overwrite it.
+
+Antigravity gets the same two pieces from the same files. The repo carries a second manifest, `.antigravity-plugin/plugin.json`, the layout Antigravity's docs give for a repo that also ships a Claude Code plugin ([build plugins](https://antigravity.google/docs/build-plugins/)), and `scripts/apply.ts` sets up the rules and the permissions for both tools. Only what the two tools read differently has a second version. See [Antigravity](#antigravity).
 
 ## Install
 
@@ -100,6 +102,25 @@ On this machine (kept):
 - `prune` is the one mode that deletes what the machine had: it leaves `permissions.allow`, `ask` and `deny` exactly the base's, deny rules included. Run it with `--dry-run` first; only `settings.json.nen-backup` brings the pruned rules back.
 - `remove` leaves OpenSpec's skills and the lock, and lists them as kept: projects that use OpenSpec still need the skills, and the kit's scripts still take the lock.
 
+### Antigravity
+
+From plugin `0.14.0`, on a machine with Antigravity's CLI, `agy`, signed in:
+
+```bash
+agy plugin install https://github.com/Krud3/nen-harness
+bun scripts/apply.ts --dry-run   # from the clone: the same command sets up both tools
+bun scripts/apply.ts
+```
+
+- **The plugin** carries `/nen:humanizador` there. `/nen:kit` and `/nen:orchestrate` are written for Claude Code and aren't ported yet: in Antigravity each is a placeholder that says so, in [antigravity/skills/](antigravity/skills/).
+- **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind.
+- **What `apply.ts` adds for Antigravity,** only where `agy` is installed:
+  - One entry in `~/.gemini/config/rules.json`, the path of `user/rules` in the clone, so the global rules load in every Antigravity session and a `git pull` updates them. A discovery manifest lists rules kept outside the standard folders ([customization discovery](https://antigravity.google/docs/customization-discovery/)). Each rule carries a `trigger` in its frontmatter, which Antigravity requires ([rules](https://antigravity.google/docs/rules/)) and Claude Code ignores ([memory](https://code.claude.com/docs/en/memory)).
+  - The permissions in [user/antigravity/settings.json](user/antigravity/settings.json), merged into `~/.gemini/antigravity-cli/settings.json` ([permissions](https://antigravity.google/docs/permissions/)). `~` in a rule is written out as the home folder, since Antigravity's file rules take absolute paths.
+  - A record of what it added and a backup, beside each of the two files. `prune` and `remove` cover them as they cover Claude Code's settings.
+- **What has no equivalent yet:** the rules that keep `.env` files unread, since Antigravity's rules take paths and not globs; the sandbox and its network list; and Context7. See **Not carried over** in [phase 9's decisions](docs/decisions/phase-9.md).
+- **Not tried in a signed-in session yet,** as of 2026-12-13: what was checked, and how, is under **Not tried** in the same file.
+
 ### gitleaks
 
 The kit's `pre-commit` hook runs [gitleaks](https://github.com/gitleaks/gitleaks), and stops every commit while it's missing. Ubuntu's apt has an older version, without the `gitleaks git` command, so install the release binary, checked against its checksum:
@@ -157,6 +178,7 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | Done |
 | 7 | Lessons from piti's FSD migration | The orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes follow OpenSpec's own light path, and the FSD template keeps business code out of shared | Done |
 | 8 | Lessons from piti's adjuntar-facturas run | The six items the owner kept from the orchestrator's feedback on that run are built | In progress |
+| 9 | Antigravity | The rules, the permissions and the hatsus work in Antigravity's CLI from the same repo | In progress |
 
 - Phases 1 to 4 are what a new project needs.
 - New hatsus come from work that keeps repeating, not from guessing in advance.
@@ -165,9 +187,11 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 
 - [user/rules/](user/rules/): the global rules, one file per theme.
 - [user/settings.json](user/settings.json): the settings base that `scripts/apply.ts` merges into each machine's `settings.json`.
+- [user/antigravity/settings.json](user/antigravity/settings.json): the permissions base it merges into Antigravity's CLI settings.
 - [skills/kit/](skills/kit/): the `/nen:kit` hatsu, its script and its templates.
 - [skills/humanizador/](skills/humanizador/): the `/nen:humanizador` hatsu and the license notice of the skill it adapts.
-- [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its four scripts, with the [task reviewer](agents/task-reviewer.md) and the [doc writer](agents/doc-writer.md) it launches.
+- [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its four scripts, with the [task reviewer](agents/claude/task-reviewer.md) and the [doc writer](agents/claude/doc-writer.md) it launches. Claude Code's agents live in `agents/claude/`, which Antigravity doesn't scan.
+- [antigravity/skills/](antigravity/skills/): the placeholders Antigravity loads in place of the hatsus not ported to it yet.
 - [docs/decisions/](docs/decisions/): what each phase settled and why, one file per phase.
-- [docs/config-map.md](docs/config-map.md): where Claude Code keeps its configuration on Linux.
+- [docs/config-map.md](docs/config-map.md): where Claude Code and Antigravity keep their configuration on Linux.
 - [docs/handoff.md](docs/handoff.md): the current state, for the next session.
