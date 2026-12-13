@@ -26,7 +26,7 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 
 ## Fixed rules
 
-- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and at the end. In between, each task and each wave runs only its own tests, because the suite grows with every change and running it per task makes each change slower than the last.
+- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and at the end. In between, each task runs only its own tests, and each wave its tasks' tests and the ones related to the files it changed, because the suite grows with every change and running it per task makes each change slower than the last.
 - At most the agreed number of subagents at once, since the machine is shared with the owner's editor, Docker and other sessions. Read `free -h` before each launch, and launch fewer when the memory left looks short for that many test runs. Say so when you do.
 - Push only the change branch, and never merge into its base or the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
 - Never run anything against production. A step there is a `user` task: give the owner the exact commands.
@@ -92,7 +92,7 @@ Repeat until only the final verification is left.
    7. **`after-task`**: run the layers' `after-task` steps, if the schema has any, in the change worktree. Finish them before you merge another task, since two steps editing the same file at once would collide.
    8. Mark the task `- [x]` in the change worktree's `tasks.md` and commit. One commit can mark several tasks. A task is marked only after its `after-task` steps, so a resume knows which ones still need them.
    9. Remove the task's worktree and branch: `git worktree remove <worktree>` and `git branch -d <branch>`. Git refuses while the worktree has changed or untracked files: look at them before you force it, since they may be work the report didn't mention.
-6. **When a wave closes**, with nothing running, run together the tests of the tasks it merged, and only those. If they fail, find the task that caused it and send it back before starting anything else.
+6. **When a wave closes**, with nothing running, run together the tests of the tasks it merged and the tests related to the files it changed. A task can break a test outside its `touches`, such as one that compares a shared factory or a result field by field, and its own tests don't see it: without this, only the final check finds it, after other tasks have built on top. The files are `git diff --name-only <commit> HEAD` in the change worktree, from the change branch's commit when the previous wave closed, or before the first task for the first wave. Find their tests with the test runner's own mode where it has one, such as Jest's `--findRelatedTests <files>`, through the project's test script so its worker limits hold. Where the runner has no such mode, the tasks' own tests are what runs, and the final check catches the rest. If they fail, find the task that caused it and send it back before starting anything else.
 7. Give the owner a short status: what merged, what's running, and what's waiting on them.
 
 **When something fails.**
