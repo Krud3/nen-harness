@@ -23,7 +23,8 @@
       "command(gh ruleset view)",
       "command(free -h)",
       "command(nproc)",
-      "read_url(antigravity.google)"
+      "read_url(antigravity.google)",
+      "mcp(nen_context7/*)"
     ],
     "deny": [
       "read_file(~/.ssh)",
@@ -35,6 +36,7 @@
       "read_file(~/.netrc)",
       "read_file(~/.gemini/antigravity-cli/antigravity-oauth-token-unified)",
       "read_file(~/.gemini/antigravity-cli/antigravity-oauth-token-unified-session)",
+      "read_file(~/.gemini/antigravity/mcp_oauth_tokens.json)",
       "command(gh pr merge)"
     ]
   }

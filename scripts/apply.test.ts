@@ -750,6 +750,23 @@ group("the harness's own files", () => {
     expect({ name: antigravity.name, version: antigravity.version }).toEqual({ name: claude.name, version: claude.version });
   });
 
+  test("the plugin's MCP servers are a URL and nothing else, so no key can ride along in a public repo", () => {
+    const servers = readJson(join(repo, "mcp_config.json")).mcpServers;
+    expect(Object.keys(servers).length).toBeGreaterThan(0);
+    for (const [name, server] of Object.entries<Record<string, unknown>>(servers)) {
+      expect({ name, keys: Object.keys(server) }).toEqual({ name, keys: ["serverUrl"] });
+      expect({ name, https: String(server.serverUrl).startsWith("https://") }).toEqual({ name, https: true });
+    }
+  });
+
+  test("the Antigravity base allows each server the plugin bundles, under the name Antigravity gives it", () => {
+    const plugin = readJson(join(repo, ".antigravity-plugin", "plugin.json")).name;
+    const allow: string[] = readJson(join(repo, "user", "antigravity", "settings.json")).permissions.allow;
+    for (const server of Object.keys(readJson(join(repo, "mcp_config.json")).mcpServers)) {
+      expect(allow).toContain(`mcp(${plugin}_${server}/*)`);
+    }
+  });
+
   test("the Antigravity base's file rules start at the home folder or the root, never at a workspace", () => {
     const base = readJson(join(repo, "user", "antigravity", "settings.json"));
     const rules: string[] = [...base.permissions.allow, ...base.permissions.deny];
