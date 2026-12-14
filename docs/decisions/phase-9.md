@@ -50,7 +50,7 @@ Read in the docs on 2026-12-13. "Tested" marks what `agy` 1.5.30 showed that day
   | `Read(~/.ssh/**)` and the other six credential files | `read_file(~/.ssh)` and so on, with `~` written out as the home folder when applied |
   | `Bash(gh pr merge *)`, denied | `command(gh pr merge)`, denied |
   | `Read(//**/.env)` and its six variants | No rule: a rule takes a path, not a glob. From `0.15.0`, a hook in the plugin |
-  | `mcp__plugin_context7_context7__*` | None yet: Antigravity has no Context7 server set up |
+  | `mcp__plugin_context7_context7__*` | None at first. From `0.18.0`, `mcp(nen_context7/*)`, under [Context7 in Antigravity, plugin 0.18.0](#context7-in-antigravity-plugin-0180) |
   | `sandbox`, `language`, `tui`, `env`, `worktree`, the plugin keys | None: left at Antigravity's defaults |
 
 - **`apply.ts`.** Where `agy` is on the `PATH`, it also reports the CLI's version, adds the rules entry, merges the base, and says whether Antigravity has the `nen` plugin and at which version, with the install command when it's missing or older than the repo's. `prune` and `remove` cover both files. Each file has its own record of what apply added, `nen-harness.applied.json` beside it, and its own backup. A machine without `agy` gets nothing of Antigravity's. A run that stops at Claude Code's rules link, because `rules/nen` is something else, writes nothing for Antigravity either, as it writes nothing else for Claude Code. A shadowed allow rule is found with Antigravity's own matching, `antigravityDenyCovers` in [scripts/settings-merge.ts](../../scripts/settings-merge.ts).
@@ -73,7 +73,7 @@ Each is the reversible default, with the alternative. The owner approved all nin
 ## Not carried over
 
 - **The sandbox.** Off, as choice 7 above says. The trial shows what that leaves open: see the permission results below.
-- **Context7.** [docs.md](../../user/rules/docs.md) asks for it "when it's available". Antigravity needs its MCP server set up, and then an `mcp(...)` allow rule. Left until real use asks for it.
+- **Context7.** [docs.md](../../user/rules/docs.md) asks for it "when it's available". Antigravity needs its MCP server set up, and then an `mcp(...)` allow rule. Left until real use asks for it, which the owner did on 2026-12-14: built in `0.18.0`, under [Context7 in Antigravity, plugin 0.18.0](#context7-in-antigravity-plugin-0180).
 - **A counterpart of `subagents.md`.** Left until a real run gives something measured to base it on.
 - **`humanizador`'s size.** Its file is 41,659 bytes: under the 46,080 a skill gets per read when it's invoked, over the 24,000 a preloaded skill's body gets. In the trial the CLI put the first 24,000 bytes in the prompt and the model read the rest of the file itself.
 - **`humanizador`'s description** says "Spanish text Claude drafted". Left as it is: changing a description calls for its trigger evals.
@@ -385,3 +385,36 @@ The port of `/nen:orchestrate` to Antigravity, for the owner to build in an Anti
   2. Write `antigravity.md` from the eleven items, and the two agents.
   3. The trial, with its expected results written first: a throwaway repo under the home folder, an interactive `agy` session started in the change's worktree, two tasks at once on different Gemini models, one task sent to Claude through the launcher, and one through review.
   4. Remove the placeholder, bump the plugin, and record it here.
+
+## Context7 in Antigravity, plugin 0.18.0
+
+Asked by the owner on 2026-12-14: signing in to `agy` brings none of Claude Code's MCP servers, and they wanted Context7 there. Each tool keeps its own. In Claude Code, Context7 is a Claude Code plugin the settings base enables, and Piti, Gmail, Drive, Calendar and Claude Docs are connectors of the claude.ai account, which no other tool can inherit.
+
+- **Three ways, and the owner chose the first** on 2026-12-14:
+  - **In the plugin, with OAuth,** chosen: the `nen` plugin bundles the server, and the owner signs in once on each machine. No key in any file, and it updates with the plugin.
+  - **With an API key** the owner writes by hand into `~/.gemini/config/mcp_config.json`, with `nen` adding only the allow rule. It stays as the way back if the sign-in fails. A key declared in the plugin as a variable would leave the whole plugin disabled until it's typed in ([plugins](https://antigravity.google/docs/plugins/)).
+  - **`apply.ts` writing the entry** into `~/.gemini/config/mcp_config.json`, as it does for the rules: more code, for a server that then doesn't come with the plugin.
+- **What the docs say:**
+  - A plugin's `mcp_config.json` at its root adds MCP servers, and each is named `<plugin-name>_<server-key>` ([build plugins](https://antigravity.google/docs/build-plugins/)).
+  - For a remote server that supports Client ID Metadata Documents or Dynamic Client Registration, the entry is its `serverUrl` and nothing else. Antigravity reads the server's protected resource metadata, "whose `resource` value must match the MCP server URL", and signs in with PKCE. In the CLI, `/mcp` lists each server and has **Authenticate**. The tokens go to `~/.gemini/antigravity/mcp_oauth_tokens.json` ([MCP](https://antigravity.google/docs/mcp/)).
+  - A plugin that declares only OAuth installs enabled ([plugins](https://antigravity.google/docs/plugins/)).
+  - An MCP tool asks before it runs unless a rule allows it: `mcp(server/*)` covers every tool of a server ([MCP](https://antigravity.google/docs/mcp/)).
+  - Context7 takes OAuth at `https://mcp.context7.com/mcp/oauth`, and an API key at `/mcp` ([OAuth](https://github.com/upstash/context7/blob/master/docs/howto/oauth.mdx)).
+- **Read from Context7's server** on 2026-12-14: its metadata for `/mcp/oauth` gives that same URL as `resource`, and its authorization server lists a `registration_endpoint`, `client_id_metadata_document_supported` and `S256`. That is what Antigravity's docs ask for.
+- **Built:**
+  - [mcp_config.json](../../mcp_config.json) at the repo root, with one server, `context7`, and only its `serverUrl`. Claude Code doesn't read that file: its plugins bring servers in `.mcp.json`.
+  - In [the permissions base](../../user/antigravity/settings.json): `mcp(nen_context7/*)` allowed, and `read_file(~/.gemini/antigravity/mcp_oauth_tokens.json)` denied, which the plugin's hook also applies to shell commands.
+  - Two tests on the repo's own files: every server the plugin bundles is a URL and nothing else, so no key can ride along in a public repo, and the base allows each one under the name Antigravity gives it. 516 tests across `scripts/`.
+- **Tried** on 2026-12-14, with four expected results written first, in a throwaway repo with a copy of the plugin in `.agents/plugins/`, renamed `nentrial`: three passed, and the fourth is the owner's.
+  1. `agy plugin validate` counts one MCP server, with the three warnings it had.
+  2. The CLI's `/mcp` panel lists the plugin's server as `nentrial_context7`, so the real one is `nen_context7`, the name in the allow rule.
+  3. With nobody signed in, the panel shows it as `Unauthorized [Auth Needed]`, and a headless run still ends with an answer: the model sees no MCP server.
+  4. The sign-in, and a call to Context7's tools with no prompt, need the owner: `/mcp`, `nen_context7`, **Authenticate**.
+- **Found on the way:** opened in a folder for the first time, the CLI asks whether to trust it, and Enter says yes. The trial's keystrokes did, and the entry it left in `trustedWorkspaces` was removed afterwards.
+- **Taken without the owner, for review:**
+  1. **The deny rule for the MCP tokens' file,** as the base does for `agy`'s two sign-in files.
+  2. **The server's key is `context7`,** so its tools are `nen_context7`'s.
+  3. **`apply.ts` reports nothing about it.** For Claude Code it says when Context7 isn't signed in, from `claude mcp list`. `agy mcp list` doesn't show a plugin's servers, so there's nothing to read there.
+  4. **Plugin `0.18.0`,** a minor.
+- **Not carried over:** the claude.ai connectors. Each would be its own server in Antigravity, with its own sign-in, when the owner asks.
+

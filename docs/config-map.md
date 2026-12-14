@@ -77,11 +77,12 @@ Where Google Antigravity's CLI, `agy`, keeps its configuration. Checked on 2026-
 | Skills | `~/.gemini/config/skills/` | `.agents/skills/` |
 | Agents | `~/.gemini/config/agents/` | `.agents/agents/` |
 | Hooks | `~/.gemini/config/hooks.json` | `.agents/hooks.json` |
-| MCP servers | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` |
+| MCP servers | `~/.gemini/config/mcp_config.json`, and the `mcp_config.json` at the root of each enabled plugin | `.agents/mcp_config.json` |
 | Plugins | `~/.gemini/config/plugins/<name>/` | `.agents/plugins/` |
 | Discovery manifests | `rules.json`, `skills.json`, `agents.json` and `plugins.json` in `~/.gemini/config/` | The same names in `.agents/` |
 | CLI settings and permissions | `~/.gemini/antigravity-cli/settings.json` | None: per-project permissions belong to the App's projects |
 | Sign-in | `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` and `antigravity-oauth-token-unified-session` | |
+| MCP sign-ins | `~/.gemini/antigravity/mcp_oauth_tokens.json` ([MCP](https://antigravity.google/docs/mcp/)) | |
 | Transcripts | `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript_full.jsonl` | |
 | Subagent worktrees | `~/.gemini/antigravity-cli/worktrees/<id>/<branch>/`, for a subagent launched with `Workspace: branch` | |
 
@@ -90,6 +91,7 @@ Where Google Antigravity's CLI, `agy`, keeps its configuration. Checked on 2026-
 - An `agy plugin` command creates `~/.gemini/config/` when it's missing, `agy plugin list` included, so a dry run of `apply.ts` leaves that empty folder behind. Besides the files above, `~/.gemini/antigravity-cli/` holds the CLI's own state: logs, conversations, a cache and `plugin_data/`.
 - Which tools a machine uses is the harness's own file, `~/.config/nen/tools.json`, under `$XDG_CONFIG_HOME` when it's set. `apply.ts` writes it and reads it.
 - The runs `/nen:orchestrate` gives to a tool's command line leave their logs in the harness's own folder, `~/.cache/nen/launch/<repo>/<change>/`, under `$XDG_CACHE_HOME` when it's set: each run's events in `<task>.<run>.ndjson`, what the tool wrote to its error output next to it, and one line per run in `runs.jsonl`. Nothing removes them.
+- A plugin's MCP server is named `<plugin>_<its key>`, so the harness's Context7 is `nen_context7` ([build plugins](https://antigravity.google/docs/build-plugins/)). The CLI's `/mcp` panel lists it ([MCP](https://antigravity.google/docs/mcp/)); `agy mcp list` left out a plugin's server and a workspace's, seen on 2026-12-14. The CLI keeps the folders it trusts in `trustedWorkspaces`, in `~/.gemini/antigravity-cli/settings.json`.
 - In a repo, the harness's kit adds one entry to `.agents/rules.json`, the path `.claude/rules`, so Antigravity loads the rules Claude Code reads there. It keeps no record: the file is the repo's.
 - The harness's `apply.ts` adds to two of these files, and keeps a record, `nen-harness.applied.json`, and a backup beside each: an entry in `~/.gemini/config/rules.json`, and permission rules in `~/.gemini/antigravity-cli/settings.json`. See [Antigravity](../README.md#antigravity) in the README.
 - The other pages: [rules](https://antigravity.google/docs/rules/), [skills](https://antigravity.google/docs/skills/), [subagents](https://antigravity.google/docs/subagents/), [hooks](https://antigravity.google/docs/hooks/), [MCP](https://antigravity.google/docs/mcp/), [plugins](https://antigravity.google/docs/plugins/), [permissions](https://antigravity.google/docs/permissions/), [settings](https://antigravity.google/docs/settings/).
