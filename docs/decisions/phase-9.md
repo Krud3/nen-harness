@@ -143,8 +143,23 @@ Not built. Each needs the `skill-creator` pass that every hatsu change gets, and
   - Project rules stay in `.claude/rules/`, each with `paths` for Claude Code and `trigger: glob` with `globs` for Antigravity, and an `.agents/rules.json` lists that folder. In a project's manifest a relative path starts at the folder that holds `.agents/` ([customization discovery](https://antigravity.google/docs/customization-discovery/)).
   - `apply.ts` installs OpenSpec's skills for `agy` as it does for Claude Code. `openspec init --tools` takes `antigravity` and `antigravity-cli` (`openspec init --help`, OpenSpec 2.3.0).
   - A task's worktree is Antigravity's own, `Workspace: branch`, since the trial showed it starts from the session's `HEAD` and leaves a branch that `merge.ts` can merge.
-- **Open, waiting on the owner:**
-  - **Which tools a machine uses.** Asked whether a repo gets Antigravity's files by a flag or always, the owner answered that the choice belongs to installing nen: which tools the machine uses, `claude`, `agy`, and others later. The design isn't settled: where the choice is kept, how `apply.ts` asks for it, and how the kit follows it.
-  - **The model of each task.** The owner asked to look again, since Antigravity has its own Orchestrator. The trial's facts are above: the tier is set per call, and what it runs on depends on the session's model.
+- **Decided by the owner on 2026-12-13, after the trial:**
+  - **Which tools a machine uses** is chosen when nen is installed, not per repo: `claude`, `agy`, and others later. Built, under [The choice of tools](#the-choice-of-tools). The kit follows the same choice: a repo gets Antigravity's files when `agy` is among the machine's tools.
+  - **The model of each task.** Every subagent inherits the session's model, and the tasks' model and effort tags are ignored in Antigravity. The owner picks the session's model, and with the Orchestrator the main session gets the planner and the tasks ran on the executor in the trial. The first real run's transcripts, which hold each step's model and tokens, say whether a tier is worth setting per call.
+  - **Not on `run_workflow` yet.** The orchestrator stops to ask the owner between waves, and a workflow can't ask: a call that needs approval is denied (the CLI's built-in `run-workflow` skill).
 - **What carries over as it is:** `plan.ts`, `merge.ts`, `worktree.ts`, the task guide's TDD rules, and the schema.
 - **Still to write for Antigravity:** how the orchestrator launches a task, with `invoke_subagent`; and the two agents, `task-reviewer` and `doc-writer`, in Antigravity's format at `agents/`.
+
+## The choice of tools
+
+Built on 2026-12-13, from the owner's decision that day. No plugin file changed, so the plugin's version stays.
+
+- **`--tools`.** `bun scripts/apply.ts --tools claude,agy` names the tools the machine uses. The choice is saved in `~/.config/nen/tools.json`, under `$XDG_CONFIG_HOME` when it's set, and later runs reuse it. [scripts/tools.ts](../../scripts/tools.ts) reads and writes it.
+- **With no choice saved,** a run in a terminal asks, offers the tools it finds installed, and saves the answer. A run that can't ask, or a dry run, does what apply did before, Claude Code, and Antigravity where `agy` is installed, and saves nothing. So an agent that runs the script never makes the choice for the owner.
+- **A tool left out of a new choice** loses what apply added for it, the way `remove` takes it out. That happens only with a choice the owner made: without one, a tool that is no longer found keeps its files.
+- **Claude Code can be left out.** With `--tools agy` the script skips Claude Code's link, settings and skills, and its checks: Claude Code itself, the sandbox's tools, the SSH key for plugin updates, and Context7.
+- **A chosen tool that isn't installed** still gets its files, and the report gives the command that installs it. For `agy` that is `curl -fsSL https://antigravity.google/cli/install.sh | bash` ([getting started](https://antigravity.google/docs/getting-started/)).
+- **`remove`** takes out everything for every tool, and the saved choice with it. It takes no `--tools`.
+- **OpenSpec's skills for `agy`,** carried over from what the owner approved for Claude Code in phase 6: when `~/.gemini/config/skills/` has none, apply runs `openspec init --scope global --tools antigravity-cli`. Tried with OpenSpec 2.3.0 in a throwaway home: `antigravity-cli` and `antigravity` both write the skills there.
+- **Other tools.** The owner named Codex and "openspec", read here as OpenCode, as tools that may come later. Nothing is built for them, and `CLAUDE.md` still says not to propose adapters: a new tool is a new name in `TOOLS`, when the owner asks.
+- **Tests.** 468 across `scripts/`. Tried with the real tools and throwaway homes: in a terminal the question took `agy`, saved it and set up Antigravity alone; a second run reused it; and an unknown name was asked again.
