@@ -492,11 +492,12 @@ function instructionsItems(root: string, variants: Variants, uses: CodingTool[])
     }
   }
 
+  const importsMissing = imports && shared === undefined;
   if (agy && shared === undefined) {
     items.push({
       kind: "note",
       text:
-        claudeFile === undefined
+        claudeFile === undefined || importsMissing
           ? `There's no ${SHARED_INSTRUCTIONS} yet: draft one with the owner, in the project's language, from the kit's template.`
           : `Antigravity reads ${SHARED_INSTRUCTIONS}, and the instructions are in ${claudeFile}: with the owner's OK, move them with git mv ${claudeFile} ${SHARED_INSTRUCTIONS}${claude ? ", then run the kit again, which adds a CLAUDE.md that imports it" : ""}.`,
     });
@@ -505,9 +506,12 @@ function instructionsItems(root: string, variants: Variants, uses: CodingTool[])
     items.push({ kind: "note", text: "There's no CLAUDE.md yet: draft one with the owner, in the project's language, from the kit's template." });
   }
 
+  if (!agy && importsMissing) {
+    items.push({ kind: "note", text: `${claudeFile} imports ${SHARED_INSTRUCTIONS}, which doesn't exist: draft it with the owner, from the kit's template.` });
+  }
   const sharedHolds = shared !== undefined && (agy || imports || claudeFile === undefined);
   const file = sharedHolds ? SHARED_INSTRUCTIONS : claudeFile;
-  if (file === undefined) return items;
+  if (file === undefined || importsMissing) return items;
   const text = sharedHolds ? `${shared}\n${claude ? claudeText : ""}` : claudeText;
   if (!text.includes("scripts/check.sh")) {
     items.push({ kind: "note", text: `${file} doesn't mention scripts/check.sh: list it under Commands.` });

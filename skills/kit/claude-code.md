@@ -4,4 +4,4 @@
 - **The sandbox** protects a session's `.claude/settings.json`, which the kit reads and writes, and it keeps commands inside the repo:
   - **Step 1.** If the dry run says it can't read a file here, the sandbox has put an unreadable placeholder where `.claude/settings.json` is missing. Run the dry run again outside the sandbox, so the report covers that file too.
   - **Step 3.** If the output says a write was blocked, run the same command again outside the sandbox.
-  - **OpenSpec's init,** on the machine scope, writes the skills outside the repo, to `~/.agents/skills/` and to each tool's own skills folder, so run it outside the sandbox.
+  - **OpenSpec's init** writes skills where the sandbox doesn't let it, on either scope: on the machine scope outside the repo, in `~/.agents/skills/` and each tool's own skills folder, and on the project scope in `.claude/skills/`, which the sandbox protects. Run it outside the sandbox.

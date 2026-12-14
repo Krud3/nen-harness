@@ -354,6 +354,17 @@ group("the machine's tools", () => {
     expect(existsSync(join(root, ".agents"))).toBe(false);
   });
 
+  test("once the import is written, AGENTS.md is still the file to draft, and the import isn't taken for the instructions", () => {
+    const root = repo({ "CLAUDE.md": "@AGENTS.md\n" });
+    const text = notes(plan(root, BOTH));
+    expect(text).toContain("There's no AGENTS.md yet: draft one with the owner");
+    expect(text).not.toContain("git mv");
+    expect(text).not.toContain("CLAUDE.md doesn't");
+    const alone = notes(plan(root, ["claude"]));
+    expect(alone).toContain("CLAUDE.md imports AGENTS.md, which doesn't exist");
+    expect(alone).not.toContain("CLAUDE.md doesn't");
+  });
+
   test("an AGENTS.md that holds the instructions is the file the kit checks", () => {
     const root = repo({ "AGENTS.md": "# Project\n" });
     const text = notes(plan(root, BOTH));
