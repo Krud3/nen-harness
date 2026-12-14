@@ -4,8 +4,9 @@ Read this when the owner wants a task of the change done by the other tool's mod
 
 ## When
 
-Only when the owner asks, when they OK the waves or later: "the docs tasks on Gemini", "task 2.1 with Claude". Don't pick it yourself. A run in another tool's command line is one the owner can't watch or answer, and it spends another account's quota, so it's theirs to choose.
+Only when the owner asks, when they OK the waves or later: "the docs tasks on Gemini", "task 2.1 with `claude -p`". Don't pick it yourself. A run in another tool's command line is one the owner can't watch or answer, and it spends another account's quota, so it's theirs to choose.
 
+- In Antigravity, Claude's models are also among its own, for a swarm worker on Antigravity's quota. `antigravity.md` says which of the two the owner's words mean.
 - Show the tool next to the model and effort of each task that goes there, in the plan the owner approves.
 - Pick the model from that tool's own list: `agy models`, run outside the sandbox, where a Gemini model's effort is part of its name, or `claude --help`. A task's `model` and `effort` tags are in Claude's names, so read them as how much the task needs, and pick the cheapest model there that you expect to pass the task's check.
 - The pick stays out of the task's tags, which take only Claude's names and efforts: `plan.ts check` refuses any other. On a resume, `launch.ts report` shows what already ran in another tool, and the owner says again where the tasks not launched yet go.

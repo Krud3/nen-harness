@@ -1,6 +1,6 @@
 # Orchestrate in Antigravity
 
-Read this before step 1 when orchestrating in Antigravity's CLI (`agy`). Antigravity's own tasks go to **swarm workers** (`swarm` with `workspace: "branch"`), reviews and `doc-writer` stay off the board via `invoke_subagent`, and tasks the owner sends to Claude's models go through `launch.ts` (`other-tool.md`).
+Read this before step 1 when orchestrating in Antigravity's CLI (`agy`). Antigravity's own tasks go to **swarm workers** (`swarm` with `workspace: "branch"`), reviews and `doc-writer` stay off the board via `invoke_subagent`, and tasks the owner sends through `claude -p` go through `launch.ts` (`other-tool.md`).
 
 ## Paths, placeholders and approvals
 
@@ -50,11 +50,15 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
   - `opus` at `medium` or `high` → `gemini-4-neon-medium` or `gemini-4-neon-high`
   - `opus` at `xhigh`, `fable`, or `max` → `gemini-4-neon-xhigh` (top-tier: point it out and launch only with the owner's OK)
 - Don't write Gemini model names into `tasks.md` tags: `plan.ts check` only accepts Claude's names. If the owner changes a pick, keep the agreed Gemini pick in your plan summary (and confirm again on a resume).
-- Every task goes to an Antigravity swarm worker unless the owner sends some to Claude's models (then follow `other-tool.md` with `--tool claude`).
+- **Claude's models.** `agy models` lists Claude's too, with the effort in the name, such as `claude-sonnet-5-5-low`, and a swarm worker runs on any model in that list. So a task the owner wants on Claude has two ways to get there, and they spend different accounts:
+  - **A swarm worker on one of Antigravity's Claude models** spends Antigravity's quota. It stays on the board, where the owner can watch it and answer it. This is what "task 2.1 on Claude" or "the backend tasks on Sonnet" means when the owner says no more.
+  - **`launch.ts` with `--tool claude`** spends the owner's Claude subscription, through `claude -p`, in a run nobody can watch or answer. Use it only when the owner names it: "with `claude -p`", "on my Claude subscription", "through the launcher". Then follow `other-tool.md`.
+  - In the plan, write each such task's way and its model's full name, so the owner's OK covers which account it spends. Without a word from the owner, the tags map to Gemini's models, as above.
+- Every task goes to a swarm worker unless the owner sends some through `claude -p`.
 
 ## Running tasks with swarm (step 3)
 
-- **No verifier, no monitor.** Never add a `@verifier` or `@monitor` swarm worker: `merge.ts prove` and `task-reviewer` fill that role, and extra workers spend quota.
+- **No verifier, no monitor.** A swarm's coordinator usually adds a `@verifier` and a `@monitor` ([swarm](https://antigravity.google/docs/swarm/)). Don't add either: `merge.ts prove` and `task-reviewer` do that job here, and each extra worker spends quota.
 - **Concurrency cap.** Both active swarm workers and `launch.ts` runs count toward the cap (default 3, checked against `free -h`).
 - **Launch a worker (step 3.4).** Call `swarm` with:
   - `action`: `"add"`
@@ -64,10 +68,11 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
   - `brief`: the task brief from `SKILL.md` (with the full path to `task-guide.md`), plus two Antigravity lines at the end:
     - `Run git commands with BypassSandbox: true (the worktree's .git points outside the sandbox).`
     - `When done or blocked, post your full report (including your branch name from git branch --show-current and worktree path from pwd) to @coordinator on the board.`
+- **The project's ignored files (step 3.4).** A swarm worker's worktree is a plain git worktree under `~/.gemini/antigravity-cli/worktrees/`, so it has none of the ignored files the project lists in `.worktreeinclude`, such as a local config its tests read. In the same turn `swarm` answers with the worker's `workspace`, run `bun "<this skill's folder>/worktree.ts" include <workspace>` with `BypassSandbox: true`. It copies them in from the main checkout, as `worktree.ts add` and `launch.ts` do for the worktrees they make, and says so when the project lists none. The worker reads its brief and the change's artifacts first, so the files are there by the time its tests need them.
 - **Waiting and waking.** After adding the wave's workers, tell the owner what's running (and, on the first wave in an interactive session, note that `/agents` lists workers, `Alt+J` jumps to pending approvals, and `Ctrl+K` approves without leaving the coordinator) and end your turn. Don't poll: a worker's post mentioning `@coordinator` wakes you automatically, and you read it with `read_board`.
 - **When a worker stops to ask.** If a worker posts a question or blocker to `@coordinator`, check `read_board` (and `swarm` `action: "status"` to see each worker's `working`/`waiting` state). Answer on the board with `post_message` (`@<worker> ...`) if the artifacts settle it, or ask the owner first if it needs judgment. If a worker is stuck on a tool approval in an interactive session, the owner approves it via `Alt+J` or `Ctrl+K`.
-- **Sending a task back (step 3.5.2 and 3.5.3).** While the worker is still alive (`waiting`), send feedback with `post_message` mentioning `@<worker>` on the board: it wakes up in its same worktree and branch, commits its fix on top, and posts back to `@coordinator`. If the worker was already killed (or on a resume from an earlier session), add a new swarm worker (`workspace: "branch"`) whose brief starts with `git reset --hard <task branch>` (with `BypassSandbox: true`); its branch replaces the old one.
-- **Review (step 3.5.3) — stays off the board.** Never use a swarm worker for review, because swarm workers read the board and must not see the implementer's reasoning. Use `invoke_subagent` with:
+- **Sending a task back (step 3.5.2 and 3.5.3).** While the worker is still alive (`waiting`), send feedback with `post_message` mentioning `@<worker>` on the board: it wakes up in its same worktree and branch, commits its fix on top, and posts back to `@coordinator`. If the worker is gone and `git branch` still lists its branch, as on a resume from an earlier session, add a new swarm worker (`workspace: "branch"`) whose brief starts with `git reset --hard <task branch>` (with `BypassSandbox: true`); its branch replaces the old one. A kill takes the branch with it, so after one the task starts again from its brief.
+- **Review (step 3.5.3) — stays off the board.** Never use a swarm worker for review, because swarm workers read the board and must not see the implementer's reasoning. Use `invoke_subagent` ([subagents](https://antigravity.google/docs/subagents/)) with:
   - `TypeName`: `"task-reviewer"` (Antigravity exposes plugin agents by their frontmatter `name`, with no `nen:` prefix)
   - `Role`: `"Review task <id>"`
   - `Workspace`: `"inherit"`
@@ -76,15 +81,17 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
   - If a `task-reviewer` subagent stalls without replying, kill it with `manage_subagents` and relaunch it once.
 - **Layer steps (`after-task` and `before-final`).** Where the docs layer names `nen:doc-writer`, invoke it with `invoke_subagent`, `TypeName: "doc-writer"` (no `nen:` prefix), `Workspace: "inherit"`, and the brief from the layer step (with `BypassSandbox: true` for git).
 - **Mark and clean up (step 3.5.6) — kill before `merge.ts done`.**
-  - For a **swarm worker**: NEVER kill it before `merge.ts prove`, review, `merge.ts merge` and `after-task` succeed (killing deletes its worktree and branch). Once `merge.ts merge` and `after-task` are done:
+  - For a **swarm worker**: kill it only after `merge.ts prove`, the review, `merge.ts merge` and the `after-task` steps. A kill deletes the worker's worktree and its branch whether or not the branch was merged, so one that comes early loses the task's commits, and a killed worker can't be brought back ([swarm](https://antigravity.google/docs/swarm/)). Once the merge and `after-task` are done:
     1. Call `swarm` with `action: "kill"`, `name: "<worker>"`. This stops the worker and deletes both its worktree and its git branch cleanly (running `git worktree remove` before `swarm kill` fails with `Device or resource busy`).
     2. Run `merge.ts done --task <id>` (outside the sandbox, **without `--branch`** when `swarm kill` already deleted the branch; pass `--branch <branch>` only if `git branch` still lists it).
   - For a **`launch.ts` task** or a **leftover worktree on resume**: there is no live swarm worker, so run `merge.ts done --task <id> --branch <branch>` outside the sandbox as usual.
 
 ## Finish, verify, archive and pull request body (step 4)
 
-- **OpenSpec verify and archive (steps 4.4 and 4.5).** Antigravity's hardcoded protection boundary can block `read_file` on OpenSpec's globally installed skills under `~/.agents/skills/` (which `~/.gemini/config/skills/` symlinks to). If `read_file` on `openspec-verify-change` or `openspec-archive-change` is denied, don't try to read them via shell commands: run `openspec validate <change>` / `openspec archive <change>` with `BypassSandbox: true`, or ask the owner to invoke `/openspec-verify-change` and `/openspec-archive-change` as slash commands in the session.
+- **OpenSpec's verify and archive skills (steps 4.4 and 4.5).** You load a skill by reading its `SKILL.md` at the path your skill list gives. OpenSpec installs its skills for Antigravity as links, each folder in `~/.gemini/config/skills/` pointing into `~/.agents/skills/`, and `read_file` refuses a path that goes through such a link, with "Matches hardcoded system protection boundary rule". The file itself is readable, and the refusal names where it really is, in `Permission denied for read_file(<the real path>)`: call `read_file` on that path, and follow the skill as written. `readlink -f <the listed path>` prints it too, with `BypassSandbox: true`, since the sandbox doesn't show `~/.agents`.
+  - Don't put `openspec validate` or `openspec archive` in a skill's place. `validate` checks the artifacts' form, not the code against them, which is what verify is for, and the CLI's own help sends agents to the archive skill.
+  - If the real path can't be read either, stop and ask the owner to run `/openspec-verify-change` and `/openspec-archive-change` in the session.
 - **Usage table and pull request body (step 4.6).** Run `bun "<this skill's folder>/usage.ts" --tool agy --session <Conversation ID>` with `BypassSandbox: true` right before opening the pull request, using your own `Conversation ID` from your session context. It sums the tokens of your session, every swarm worker, and every `invoke_subagent` child from Antigravity's transcripts under `~/.gemini/antigravity-cli/brain/`, by run and by model.
   - On a resume, add the earlier session's conversation ID separated by a comma if you know it, or note in the pull request body that the table leaves the earlier part out.
-  - Put `usage.ts`'s table in the pull request body (or in your final report when there is no pull request). If `usage.ts` exits 2, leave the table out and say why.
+  - Put `usage.ts`'s table in the pull request body (or in your final report when there is no pull request). If `usage.ts` exits 2, leave the table out and say why. Keep the line above the table when it names a run with no transcript: that run's tokens aren't in the sums.
   - List each task with its tool (`agy` or `claude`) and model (plus effort for Claude tasks). If any task ran through `launch.ts`, run `launch.ts report <change> --root <change worktree>` (with `BypassSandbox: true`) and put its table under `usage.ts`'s.

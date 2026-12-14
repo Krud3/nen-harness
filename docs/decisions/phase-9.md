@@ -437,7 +437,7 @@ Built on 2026-12-14 in an `agy` session. The owner approved running the probes f
     9. Wave 1 closed with `bun test --changed=6ec1a59`.
     10. Partial: Task 2.1 ran via `launch.ts run --tool claude --model sonnet --effort low`, committed `README.md`, and merged into `change/add-math` (`9521b64`). Then `merge.ts done --task 2.1 --branch add-math-task-2.1` requested approval under `auto` mode, which headless `agy -p` denies automatically (ending the run before items 11–12; running `scripts/check.sh` manually passed 3/3 tests).
     - **Found in Trial 1 and added to `antigravity.md`:**
-      - Antigravity's hardcoded system protection boundary denied `read_file` on `/home/krud3/.gemini/config/skills/openspec-verify-change/SKILL.md` and `openspec-archive-change/SKILL.md` because they symlink into `~/.agents/skills/`. `antigravity.md` now notes to run `openspec validate`/`archive` directly or ask the owner to invoke `/openspec-verify-change` and `/openspec-archive-change` as slash commands when `read_file` is blocked.
+      - Antigravity's hardcoded system protection boundary denied `read_file` on `~/.gemini/config/skills/openspec-verify-change/SKILL.md` and `openspec-archive-change/SKILL.md` because they symlink into `~/.agents/skills/`. `antigravity.md` now notes to run `openspec validate`/`archive` directly or ask the owner to invoke `/openspec-verify-change` and `/openspec-archive-change` as slash commands when `read_file` is blocked.
       - Added a note under Review to kill and relaunch a stalled `task-reviewer` subagent once.
   - **Trial 2 — Claude Code regression** (`~/nen-trial-claude`, `claude -p --plugin-dir <worktree> --permission-mode auto --model sonnet`, with installed `nen@nen-harness` disabled in `.claude/settings.local.json`): **8 of 8 passed**, in 6 minutes for $1.48, 0 permission denials:
     - Read `claude-code.md` from the worktree plugin, checked `worktree.ts baseref`, entered `.claude/worktrees/add-str` with `EnterWorktree`, launched Tasks 1.1 (`sonnet`/`low`) and 1.2 (`sonnet`/`high`) in parallel via `Agent` (`isolation: "worktree"`), proved red on both, reviewed 1.2 with `nen:task-reviewer`, merged and cleaned up both via `merge.ts`, ran `bun test --changed` and `scripts/check.sh` (3/3 pass), ran `usage.ts` and printed the table, ran `openspec-verify-change` and `openspec-archive-change`, pushed `change/add-str` to local `origin`, and exited cleanly with `ExitWorktree`.
@@ -462,9 +462,52 @@ Asked by the owner on 2026-12-14 right after PR #60 merged: Antigravity's `/nen:
   - Reads `<brain>/<id>/.system_generated/logs/transcript_full.jsonl` (falling back to `transcript.jsonl`), summing every `PLANNER_RESPONSE` step's `input_tokens`, `cache_read_tokens` and `output_tokens` (`output_tokens` already includes `thinking_tokens`, verified against `agy -p`'s JSON `usage.total_tokens`).
   - Follows child conversations recursively: swarm workers from `swarm` (`action: "add"`) `GENERIC` results (`status: "added"`, `conversation_id`, `name`), and subagents from `invoke_subagent` `Role` paired with `Created the following subagent:` (`conversationId`). Ignores `manage_subagents list` output, deduplicates repeated IDs, counts NUL-byte lost lines, and exits 2 with file and line if a `PLANNER_RESPONSE` lacks token fields.
   - Antigravity transcripts don't report cache writes, so `formatTable` omits the `Cache writes` column when every row has `cacheWrite: null` (leaving Claude Code's table unchanged).
-- **Verified against Trial 1's real transcript** (`ce5e5a53-b9e5-4f9e-bb28-2c9ff714d5f6`): Orchestrator's 28 requests summed to `140,147` input, `1,098,498` cache reads and `14,303` output — matching `agy -p`'s JSON summary to the exact token — plus `task-1-1` (`gemini-4-hydrogen-low`), `task-1-2` (`gemini-4-carbon-medium`), and both attempts of `Review task 1.2` (`gemini-4-carbon-medium`).
+- **Verified against Trial 1's real transcript:** Orchestrator's 28 requests summed to `140,147` input, `1,098,498` cache reads and `14,303` output — matching `agy -p`'s JSON summary to the exact token — plus `task-1-1` (`gemini-4-hydrogen-low`), `task-1-2` (`gemini-4-carbon-medium`), and both attempts of `Review task 1.2` (`gemini-4-carbon-medium`).
 - **In the skill:** [antigravity.md](../../skills/orchestrate/antigravity.md) now instructs Antigravity to run `usage.ts --tool agy --session <Conversation ID>` with `BypassSandbox: true` right before opening the pull request and put its table in the body (with `launch.ts report` underneath if any task went to Claude). `SKILL.md` didn't change, so Claude Code's path wasn't touched.
 - **Tests:** 7 new tests in [scripts/usage.test.ts](../../scripts/usage.test.ts) (19 total in `usage.test.ts`, 525 across `scripts/`). Bumped both manifests to `0.20.0`.
+
+### Plugin 0.21.0: fixes from a review of the port
+
+The owner asked Claude Code on 2026-12-14 to review pull requests #60 and #61, which `agy` built, and then to fix what the review found. They also asked for one thing the port didn't have: a task on Claude's models that spends Antigravity's quota, since `launch.ts` spends their Claude subscription.
+
+- **What the review found:**
+  - The split of `SKILL.md` is faithful: every line it took out is in `claude-code.md` or stayed in a form both tools read. Claude Code ignores the agents at the repo root, since the manifest's `agents` key replaces the scan of `agents/` ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)). The agents' fields match Antigravity's docs ([subagents](https://antigravity.google/docs/subagents/)), and every model in the mapping is in `agy models`.
+  - Antigravity's flow has run only as far as step 3. Trial 1 stopped when `merge.ts done --branch` asked for an approval a headless run can't give. Never run there: step 4, from the scenarios without a test to the pull request and its CI, the start from the main checkout, and a resume.
+  - The verify and archive fallback put `openspec validate` and `openspec archive` in the skills' place. `validate` checks the artifacts' form, not the code against them, and `openspec archive --help` says "When working with an AI agent, use the archive skill" (OpenSpec 2.3.0).
+  - `usage.ts --tool agy` dropped a child with no transcript without a word, and gave a subagent the role of an earlier `invoke_subagent` call that had created none.
+  - A swarm worker's worktree has none of the ignored files `.worktreeinclude` lists, found by the probes below.
+- **Probes,** on 2026-12-14: five `agy -p` runs on `gemini-4-hydrogen-low` in `auto` mode, in throwaway repos in the session's scratch folder, with the expected results written first. `agy` 1.5.30.
+  - The model states its own conversation id, and it's the name of the run's folder under `~/.gemini/antigravity-cli/brain/`. The orchestrator's row from `usage.ts` matched the run's own `usage` to the token.
+  - A swarm worker added with `model: "claude-sonnet-5-5-low"` ran on that model, by `swarm`'s status and by its transcript, and committed on its branch.
+  - A kill deleted that worker's worktree and its branch with a commit that was merged nowhere.
+  - A worker's worktree is `~/.gemini/antigravity-cli/worktrees/<coordinator's conversation id>/swarm-<name>-<id>`, a plain git worktree: an ignored file that `.worktreeinclude` lists wasn't in it. `worktree.ts include <workspace>` copied it in, with no approval asked, and the worker then read it.
+  - In a transcript, the result of a request's tool call is the row at the request's `step_index` plus the call's place. A failed `invoke_subagent` leaves a row with `status: "ERROR"` and no `Created the following subagent:`.
+  - The model loads a skill with `read_file` on the path its skill list gives. For OpenSpec's, a link into `~/.agents/skills/`, it's refused: `Permission denied for read_file(<the real path>). Matches hardcoded system protection boundary rule.` `read_file` on that real path works. `readlink -f` inside the sandbox exits 1, since the sandbox doesn't show `~/.agents`.
+  - A swarm outlives the run that started it: a second `agy -p` with `--conversation` posted to the worker, which answered, and killed it. In a headless run the coordinator's turn ends after it adds the workers, and only a worker's post wakes it.
+- **Built:**
+  - [usage.ts](../../skills/orchestrate/usage.ts) pairs each created subagent with its own call by position, and labels it by its conversation id when no call sits there. A child with no transcript is named in a line above the table, "No transcript for ...", in place of being dropped.
+  - [worktree.ts](../../skills/orchestrate/worktree.ts) gets `include [<path>]`: it copies into a worktree another tool made the ignored files `.worktreeinclude` lists, from the main checkout, and leaves any file that's already there. `add` and `launch.ts` copy through the same function.
+  - [antigravity.md](../../skills/orchestrate/antigravity.md): Claude's models as swarm workers, below; `worktree.ts include` right after each `swarm` add; a linked skill is read at its real path, with the owner's two slash commands as the way out, and no CLI command in a skill's place; a kill only after the merge, with its reason; a task whose worker was killed starts again from its brief, since its branch went with it; and links to the docs its facts come from.
+  - [other-tool.md](../../skills/orchestrate/other-tool.md) names `claude -p` where it said Claude, and points to `antigravity.md` for the two ways.
+  - A test in [scripts/apply.test.ts](../../scripts/apply.test.ts) holds each agent's two copies to the same instructions, apart from the lines only Antigravity needs, which it lists.
+  - `SKILL.md`, `claude-code.md` and Claude Code's agents didn't change, so Claude Code's path is as its trial left it. 533 tests across `scripts/`.
+- **Claude's models in Antigravity,** asked by the owner on 2026-12-14. `agy models` lists `claude-sonnet-5-5` and `claude-opus-5-5`, each at `low`, `medium` and `high`, and a swarm worker takes any model in that list. So a task for Claude has two ways:
+  - A swarm worker on one of those models, on Antigravity's quota, on the board.
+  - `launch.ts --tool claude`, on the owner's Claude subscription, through `claude -p`.
+- **Taken without the owner, for review:**
+  1. **"On Claude" with nothing more means the swarm worker,** and the launcher only when the owner names it, such as "with `claude -p`". The plan shows each such task's way and model, so their OK covers the account. The other way round: ask each time.
+  2. **The tags still map to Gemini's models** when the owner says nothing, as `agy` chose in `0.19.0`.
+  3. **The orchestrator runs `worktree.ts include`** right after it adds a worker, over a line in the worker's brief: an approval it might need then lands in the session the owner is in. The worker reads its brief and the artifacts first, so the files are there before its tests.
+  4. **`include` never overwrites** a file the worktree already has.
+  5. **A missing transcript is a line above the table,** not exit 2, which would cost the whole table for one worker.
+  6. **A linked skill is read at its real path.** `read_file` allows that path on its own, and the owner installed those skills for this tool.
+  7. **Plugin `0.21.0`,** a minor.
+- **Open, for the owner:** OpenSpec's skills can't be loaded by the model anywhere in Antigravity, not only in `/nen:orchestrate`: `apply.ts` installs them with `openspec init`, which makes the links. Three ways: a line in a rule Antigravity loads, saying to read the real path; `apply.ts` replacing the links with copies, which `openspec update` then doesn't reach; or reporting it to OpenSpec and to Antigravity.
+- **Not tried, left for an interactive session or for `agy`:**
+  - A whole run in Antigravity, from the main checkout to the pull request, with this version's notes: the copy after each add, a task on a Claude swarm worker, and verify and archive through the skills' real paths.
+  - The approval `merge.ts done --branch` asks for on a launched task, and a resume in the middle of a change.
+  - Why Trial 1's first `task-reviewer` stalled. Antigravity's docs name one cause of a subagent that hangs, a tool name it doesn't know ([subagents](https://antigravity.google/docs/subagents/)), and the agent's three are right.
+  - A Gemini pick the owner changes is kept nowhere, so a resume asks again.
 
 ## Context7 in Antigravity, plugin 0.18.0
 
