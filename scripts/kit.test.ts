@@ -416,23 +416,24 @@ group("the machine's tools", () => {
     expect(notes(plan(apart, ["claude"]))).toContain("CLAUDE.md doesn't mention scripts/check.sh");
   });
 
-  test("with Antigravity, a rule carries both tools' scopes, and a manifest lists the rules folder", () => {
+  test("with Antigravity, a rule says when it applies next to its paths, and a manifest lists the rules folder", () => {
     const root = repo();
     expect(adds(plan(root, BOTH, frontend))).toContain(".agents/rules.json");
     write(root, BOTH, frontend);
     expect(read(root, ".claude/rules/frontend.md").startsWith(
-      '---\npaths:\n  - "src/**/*.{ts,tsx}"\n  - "app/**/*.tsx"\ntrigger: glob\nglobs: "src/**/*.ts, src/**/*.tsx, app/**/*.tsx"\n---\n',
+      '---\npaths:\n  - "src/**/*.{ts,tsx}"\n  - "app/**/*.tsx"\ntrigger: model_decision\n' +
+        'description: "The frontend\'s semantic tokens and mockup checklist. Apply when reading or changing files that match src/**/*.{ts,tsx}, app/**/*.tsx."\n---\n',
     )).toBe(true);
     expect(JSON.parse(read(root, ".agents/rules.json"))).toEqual({ entries: [{ path: ".claude/rules" }] });
     expect(adds(plan(root, BOTH, frontend))).toEqual([]);
     expect(notes(plan(root, BOTH, frontend))).not.toContain("has no trigger");
   });
 
-  test("nested and repeated braces in a glob become one pattern each for Antigravity", () => {
+  test("an architecture rule's description names its side and its files", () => {
     const root = repo();
-    write(root, BOTH, { ...NO_VARIANTS, frontend: ["{web,app}/src/**/*.{ts,tsx}"] });
-    expect(read(root, ".claude/rules/frontend.md")).toContain(
-      'globs: "web/src/**/*.ts, web/src/**/*.tsx, app/src/**/*.ts, app/src/**/*.tsx"\n',
+    write(root, BOTH, { ...NO_VARIANTS, backend: ["api/**/*.ts"], backendArchitecture: "hexagonal" });
+    expect(read(root, ".claude/rules/architecture-backend.md")).toContain(
+      'trigger: model_decision\ndescription: "The backend\'s architecture. Apply when reading or changing files that match api/**/*.ts."\n',
     );
   });
 
@@ -452,7 +453,7 @@ group("the machine's tools", () => {
     const root = repo({
       ".claude/rules/scoped.md": '---\npaths:\n  - "src/**"\n---\n\n# Scoped\n',
       ".claude/rules/bare.md": "# Bare\n",
-      ".claude/rules/ready.md": '---\npaths:\n  - "src/**"\ntrigger: glob\nglobs: "src/**"\n---\n\n# Ready\ntrigger: in the body\n',
+      ".claude/rules/ready.md": '---\npaths:\n  - "src/**"\ntrigger: model_decision\ndescription: "Apply when changing src."\n---\n\n# Ready\ntrigger: in the body\n',
       ".claude/rules/notes.txt": "not a rule\n",
     });
     const text = notes(plan(root, BOTH));
