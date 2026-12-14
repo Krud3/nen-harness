@@ -44,7 +44,12 @@ const CLAUDE: Tool = {
   minimum: { version: "2.1.315", neededBy: "the settings base", update: ". Update it: claude update" },
 };
 
-const ANTIGRAVITY: Tool = { name: "Antigravity CLI", command: "agy", args: ["--version"], install: "" };
+const ANTIGRAVITY: Tool = {
+  name: "Antigravity CLI",
+  command: "agy",
+  args: ["--version"],
+  install: "Install it: curl -fsSL https://antigravity.google/cli/install.sh | bash",
+};
 const NEN_PLUGIN = "nen";
 const NEN_PLUGIN_INSTALL = "agy plugin install https://github.com/Krud3/nen-harness";
 
@@ -185,18 +190,18 @@ function checkContext7(servers: McpServer[] | string): Finding {
   return { ok: false, line: `Context7: ${server.status}. Check it with /mcp in a Claude Code session` };
 }
 
-export function checkMachine(env: Env): MachineReport {
+export function checkMachine(env: Env, uses: { claude: boolean } = { claude: true }): MachineReport {
   const run = runner(env);
-  const claudeInstalled = onPath(CLAUDE.command, env);
+  const claudeInstalled = uses.claude && onPath(CLAUDE.command, env);
   const servers = claudeInstalled ? listServers(run) : [];
   const afterSandbox = TOOLS_AFTER_SANDBOX.map((tool) => checkTool(tool, run));
   const findings: Finding[] = [
-    checkTool(CLAUDE, run),
+    ...(uses.claude ? [checkTool(CLAUDE, run)] : []),
     { ok: true, line: `Bun ${Bun.version}` },
     ...TOOLS_AFTER_BUN.map((tool) => checkTool(tool, run)),
-    checkSandbox(env),
+    ...(uses.claude ? [checkSandbox(env)] : []),
     ...afterSandbox,
-    checkGitHub(env, run),
+    ...(uses.claude ? [checkGitHub(env, run)] : []),
     ...(claudeInstalled ? [checkContext7(servers)] : []),
   ];
   return {
@@ -348,8 +353,7 @@ export function inventory(at: Setup, env: Env, servers: McpServer[]): string[] {
   ];
 }
 
-export function checkAntigravity(env: Env, pluginVersion: string | undefined): AntigravityReport | undefined {
-  if (!onPath(ANTIGRAVITY.command, env)) return undefined;
+export function checkAntigravity(env: Env, pluginVersion: string | undefined): AntigravityReport {
   const run = runner(env);
   const report: AntigravityReport = { present: [], todo: [], kept: [] };
   const tool = checkTool(ANTIGRAVITY, run);

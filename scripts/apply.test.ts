@@ -58,7 +58,7 @@ type Machine = { repo: string; home: string; bin: string };
 
 function machine(repoParent = temp("apply-repo-")): Machine {
   const repo = join(repoParent, "nen-harness");
-  for (const file of ["apply.ts", "machine.ts", "settings-merge.ts", "schema-build.ts"]) cpSync(join(SCRIPTS, file), join(repo, "scripts", file));
+  for (const file of ["apply.ts", "machine.ts", "settings-merge.ts", "schema-build.ts", "tools.ts"]) cpSync(join(SCRIPTS, file), join(repo, "scripts", file));
   write(join(repo, "user", "rules", "style.md"), "# Style\n");
   write(join(repo, "user", "settings.json"), `${JSON.stringify(BASE, null, 2)}\n`);
   write(join(repo, "user", "openspec", "schemas", "tdd-orchestrated", "overlay.yaml"), OVERLAY);
@@ -77,6 +77,8 @@ function machine(repoParent = temp("apply-repo-")): Machine {
   "init --scope global --tools claude --no-animation "*)
     /bin/mkdir -p "\${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/openspec-propose" "$7/openspec"
     echo "$7" > "$HOME/openspec-init-folder" ;;
+  "init --scope global --tools antigravity-cli --no-animation "*)
+    /bin/mkdir -p "$HOME/.gemini/config/skills/openspec-propose" "$7/openspec" ;;
   *) exit 1 ;;
 esac`,
   });
@@ -570,6 +572,154 @@ group("apply with Antigravity", () => {
       "~/.gemini/config/rules.json: apply added nothing",
       "~/.gemini/antigravity-cli/settings.json: apply added nothing",
     ]);
+  });
+});
+
+const choiceFile = (at: Machine) => join(at.home, ".config", "nen", "tools.json");
+const GENERAL_TOOLS_IN_PLACE = [`Bun ${Bun.version}`, "git 2.43.0", "gh 2.45.0", "Node 24.14.1", "OpenSpec 2.3.0", "gitleaks 8.30.1"];
+const AGY_SKILLS_ADDED = "~/.gemini/config/skills: OpenSpec's skills, from openspec init --scope global --tools antigravity-cli";
+
+group("apply with a choice of tools", () => {
+  test("with no choice saved and no terminal, it sets up what it finds and saves nothing", () => {
+    const alone = machine();
+    expect(run(alone).out.split("\n")[1]).toBe("Tools: Claude Code, found on this machine. Choose with --tools claude,agy");
+    expect(existsSync(choiceFile(alone))).toBe(false);
+
+    const both = withAntigravity();
+    expect(run(both).out.split("\n")[2]).toBe("Tools: Claude Code and Antigravity's CLI, found on this machine. Choose with --tools claude,agy");
+    expect(existsSync(choiceFile(both))).toBe(false);
+  });
+
+  test("--tools saves the choice, and later runs reuse it even when another tool is installed", () => {
+    const at = withAntigravity();
+    const first = run(at, ["--tools", "claude"]);
+    expect(first.code).toBe(0);
+    expect(first.out.split("\n")[1]).toBe("Tools: Claude Code, from --tools, saved in ~/.config/nen/tools.json");
+    expect(readJson(choiceFile(at))).toEqual({ tools: ["claude"] });
+
+    const second = run(at);
+    expect(second.out.split("\n")[1]).toBe("Tools: Claude Code, saved in ~/.config/nen/tools.json");
+    expect(second.out).not.toContain("Antigravity");
+    expect(existsSync(gemini(at))).toBe(false);
+  });
+
+  test("--tools agy sets up Antigravity alone, with none of Claude Code's checks or files", () => {
+    const at = withAntigravity();
+    const { code, out } = run(at, ["--tools=agy"]);
+    expect(code).toBe(0);
+    expect(out.split("\n").slice(0, 2)).toEqual(["Antigravity's folder: ~/.gemini", "Tools: Antigravity's CLI, from --tools, saved in ~/.config/nen/tools.json"]);
+    expect(section(out, "Already in place:")).toEqual([...GENERAL_TOOLS_IN_PLACE, ...AGY_IN_PLACE]);
+    expect(section(out, "Added:")).toEqual([`${SCHEMA}, from OpenSpec 2.3.0's spec-driven`, AGY_SKILLS_ADDED, LOCK_ADDED, ...agyAdded(at)]);
+    expect(existsSync(config(at))).toBe(false);
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(existsSync(join(gemini(at), "config", "skills", "openspec-propose"))).toBe(true);
+  });
+
+  test("installs OpenSpec's skills for each tool the machine uses", () => {
+    const at = withAntigravity();
+    const { out } = run(at, ["--tools", "claude,agy"]);
+    expect(section(out, "Added:")).toContain(SKILLS_ADDED);
+    expect(section(out, "Added:")).toContain(AGY_SKILLS_ADDED);
+    expect(section(run(at).out, "Already in place:")).toContain("~/.gemini/config/skills: 1 of OpenSpec's skills");
+  });
+
+  test("a tool left out of a new choice loses what apply added for it", () => {
+    const at = withAntigravity();
+    run(at, ["--tools", "claude,agy"]);
+    const { code, out } = run(at, ["--tools", "claude"]);
+    expect(code).toBe(0);
+    expect(section(out, "Removed:")).toEqual(agyAdded(at));
+    expect(existsSync(join(gemini(at), "config", "nen-harness.applied.json"))).toBe(false);
+    expect(existsSync(join(gemini(at), "antigravity-cli", "nen-harness.applied.json"))).toBe(false);
+    expect(lstatSync(join(config(at), "rules", "nen")).isSymbolicLink()).toBe(true);
+    expect(section(run(at).out, "Removed:")).toEqual([]);
+  });
+
+  test("leaving Claude Code out takes its link and its settings out, and keeps the machine's own", () => {
+    const at = withAntigravity();
+    setSettings(at, { theme: "dark" });
+    run(at, ["--tools", "claude,agy"]);
+    const { code, out } = run(at, ["--tools", "agy"]);
+    expect(code).toBe(0);
+    expect(section(out, "Removed:")).toEqual([
+      "~/.claude/rules/nen",
+      '~/.claude/settings.json: env.NEN_TEST = "1"',
+      '~/.claude/settings.json: permissions.allow: "Bash(git status)"',
+      '~/.claude/settings.json: permissions.deny: "Read(//**/.env)"',
+    ]);
+    expect(existsSync(join(config(at), "rules", "nen"))).toBe(false);
+    expect(readSettings(at)).toEqual({ theme: "dark" });
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+  });
+
+  test("without a saved choice, a tool that is no longer found keeps what apply added for it", () => {
+    const at = withAntigravity();
+    run(at);
+    rmSync(join(at.bin, "agy"));
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(section(out, "Removed:")).toEqual([]);
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+  });
+
+  test("a chosen tool that isn't installed still gets its files, and the command that installs it", () => {
+    const at = machine();
+    write(join(at.repo, "user", "antigravity", "settings.json"), `${JSON.stringify(AGY_BASE, null, 2)}\n`);
+    const { code, out } = run(at, ["--tools", "claude,agy"]);
+    expect(code).toBe(0);
+    expect(section(out, "For you to do:")).toContain("Antigravity CLI: missing. Install it: curl -fsSL https://antigravity.google/cli/install.sh | bash");
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+  });
+
+  test("a dry run with --tools shows that choice and saves nothing", () => {
+    const at = withAntigravity();
+    const { code, out } = run(at, ["--dry-run", "--tools", "agy"]);
+    expect(code).toBe(0);
+    expect(out.split("\n").slice(0, 2)).toEqual(["Antigravity's folder: ~/.gemini (dry run, nothing changes)", "Tools: Antigravity's CLI, from --tools"]);
+    expect(existsSync(choiceFile(at))).toBe(false);
+    expect(existsSync(gemini(at))).toBe(false);
+  });
+
+  test("a tool the harness doesn't know stops the run before anything is written", () => {
+    const at = machine();
+    for (const args of [["--tools", "claude,codex"], ["--tools="], ["--tools"]]) {
+      const { code, err } = run(at, args);
+      expect(code).toBe(2);
+      expect(err).toStartWith("Stopped: --tools: ");
+    }
+    expect(run(at, ["--tools", "claude,codex"]).err).toContain(`"codex" isn't a tool the harness knows. The tools are claude and agy.`);
+    expect(existsSync(config(at))).toBe(false);
+    expect(existsSync(choiceFile(at))).toBe(false);
+  });
+
+  test("a saved choice it can't read stops the run", () => {
+    const at = machine();
+    write(choiceFile(at), "{ not json");
+    const { code, err } = run(at);
+    expect(code).toBe(1);
+    expect(err).toContain("the saved choice of tools");
+    expect(err).toContain("Fix it, delete it, or pass --tools.");
+    expect(existsSync(config(at))).toBe(false);
+  });
+
+  test("XDG_CONFIG_HOME moves the saved choice", () => {
+    const at = machine();
+    const elsewhere = temp("apply-xdg-");
+    run(at, ["--tools", "claude"], { XDG_CONFIG_HOME: elsewhere });
+    expect(readJson(join(elsewhere, "nen", "tools.json"))).toEqual({ tools: ["claude"] });
+    expect(existsSync(choiceFile(at))).toBe(false);
+  });
+
+  test("remove deletes the saved choice, and takes no --tools", () => {
+    const at = machine();
+    run(at, ["--tools", "claude"]);
+    const refused = run(at, ["remove", "--tools", "claude"]);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("remove takes no --tools");
+    const { code, out } = run(at, ["remove"]);
+    expect(code).toBe(0);
+    expect(section(out, "Removed:")).toContain("~/.config/nen/tools.json");
+    expect(existsSync(choiceFile(at))).toBe(false);
   });
 });
 

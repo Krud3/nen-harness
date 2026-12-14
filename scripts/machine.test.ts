@@ -282,9 +282,30 @@ const INSTALL_NEN = "agy plugin install https://github.com/Krud3/nen-harness";
 const checkAgy = (agy: string | undefined, pluginVersion: string | undefined = "0.1.0") =>
   checkAntigravity({ PATH: bin({ agy }), HOME: temp("machine-home-") }, pluginVersion);
 
+group("checkMachine without Claude Code among the machine's tools", () => {
+  test("checks only what every tool needs", () => {
+    const result = checkMachine({ PATH: bin(FAKE_TOOLS), HOME: temp("machine-home-") }, { claude: false });
+    expect(result).toEqual({
+      present: [`Bun ${Bun.version}`, "git 2.43.0", "gh 2.45.0", "Node 24.14.1", "OpenSpec 2.3.0", "gitleaks 8.30.1"],
+      todo: [],
+      servers: [],
+      openspecReady: true,
+    });
+  });
+
+  test("doesn't ask for Claude Code, the sandbox's tools or an SSH key", () => {
+    const { claude: _claude, bwrap: _bwrap, socat: _socat, ssh: _ssh, ...rest } = FAKE_TOOLS;
+    expect(checkMachine({ PATH: bin(rest), HOME: temp("machine-home-") }, { claude: false }).todo).toEqual([]);
+  });
+});
+
 group("checkAntigravity", () => {
-  test("a machine without agy has nothing to check", () => {
-    expect(checkAgy(undefined)).toBeUndefined();
+  test("a machine without agy gets the command that installs it", () => {
+    expect(checkAgy(undefined)).toEqual({
+      present: [],
+      todo: ["Antigravity CLI: missing. Install it: curl -fsSL https://antigravity.google/cli/install.sh | bash"],
+      kept: [],
+    });
   });
 
   test("agy with the repo's version of the nen plugin has both in place", () => {
