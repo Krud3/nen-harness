@@ -21,6 +21,13 @@ In `auto` mode Antigravity's sandbox hides `~/.config` and keeps paths outside t
 
 In `SKILL.md` step 3.5.2, `merge.ts prove` runs the task's tests inside the change worktree, so running `merge.ts` with `BypassSandbox: true` lets git check out the test commit and go back cleanly.
 
+## Long commands
+
+While a command runs in the background, Antigravity writes its whole output again each second that brings more ([issue 1641](https://github.com/google-antigravity/antigravity-cli/issues/1641)), so a test suite on stdout costs the disk many times its output. The plugin's rule `rules/long-commands.md`, two folders above this skill's, says how to run one: its output goes to a file outside the repo, and you read back only its end.
+
+- **Yours:** the baseline and the final `scripts/check.sh`, a wave's related tests, `merge.ts prove` and the wait for CI. You were given the rule with the session.
+- **A worker's:** a swarm worker is given the machine's global rules and none of a plugin's, so its brief names the rule's file, under step 3 below. A review brief and a layer step's brief take the same line.
+
 ## Where the session starts (step 1 and Resume)
 
 Antigravity has no tool to change the session's workspace into another worktree, and `swarm` (`workspace: "branch"`) always branches from the session's own workspace `HEAD` (even if another worktree is passed via `--add-dir`). So the orchestrating `agy` session must run inside the change worktree `.claude/worktrees/<change>`.
@@ -65,8 +72,9 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
   - `name`: lowercase worker name tied to the task, such as `task-1-2` (letters, digits, `-`, `_`, up to 24 chars)
   - `model`: your picked model ID from `agy models`
   - `workspace`: `"branch"` (gives the worker its own git worktree and branch starting at the change worktree's `HEAD`)
-  - `brief`: the task brief from `SKILL.md` (with the full path to `task-guide.md`), plus two Antigravity lines at the end:
+  - `brief`: the task brief from `SKILL.md` (with the full path to `task-guide.md`), plus three Antigravity lines at the end:
     - `Run git commands with BypassSandbox: true (the worktree's .git points outside the sandbox).`
+    - `Before your first command, read <the full path to rules/long-commands.md>: it says how to run a long or chatty command, your tests first of all, so that its output doesn't wear the disk.`
     - `When done or blocked, post your full report (including your branch name from git branch --show-current and worktree path from pwd) to @coordinator on the board.`
 - **The project's ignored files (step 3.4).** A swarm worker's worktree is a plain git worktree under `~/.gemini/antigravity-cli/worktrees/`, so it has none of the ignored files the project lists in `.worktreeinclude`, such as a local config its tests read. In the same turn `swarm` answers with the worker's `workspace`, run `bun "<this skill's folder>/worktree.ts" include <workspace>` with `BypassSandbox: true`. It copies them in from the main checkout, as `worktree.ts add` and `launch.ts` do for the worktrees they make, and says so when the project lists none. The worker reads its brief and the change's artifacts first, so the files are there by the time its tests need them.
 - **Waiting and waking.** After adding the wave's workers, tell the owner what's running (and, on the first wave in an interactive session, note that `/agents` lists workers, `Alt+J` jumps to pending approvals, and `Ctrl+K` approves without leaving the coordinator) and end your turn. Don't poll: a worker's post mentioning `@coordinator` wakes you automatically, and you read it with `read_board`.
@@ -77,9 +85,9 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
   - `Role`: `"Review task <id>"`
   - `Workspace`: `"inherit"`
   - `Model`: `"pro"` for risky, high-effort or top-tier tasks, or `"inherit"` when the session's own model is already at least as strong as the task's
-  - `Prompt`: the review brief from `SKILL.md` (mentioning that git commands need `BypassSandbox: true`)
+  - `Prompt`: the review brief from `SKILL.md` (mentioning that git commands need `BypassSandbox: true`, and with the brief's line on long commands)
   - If a `task-reviewer` subagent stalls without replying, kill it with `manage_subagents` and relaunch it once.
-- **Layer steps (`after-task` and `before-final`).** Where the docs layer names `nen:doc-writer`, invoke it with `invoke_subagent`, `TypeName: "doc-writer"` (no `nen:` prefix), `Workspace: "inherit"`, and the brief from the layer step (with `BypassSandbox: true` for git).
+- **Layer steps (`after-task` and `before-final`).** Where the docs layer names `nen:doc-writer`, invoke it with `invoke_subagent`, `TypeName: "doc-writer"` (no `nen:` prefix), `Workspace: "inherit"`, and the brief from the layer step (with `BypassSandbox: true` for git, and the brief's line on long commands).
 - **Mark and clean up (step 3.5.6) — kill before `merge.ts done`.**
   - For a **swarm worker**: kill it only after `merge.ts prove`, the review, `merge.ts merge` and the `after-task` steps. A kill deletes the worker's worktree and its branch whether or not the branch was merged, so one that comes early loses the task's commits, and a killed worker can't be brought back ([swarm](https://antigravity.google/docs/swarm/)). Once the merge and `after-task` are done:
     1. Call `swarm` with `action: "kill"`, `name: "<worker>"`. This stops the worker and deletes both its worktree and its git branch cleanly (running `git worktree remove` before `swarm kill` fails with `Device or resource busy`).
