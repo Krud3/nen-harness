@@ -25,6 +25,20 @@ group("pluginFiles", () => {
       ]),
     ).toEqual(["skills/x/SKILL.md", "hooks/hooks.json", "bin/tool", ".mcp.json", "scripts/settings-merge.ts"]);
   });
+
+  test("keeps what Antigravity loads from the plugin too", () => {
+    expect(
+      pluginFiles([
+        "antigravity/skills/kit/SKILL.md",
+        "agents/claude/doc-writer.md",
+        "rules/git.md",
+        "hooks.json",
+        "mcp_config.json",
+        "user/antigravity/settings.json",
+        "docs/hooks.json",
+      ]),
+    ).toEqual(["antigravity/skills/kit/SKILL.md", "agents/claude/doc-writer.md", "rules/git.md", "hooks.json", "mcp_config.json"]);
+  });
 });
 
 group("versions", () => {
@@ -75,5 +89,37 @@ group("checkVersion", () => {
 
   test("passes when the base has no manifest yet", () => {
     expect(run({ changed: ["hooks/hooks.json"], baseManifest: undefined }).ok).toBe(true);
+  });
+
+  test("fails when Antigravity's manifest carries another version, and names both", () => {
+    const result = run({ antigravity: { base: undefined, head: { name: "nen", version: "0.0.9" } } });
+    expect(result.ok).toBe(false);
+    expect(result.lines[0]).toBe('.antigravity-plugin/plugin.json has version "0.0.9" and .claude-plugin/plugin.json has "0.1.0".');
+  });
+
+  test("counts a new Antigravity manifest as a plugin change", () => {
+    const antigravity = { base: undefined, head: { name: "nen", version: "0.1.0" } };
+    const result = run({ antigravity });
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("  .antigravity-plugin/plugin.json");
+    const bumped = { name: "nen", version: "0.2.0" };
+    expect(run({ headManifest: { ...manifest, version: "0.2.0" }, antigravity: { base: undefined, head: bumped } }).ok).toBe(true);
+  });
+
+  test("counts a change in Antigravity's manifest other than the version as a plugin change", () => {
+    const base = { name: "nen", version: "0.1.0", skills: "antigravity/skills" };
+    const result = run({ antigravity: { base, head: { name: "nen", version: "0.1.0" } } });
+    expect(result.ok).toBe(false);
+    expect(result.lines).toContain("  .antigravity-plugin/plugin.json");
+  });
+
+  test("passes when Antigravity's manifest only follows the version", () => {
+    const base = { name: "nen", version: "0.1.0" };
+    const head = { name: "nen", version: "0.1.1" };
+    expect(run({ changed: ["README.md"], headManifest: { ...manifest, version: "0.1.1" }, antigravity: { base, head } }).ok).toBe(true);
+  });
+
+  test("a repo without Antigravity's manifest is checked as before", () => {
+    expect(run({ changed: ["README.md"], antigravity: { base: undefined, head: undefined } }).ok).toBe(true);
   });
 });

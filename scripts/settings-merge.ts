@@ -21,7 +21,8 @@ export type MergeResult = {
   shadowed: Shadowed[];
 };
 
-export type MergeOptions = { prune?: boolean };
+export type Covers = (deny: string, allow: string) => boolean;
+export type MergeOptions = { prune?: boolean; covers?: Covers };
 
 export const PRUNED_LISTS: Path[] = [
   ["permissions", "allow"],
@@ -211,18 +212,50 @@ export function denyCovers(deny: string, allow: string): boolean {
   return allowed === denied.prefix || allowed.startsWith(`${denied.prefix} `);
 }
 
+const words = (text: string) => text.trim().split(/\s+/).filter(Boolean);
+
+export function antigravityDenyCovers(deny: string, allow: string): boolean {
+  if (deny === allow) return true;
+  const d = parseRule(deny);
+  const a = parseRule(allow);
+  if (d.tool !== a.tool || d.spec === undefined || a.spec === undefined) return false;
+  if (d.spec === "*") return true;
+  if (a.spec === "*" || d.spec.startsWith("regex:") || a.spec.startsWith("regex:")) return false;
+  switch (d.tool) {
+    case "command":
+    case "unsandboxed": {
+      const denied = words(d.spec);
+      const allowed = words(a.spec);
+      return denied.length <= allowed.length && denied.every((word, index) => word === allowed[index]);
+    }
+    case "read_file":
+    case "write_file": {
+      const folder = d.spec.replace(/\/+$/, "");
+      return a.spec === folder || a.spec.startsWith(`${folder}/`);
+    }
+    case "read_url":
+    case "execute_url":
+    case "download_url":
+      return a.spec.endsWith(`.${d.spec}`);
+    case "mcp":
+      return d.spec.endsWith("/*") && a.spec.startsWith(d.spec.slice(0, -1));
+    default:
+      return false;
+  }
+}
+
 function stringsAt(root: JsonObject, path: Path): string[] {
   const node = getAt(root, path);
   return Array.isArray(node) ? node.filter((item): item is string => typeof item === "string") : [];
 }
 
-export function findShadowed(settings: JsonObject, base: JsonObject): Shadowed[] {
+export function findShadowed(settings: JsonObject, base: JsonObject, covers: Covers = denyCovers): Shadowed[] {
   const baseAllows = new Set(stringsAt(base, ["permissions", "allow"]));
   const machineAllows = stringsAt(settings, ["permissions", "allow"]).filter((rule) => !baseAllows.has(rule));
   const shadowed: Shadowed[] = [];
   for (const deny of stringsAt(base, ["permissions", "deny"])) {
     for (const allow of machineAllows) {
-      if (denyCovers(deny, allow)) shadowed.push({ allow, deny });
+      if (covers(deny, allow)) shadowed.push({ allow, deny });
     }
   }
   return shadowed;
@@ -263,7 +296,7 @@ export function applyBase(settings: JsonObject, base: JsonObject, previous: Entr
     kept,
     pruned,
     conflicts,
-    shadowed: findShadowed(result, base),
+    shadowed: findShadowed(result, base, options.covers),
   };
 }
 

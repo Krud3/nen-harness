@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Production, real data and destructive operations
 
 - Never test in production. Verification happens locally, before deploying: write

@@ -1,7 +1,7 @@
 import { describe as group, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyBase, denyCovers, findShadowed, parseEntries, removeApplied, type JsonObject } from "./settings-merge.ts";
+import { antigravityDenyCovers, applyBase, denyCovers, findShadowed, parseEntries, removeApplied, type JsonObject } from "./settings-merge.ts";
 
 const base: JsonObject = {
   language: "english",
@@ -199,6 +199,46 @@ group("deny rules over machine allow rules", () => {
       permissions: { allow: ["Bash(gh pr merge 5)", "Bash(nproc)"], deny: ["Bash(gh pr merge *)"] },
     };
     expect(findShadowed(settings, base)).toEqual([{ allow: "Bash(gh pr merge 5)", deny: "Bash(gh pr merge *)" }]);
+  });
+});
+
+group("Antigravity deny rules over machine allow rules", () => {
+  test("a command rule covers the commands that start with its words", () => {
+    expect(antigravityDenyCovers("command(gh pr merge)", "command(gh pr merge)")).toBe(true);
+    expect(antigravityDenyCovers("command(gh pr merge)", "command(gh pr merge --squash)")).toBe(true);
+    expect(antigravityDenyCovers("command(gh pr merge)", "command(gh pr mergeable)")).toBe(false);
+    expect(antigravityDenyCovers("command(gh pr merge)", "command(gh pr)")).toBe(false);
+    expect(antigravityDenyCovers("command(gh pr merge)", "read_file(gh pr merge)")).toBe(false);
+  });
+
+  test("a file rule covers the folder and what it holds", () => {
+    expect(antigravityDenyCovers("read_file(/home/me/.ssh)", "read_file(/home/me/.ssh/id_ed25519)")).toBe(true);
+    expect(antigravityDenyCovers("read_file(/home/me/.ssh/)", "read_file(/home/me/.ssh)")).toBe(true);
+    expect(antigravityDenyCovers("read_file(/home/me/.ssh)", "read_file(/home/me/.sshd)")).toBe(false);
+    expect(antigravityDenyCovers("read_file(/home/me/.ssh)", "write_file(/home/me/.ssh)")).toBe(false);
+  });
+
+  test("a domain covers its subdomains, and a server its tools", () => {
+    expect(antigravityDenyCovers("read_url(example.com)", "read_url(docs.example.com)")).toBe(true);
+    expect(antigravityDenyCovers("read_url(example.com)", "read_url(notexample.com)")).toBe(false);
+    expect(antigravityDenyCovers("mcp(sql/*)", "mcp(sql/execute_mutation)")).toBe(true);
+    expect(antigravityDenyCovers("mcp(sql/*)", "mcp(sqlite/read)")).toBe(false);
+  });
+
+  test("a star covers every target, and a regex only its own text", () => {
+    expect(antigravityDenyCovers("command(*)", "command(git status)")).toBe(true);
+    expect(antigravityDenyCovers("command(git push)", "command(*)")).toBe(false);
+    expect(antigravityDenyCovers("command(regex:curl .*)", "command(curl example.com)")).toBe(false);
+    expect(antigravityDenyCovers("command(regex:curl .*)", "command(regex:curl .*)")).toBe(true);
+  });
+
+  test("applyBase reports shadowed rules with the check it's given", () => {
+    const settings = { permissions: { allow: ["command(gh pr merge --squash)", "command(git status)"] } };
+    const base = { permissions: { deny: ["command(gh pr merge)"] } };
+    expect(applyBase(settings, base, []).shadowed).toEqual([]);
+    expect(applyBase(settings, base, [], { covers: antigravityDenyCovers }).shadowed).toEqual([
+      { allow: "command(gh pr merge --squash)", deny: "command(gh pr merge)" },
+    ]);
   });
 });
 

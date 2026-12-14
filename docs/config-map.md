@@ -1,6 +1,6 @@
 # Config map
 
-Where Claude Code keeps its configuration on Linux, WSL included, by scope.
+Where Claude Code keeps its configuration on Linux, WSL included, by scope. Antigravity's is at the end, under [Antigravity](#antigravity).
 
 Checked on 2026-12-07, and the plugins section on 2026-12-08, against the official docs linked in each section and under [Sources](#sources). These paths change, so check again before relying on them.
 
@@ -64,6 +64,29 @@ Admin-level config that sits above the user's and the project's, and wins over e
 
 - **File-based**, in `/etc/claude-code/`, the same path on Linux and WSL: `managed-settings.json`, drop-in files in `managed-settings.d/`, `managed-mcp.json` and a managed `CLAUDE.md`.
 - **Server-managed**: Owners of a Claude for Teams or Enterprise organization set them in the claude.ai admin console. Claude Code fetches them at startup and refreshes them every hour. See [server-managed settings](https://code.claude.com/docs/en/server-managed-settings) and [admin setup](https://code.claude.com/docs/en/admin-setup).
+
+## Antigravity
+
+Where Google Antigravity's CLI, `agy`, keeps its configuration. Checked on 2026-12-13 against the docs linked here, and with `agy` 1.5.30 on WSL in a throwaway home folder.
+
+| | User scope | Project scope |
+|---|---|---|
+| Customizations folder | `~/.gemini/config/` | `.agents/` |
+| Instructions | `~/.gemini/AGENTS.md`, `~/.gemini/GEMINI.md`, and the same two names in `~/.gemini/config/` | `AGENTS.md` and `GEMINI.md`, from the workspace up to the repository root |
+| Rules | `~/.gemini/config/rules/*.md` | `.agents/rules/*.md` |
+| Skills | `~/.gemini/config/skills/` | `.agents/skills/` |
+| Agents | `~/.gemini/config/agents/` | `.agents/agents/` |
+| Hooks | `~/.gemini/config/hooks.json` | `.agents/hooks.json` |
+| MCP servers | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` |
+| Plugins | `~/.gemini/config/plugins/<name>/` | `.agents/plugins/` |
+| Discovery manifests | `rules.json`, `skills.json`, `agents.json` and `plugins.json` in `~/.gemini/config/` | The same names in `.agents/` |
+| CLI settings and permissions | `~/.gemini/antigravity-cli/settings.json` | None: per-project permissions belong to the App's projects |
+
+- Each folder is scanned one level deep, and a discovery manifest lists what sits elsewhere or deeper. See [customization discovery](https://antigravity.google/docs/customization-discovery/).
+- The CLI also reads skills from `~/.gemini/antigravity-cli/skills/` and `~/.gemini/skills/`, which the App doesn't, and they win over every other skill of the same name ([customization discovery](https://antigravity.google/docs/customization-discovery/)).
+- An `agy plugin` command creates `~/.gemini/config/` when it's missing, `agy plugin list` included, so a dry run of `apply.ts` leaves that empty folder behind. Besides the files above, `~/.gemini/antigravity-cli/` holds the CLI's own state: logs, conversations, a cache and `plugin_data/`.
+- The harness's `apply.ts` adds to two of these files, and keeps a record, `nen-harness.applied.json`, and a backup beside each: an entry in `~/.gemini/config/rules.json`, and permission rules in `~/.gemini/antigravity-cli/settings.json`. See [Antigravity](../README.md#antigravity) in the README.
+- The other pages: [rules](https://antigravity.google/docs/rules/), [skills](https://antigravity.google/docs/skills/), [subagents](https://antigravity.google/docs/subagents/), [hooks](https://antigravity.google/docs/hooks/), [MCP](https://antigravity.google/docs/mcp/), [plugins](https://antigravity.google/docs/plugins/), [permissions](https://antigravity.google/docs/permissions/), [settings](https://antigravity.google/docs/settings/).
 
 ## Sources
 

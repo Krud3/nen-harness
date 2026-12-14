@@ -1,7 +1,8 @@
 {
   "name": "nen",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "A personal Claude Code harness: hatsus, guardrail hooks, subagents and MCP servers.",
   "author": { "name": "Krud3" },
-  "repository": "https://github.com/Krud3/nen-harness"
+  "repository": "https://github.com/Krud3/nen-harness",
+  "agents": ["./agents/claude/doc-writer.md", "./agents/claude/task-reviewer.md"]
 }

@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Tools
 
 - Use the tools the project already uses: its package manager, scripts,

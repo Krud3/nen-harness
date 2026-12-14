@@ -1,8 +1,8 @@
 import { afterAll, describe as group, expect, test } from "bun:test";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, writeTools } from "./fake-tools.ts";
+import { FAKE_TOOLS, FAKE_TOOLS_IN_PLACE, fakeAgy, writeTools } from "./fake-tools.ts";
 
 const SCRIPTS = import.meta.dir;
 const made: string[] = [];
@@ -408,5 +408,203 @@ esac`,
     const at = machine(parent);
     const { err } = run(at, ["--dry-run"]);
     expect(err).toContain("this copy is a worktree");
+  });
+});
+
+const AGY_BASE = {
+  permissions: { allow: ["command(gh pr view)", "read_url(antigravity.google)"], deny: ["read_file(~/.ssh)", "command(gh pr merge)"] },
+};
+const AGY_IN_PLACE = ["Antigravity CLI 1.5.30", "Antigravity: the nen plugin, 0.1.0"];
+
+function withAntigravity(at: Machine = machine(), agy = fakeAgy()): Machine {
+  write(join(at.repo, "user", "antigravity", "settings.json"), `${JSON.stringify(AGY_BASE, null, 2)}\n`);
+  write(join(at.repo, ".antigravity-plugin", "plugin.json"), `${JSON.stringify({ name: "nen", version: "0.1.0" })}\n`);
+  writeTools(at.bin, { agy });
+  return at;
+}
+
+const gemini = (at: Machine) => join(at.home, ".gemini");
+const rulesManifest = (at: Machine) => join(gemini(at), "config", "rules.json");
+const agySettings = (at: Machine) => join(gemini(at), "antigravity-cli", "settings.json");
+const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+const rulesEntry = (at: Machine) => `~/.gemini/config/rules.json: entries: ${JSON.stringify({ path: join(at.repo, "user", "rules") })}`;
+const agyAdded = (at: Machine) => [
+  rulesEntry(at),
+  '~/.gemini/antigravity-cli/settings.json: permissions.allow: "command(gh pr view)"',
+  '~/.gemini/antigravity-cli/settings.json: permissions.allow: "read_url(antigravity.google)"',
+  `~/.gemini/antigravity-cli/settings.json: permissions.deny: "read_file(${at.home}/.ssh)"`,
+  '~/.gemini/antigravity-cli/settings.json: permissions.deny: "command(gh pr merge)"',
+];
+
+group("apply with Antigravity", () => {
+  test("a machine without agy gets nothing of Antigravity's", () => {
+    const at = machine();
+    write(join(at.repo, "user", "antigravity", "settings.json"), `${JSON.stringify(AGY_BASE, null, 2)}\n`);
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(out).not.toContain("Antigravity");
+    expect(existsSync(gemini(at))).toBe(false);
+  });
+
+  test("a dry run says what it would add to Antigravity's two files and writes nothing", () => {
+    const at = withAntigravity();
+    const { code, out } = run(at, ["--dry-run"]);
+    expect(code).toBe(0);
+    expect(out.split("\n").slice(0, 2)).toEqual(["Config folder: ~/.claude (dry run, nothing changes)", "Antigravity's folder: ~/.gemini"]);
+    expect(section(out, "Would add:").slice(-5)).toEqual(agyAdded(at));
+    expect(section(out, "Already in place:")).toEqual([...FAKE_TOOLS_IN_PLACE, ...AGY_IN_PLACE]);
+    expect(existsSync(gemini(at))).toBe(false);
+  });
+
+  test("lists the harness rules in the rules manifest and merges the permissions, with the home folder written out", () => {
+    const at = withAntigravity();
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(section(out, "Added:").slice(-5)).toEqual(agyAdded(at));
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(readJson(agySettings(at))).toEqual({
+      permissions: { allow: AGY_BASE.permissions.allow, deny: [`read_file(${at.home}/.ssh)`, "command(gh pr merge)"] },
+    });
+  });
+
+  test("a home folder with a dollar sign in its name is written out as it is", () => {
+    const at = withAntigravity();
+    at.home = join(at.home, "we$&ird");
+    mkdirSync(at.home);
+    expect(run(at).code).toBe(0);
+    expect(readJson(agySettings(at)).permissions.deny[0]).toBe(`read_file(${at.home}/.ssh)`);
+  });
+
+  test("when Claude Code's rules link stops the run, Antigravity's files aren't written either", () => {
+    const at = withAntigravity();
+    write(join(config(at), "rules", "nen", "mine.md"), "# Mine\n");
+    const { code, err } = run(at);
+    expect(code).toBe(1);
+    expect(err).toContain("is a real file or folder, not a link");
+    expect(existsSync(gemini(at))).toBe(false);
+  });
+
+  test("a second run finds Antigravity's files in place", () => {
+    const at = withAntigravity();
+    run(at);
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(titles(out)).toEqual(["Already in place:"]);
+    expect(section(out, "Already in place:").slice(-2)).toEqual([
+      "~/.gemini/config/rules.json, matching the base",
+      "~/.gemini/antigravity-cli/settings.json, matching the base",
+    ]);
+  });
+
+  test("keeps what the machine has in both files, and lists it", () => {
+    const at = withAntigravity();
+    const mine = { entries: [{ path: "/srv/team/rules" }], exclude: ["drafts"] };
+    write(rulesManifest(at), `${JSON.stringify(mine)}\n`);
+    write(agySettings(at), `${JSON.stringify({ enableTerminalSandbox: true, permissions: { allow: ["command(gh pr merge --squash)"] } })}\n`);
+    write(join(gemini(at), "GEMINI.md"), "# Mine\n");
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: "/srv/team/rules" }, { path: join(at.repo, "user", "rules") }], exclude: ["drafts"] });
+    const settings = readJson(agySettings(at));
+    expect(settings.enableTerminalSandbox).toBe(true);
+    expect(settings.permissions.allow).toEqual(["command(gh pr merge --squash)", ...AGY_BASE.permissions.allow]);
+    expect(readJson(`${rulesManifest(at)}.nen-backup`)).toEqual(mine);
+    expect(out).toContain("Backup of the previous rules manifest: ~/.gemini/config/rules.json.nen-backup");
+    expect(out).toContain("Backup of the previous settings: ~/.gemini/antigravity-cli/settings.json.nen-backup");
+    expect(section(out, "On this machine (kept):")).toEqual([
+      '! ~/.gemini/antigravity-cli/settings.json: permissions.allow "command(gh pr merge --squash)" never applies: the base denies it with "command(gh pr merge)"',
+      "~/.gemini/GEMINI.md, which loads in every session next to nen's rules: check that they agree",
+      "~/.gemini/config/rules.json: /srv/team/rules, rules that load next to nen's: check that they agree",
+      '! ~/.gemini/antigravity-cli/settings.json: permissions.allow "command(gh pr merge --squash)" isn\'t in the base. bun scripts/apply.ts prune takes it out',
+    ]);
+  });
+
+  test("a rules manifest that isn't valid JSON stops that file and leaves it untouched", () => {
+    const at = withAntigravity();
+    write(rulesManifest(at), "{ not json");
+    const { code, err } = run(at);
+    expect(code).toBe(1);
+    expect(err).toContain(`Antigravity's rules manifest ${rulesManifest(at)} isn't valid JSON`);
+    expect(readFileSync(rulesManifest(at), "utf8")).toBe("{ not json");
+  });
+
+  test("without the nen plugin it leaves the install command for the owner", () => {
+    const at = withAntigravity(machine(), fakeAgy([]));
+    const { out } = run(at, ["--dry-run"]);
+    expect(section(out, "For you to do:")).toEqual([
+      "Antigravity: the nen plugin isn't installed. Install it: agy plugin install https://github.com/Krud3/nen-harness",
+    ]);
+  });
+
+  test("prune leaves Antigravity's permission lists exactly the base's", () => {
+    const at = withAntigravity();
+    write(agySettings(at), `${JSON.stringify({ agentMode: "auto", permissions: { allow: ["command(ls)"] } })}\n`);
+    const { code, out } = run(at, ["prune"]);
+    expect(code).toBe(0);
+    expect(section(out, "Changed:")).toContain('~/.gemini/antigravity-cli/settings.json: permissions.allow: "command(ls)", pruned: not in the base');
+    const settings = readJson(agySettings(at));
+    expect(settings.permissions.allow).toEqual(AGY_BASE.permissions.allow);
+    expect(settings.agentMode).toBe("auto");
+  });
+
+  test("remove takes out only what apply added to Antigravity's files, even once agy is gone", () => {
+    const at = withAntigravity();
+    write(rulesManifest(at), `${JSON.stringify({ entries: [{ path: "/srv/team/rules" }] })}\n`);
+    write(agySettings(at), `${JSON.stringify({ agentMode: "auto" })}\n`);
+    run(at);
+    rmSync(join(at.bin, "agy"));
+    const { code, out } = run(at, ["remove"]);
+    expect(code).toBe(0);
+    expect(out.split("\n")[1]).toBe("Antigravity's folder: ~/.gemini");
+    expect(section(out, "Removed:").slice(-5)).toEqual(agyAdded(at));
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: "/srv/team/rules" }] });
+    expect(readJson(agySettings(at))).toEqual({ agentMode: "auto" });
+    expect(existsSync(join(gemini(at), "config", "nen-harness.applied.json"))).toBe(false);
+    expect(existsSync(join(gemini(at), "antigravity-cli", "nen-harness.applied.json"))).toBe(false);
+  });
+
+  test("remove with agy installed and nothing applied has nothing to remove there", () => {
+    const at = withAntigravity();
+    const { out } = run(at, ["remove", "--dry-run"]);
+    expect(section(out, "Nothing to remove:").slice(-2)).toEqual([
+      "~/.gemini/config/rules.json: apply added nothing",
+      "~/.gemini/antigravity-cli/settings.json: apply added nothing",
+    ]);
+  });
+});
+
+group("the harness's own files", () => {
+  const repo = join(SCRIPTS, "..");
+  const TRIGGERS = ["always_on", "model_decision", "glob", "manual"];
+
+  test("every rule starts with frontmatter that gives Antigravity a valid trigger", () => {
+    const rulesDir = join(repo, "user", "rules");
+    const rules = readdirSync(rulesDir).filter((name) => name.endsWith(".md"));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const name of rules) {
+      const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(rulesDir, name), "utf8"))?.[1] ?? "";
+      const trigger = /^trigger: (\S+)$/m.exec(frontmatter)?.[1];
+      expect({ name, valid: TRIGGERS.includes(trigger ?? "") }).toEqual({ name, valid: true });
+    }
+  });
+
+  test("Claude Code's manifest lists every agent in agents/claude, since naming one replaces the folder scan", () => {
+    const manifest = readJson(join(repo, ".claude-plugin", "plugin.json"));
+    const files = readdirSync(join(repo, "agents", "claude")).filter((name) => name.endsWith(".md")).sort();
+    expect([...manifest.agents].sort()).toEqual(files.map((name) => `./agents/claude/${name}`));
+  });
+
+  test("both plugin manifests carry the same name and version", () => {
+    const claude = readJson(join(repo, ".claude-plugin", "plugin.json"));
+    const antigravity = readJson(join(repo, ".antigravity-plugin", "plugin.json"));
+    expect({ name: antigravity.name, version: antigravity.version }).toEqual({ name: claude.name, version: claude.version });
+  });
+
+  test("the Antigravity base's file rules start at the home folder or the root, never at a workspace", () => {
+    const base = readJson(join(repo, "user", "antigravity", "settings.json"));
+    const rules: string[] = [...base.permissions.allow, ...base.permissions.deny];
+    const files = rules.filter((rule) => /^(read|write)_file\(/.test(rule));
+    expect(files.length).toBeGreaterThan(0);
+    for (const rule of files) expect({ rule, anchored: /^\w+\((~\/|\/)/.test(rule) }).toEqual({ rule, anchored: true });
   });
 });

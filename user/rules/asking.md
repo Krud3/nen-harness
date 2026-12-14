@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Asking and acting
 
 - New decisions are the user's: a design, a stack, a default, a name, a

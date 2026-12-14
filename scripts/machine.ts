@@ -5,6 +5,8 @@ import { isObject, type Json, type JsonObject } from "./settings-merge.ts";
 export type Env = Record<string, string | undefined>;
 export type McpServer = { name: string; target: string; status: string };
 export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[]; openspecReady: boolean };
+export type AntigravityReport = { present: string[]; todo: string[]; kept: string[] };
+export type AntigravitySetup = { home: string; gemini: string; rulesDir: string; base: JsonObject; settings: JsonObject };
 export type Setup = {
   home: string;
   config: string;
@@ -41,6 +43,10 @@ const CLAUDE: Tool = {
   install: "Install it: curl -fsSL https://claude.ai/install.sh | bash",
   minimum: { version: "2.1.315", neededBy: "the settings base", update: ". Update it: claude update" },
 };
+
+const ANTIGRAVITY: Tool = { name: "Antigravity CLI", command: "agy", args: ["--version"], install: "" };
+const NEN_PLUGIN = "nen";
+const NEN_PLUGIN_INSTALL = "agy plugin install https://github.com/Krud3/nen-harness";
 
 const TOOLS_AFTER_BUN: Tool[] = [
   { name: "git", command: "git", args: ["--version"], install: "Install it: sudo apt-get install git" },
@@ -240,21 +246,25 @@ function personalLines(at: Setup, show: (path: string) => string): string[] {
   return lines;
 }
 
+function allowed(settings: JsonObject): string[] {
+  const permissions = settings.permissions;
+  const allow = isObject(permissions) ? permissions.allow : undefined;
+  return Array.isArray(allow) ? allow.filter((rule): rule is string => typeof rule === "string") : [];
+}
+
+function extraAllowLines(file: string, base: JsonObject, settings: JsonObject): string[] {
+  const inBase = new Set(allowed(base));
+  return allowed(settings)
+    .filter((rule) => !inBase.has(rule))
+    .map((rule) => `! ${file}: permissions.allow ${JSON.stringify(rule)} isn't in the base. bun scripts/apply.ts prune takes it out`);
+}
+
 function settingsLines(at: Setup, show: (path: string) => string): string[] {
   const file = show(join(at.config, "settings.json"));
   const lines: string[] = [];
   const hooks = at.settings.hooks;
   if (isObject(hooks) && Object.keys(hooks).length > 0) lines.push(`${file}: hooks on ${Object.keys(hooks).join(", ")}`);
-  const allowed = (settings: JsonObject) => {
-    const permissions = settings.permissions;
-    const allow = isObject(permissions) ? permissions.allow : undefined;
-    return Array.isArray(allow) ? allow.filter((rule): rule is string => typeof rule === "string") : [];
-  };
-  const base = new Set(allowed(at.base));
-  for (const rule of allowed(at.settings)) {
-    if (!base.has(rule)) lines.push(`! ${file}: permissions.allow ${JSON.stringify(rule)} isn't in the base. bun scripts/apply.ts prune takes it out`);
-  }
-  return lines;
+  return [...lines, ...extraAllowLines(file, at.base, at.settings)];
 }
 
 function pluginLines(at: Setup, run: Run): string[] {
@@ -336,4 +346,67 @@ export function inventory(at: Setup, env: Env, servers: McpServer[]): string[] {
     ...serverLines(servers),
     ...managedLines(at, show),
   ];
+}
+
+export function checkAntigravity(env: Env, pluginVersion: string | undefined): AntigravityReport | undefined {
+  if (!onPath(ANTIGRAVITY.command, env)) return undefined;
+  const run = runner(env);
+  const report: AntigravityReport = { present: [], todo: [], kept: [] };
+  const tool = checkTool(ANTIGRAVITY, run);
+  (tool.ok ? report.present : report.todo).push(tool.line);
+
+  const args = ["plugin", "list", "--json"];
+  const output = run(ANTIGRAVITY.command, args, 60_000);
+  if (output === null) return report;
+  let list: Json = null;
+  if (output.code === 0) {
+    try {
+      list = JSON.parse(output.stdout);
+    } catch {
+      list = null;
+    }
+  }
+  if (!Array.isArray(list)) {
+    report.todo.push(`Antigravity: its plugins are unknown: ${failed(ANTIGRAVITY.command, args, output)}`);
+    return report;
+  }
+  const plugins = list.filter(isObject);
+  const nen = plugins.find((plugin) => plugin.name === NEN_PLUGIN);
+  if (nen === undefined) {
+    report.todo.push(`Antigravity: the nen plugin isn't installed. Install it: ${NEN_PLUGIN_INSTALL}`);
+  } else if (nen.enabled === false) {
+    report.todo.push("Antigravity: the nen plugin is disabled. Enable it: agy plugin enable nen");
+  } else if (pluginVersion !== undefined && nen.version !== pluginVersion) {
+    report.todo.push(
+      `Antigravity: the nen plugin is ${String(nen.version)} and this repo has ${pluginVersion}. Antigravity keeps its own copy of a plugin: bring it up to date with ${NEN_PLUGIN_INSTALL}`,
+    );
+  } else {
+    report.present.push(`Antigravity: the nen plugin, ${String(nen.version)}`);
+  }
+  for (const plugin of plugins) {
+    if (plugin.name === NEN_PLUGIN || typeof plugin.name !== "string") continue;
+    report.kept.push(`Antigravity plugin ${plugin.name}, ${plugin.enabled === false ? "disabled" : "enabled"}`);
+  }
+  return report;
+}
+
+export function antigravityInventory(at: AntigravitySetup, manifest: JsonObject): string[] {
+  const show = (path: string) => homeRelative(path, at.home);
+  const config = join(at.gemini, "config");
+  const lines: string[] = [];
+  for (const folder of [at.gemini, config]) {
+    for (const name of ["AGENTS.md", "GEMINI.md"]) {
+      const path = join(folder, name);
+      if (existsSync(path)) lines.push(`${show(path)}, which loads in every session next to nen's rules: check that they agree`);
+    }
+  }
+  for (const entry of entries(join(config, "rules")).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.name.endsWith(".md")) lines.push(`${show(join(config, "rules", entry.name))}, which loads next to nen's rules: check that they agree`);
+  }
+  const listed = Array.isArray(manifest.entries) ? manifest.entries : [];
+  for (const entry of listed) {
+    if (!isObject(entry) || typeof entry.path !== "string" || entry.path === at.rulesDir) continue;
+    lines.push(`${show(join(config, "rules.json"))}: ${show(entry.path)}, rules that load next to nen's: check that they agree`);
+  }
+  return [...lines, ...extraAllowLines(show(join(at.gemini, "antigravity-cli", "settings.json")), at.base, at.settings)];
 }

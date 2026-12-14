@@ -15,6 +15,14 @@ export function fakeClaude(version: string, servers: string[] = [CONTEXT7_CONNEC
 esac`;
 }
 
+export function fakeAgy(plugins: object[] | string = [{ name: "nen", enabled: true, version: "0.1.0" }], version = "1.5.30"): string {
+  return `case "$*" in
+  --version) echo "${version}" ;;
+  "plugin list --json") ${typeof plugins === "string" ? plugins : printLines([JSON.stringify(plugins)])} ;;
+  *) exit 1 ;;
+esac`;
+}
+
 export const FAKE_TOOLS: Record<string, string> = {
   claude: fakeClaude("2.1.337"),
   git: `echo "git version 2.43.0"`,

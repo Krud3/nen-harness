@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Communication
 
 - Files and text that others read (docs, PR descriptions, issues) are written in the

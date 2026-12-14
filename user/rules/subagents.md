@@ -1,3 +1,8 @@
+---
+trigger: manual
+description: Claude Code only. How to pick each subagent's model and effort there.
+---
+
 # Subagents
 
 - Each subagent's model and effort come from its task, not from this session's. Choose them

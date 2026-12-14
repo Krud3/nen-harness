@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Machine, WSL and Docker
 
 - Don't install system software, daemons or binaries to get around something missing or

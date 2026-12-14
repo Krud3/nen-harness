@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Verification and tests
 
 - A subagent runs only the tests its own task touches. The agent that closes
