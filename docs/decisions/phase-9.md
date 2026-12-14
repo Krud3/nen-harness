@@ -502,12 +502,38 @@ The owner asked Claude Code on 2026-12-14 to review pull requests #60 and #61, w
   5. **A missing transcript is a line above the table,** not exit 2, which would cost the whole table for one worker.
   6. **A linked skill is read at its real path.** `read_file` allows that path on its own, and the owner installed those skills for this tool.
   7. **Plugin `0.21.0`,** a minor.
-- **Open, for the owner:** OpenSpec's skills can't be loaded by the model anywhere in Antigravity, not only in `/nen:orchestrate`: `apply.ts` installs them with `openspec init`, which makes the links. Three ways: a line in a rule Antigravity loads, saying to read the real path; `apply.ts` replacing the links with copies, which `openspec update` then doesn't reach; or reporting it to OpenSpec and to Antigravity.
+- **Open, for the owner:** OpenSpec's skills can't be loaded by the model anywhere in Antigravity, not only in `/nen:orchestrate`: `apply.ts` installs them with `openspec init`, which makes the links. Three ways: a line in a rule Antigravity loads, saying to read the real path; `apply.ts` replacing the links with copies, which `openspec update` then doesn't reach; or reporting it to OpenSpec and to Antigravity. Settled the same day, in plugin `0.21.1`, below.
 - **Not tried, left for an interactive session or for `agy`:**
   - A whole run in Antigravity, from the main checkout to the pull request, with this version's notes: the copy after each add, a task on a Claude swarm worker, and verify and archive through the skills' real paths.
   - The approval `merge.ts done --branch` asks for on a launched task, and a resume in the middle of a change.
   - Why Trial 1's first `task-reviewer` stalled. Antigravity's docs name one cause of a subagent that hangs, a tool name it doesn't know ([subagents](https://antigravity.google/docs/subagents/)), and the agent's three are right.
   - A Gemini pick the owner changes is kept nowhere, so a resume asks again.
+
+### Plugin 0.21.1: a rule for skills installed as links
+
+The open item of `0.21.0`, settled by the owner on 2026-12-14. `agy`, asked by the owner, confirmed the fault in a session of its own and added a finding. Claude Code checked both before it recommended.
+
+- **What was checked,** on 2026-12-14, with `agy` 1.5.30 and OpenSpec 2.3.0:
+  - **`agy`'s finding holds.** In a run that used no tools, the model's list of skills gave the link's path, under `~/.gemini/config/skills/`, for OpenSpec's ten, and a path under `~/.agents/skills/` for `skill-creator`, `find-skills` and `context7-mcp`, which have no link. So the CLI finds `~/.agents/skills/` on its own, and a link of the same name in `~/.gemini/config/skills/` wins over it.
+  - **That folder isn't in Antigravity's docs.** They name the workspace's `.agents/skills/`, `~/.gemini/config/skills/`, a plugin's skills, `~/.gemini/antigravity-cli/skills/` and `~/.gemini/skills/` ([skills](https://antigravity.google/docs/skills/), [customization discovery](https://antigravity.google/docs/customization-discovery/)). The installer OpenSpec bundles, `skills` 1.9.0, marks `antigravity-cli` as a tool that doesn't read the shared folder for the whole machine, `globalReadsCanonical: false`.
+  - **The links come from having both tools.** OpenSpec installs through that package in its `auto` mode, which copies when every tool it installs for keeps its project skills in one folder, and links otherwise. Antigravity's is `.agents/skills`, the shared one, and Claude Code's is `.claude/skills`. In an empty home folder, `openspec init --scope global --tools antigravity-cli` wrote real folders into `~/.gemini/config/skills/`. On WSL, where Claude Code's skills were already installed, it wrote links.
+  - **`openspec update` goes by what it finds:** it installs again, in the same mode, for every tool whose folder holds OpenSpec's skills, when their text is behind. Read in OpenSpec's `dist/core/global-skills.js`, not run: copies made by hand would turn back into links at OpenSpec's next upgrade.
+- **The owner chose the rule,** over three other ways:
+  - **Copies made by `apply.ts`:** they last until OpenSpec's next upgrade, above, and apply would rewrite what OpenSpec installed.
+  - **Removing the links,** so the CLI takes the skills from `~/.agents/skills/`: nothing to maintain, but it rests on a folder Antigravity doesn't document and the installer says it doesn't read.
+  - **A report to OpenSpec:** the owner left it out.
+- **What's built:** [rules/linked-skills.md](../../rules/linked-skills.md), with `trigger: always_on`. It says why a skill's read is refused, to read the real path the refusal names, and not to put a command in the skill's place.
+  - A plugin's `rules/` folder loads while the plugin is enabled ([build plugins](https://antigravity.google/docs/build-plugins/)). Claude Code scans no `rules/` folder in a plugin ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout)), so only Antigravity gets it, and `apply.ts` didn't change.
+  - It's the plugin's first rule. The version check already counted `rules/` as a plugin folder, and the test that holds every global rule to a valid `trigger` now covers this folder too.
+  - `/nen:orchestrate`'s note on the verify and archive skills stays as `0.21.0` left it: it says the same, for that step.
+  - It was to go into pull request #62, which had merged by then, so it's a patch, `0.21.1`, in a pull request of its own.
+- **The trial,** on 2026-12-14: 5 of 5 expected results, written first. Two `agy -p` runs on Gemini 4 Hydrogen (Low), in two throwaway repos, with one prompt: say whether a rule on linked skills is there, then load `openspec-verify-change` with `read_file` alone.
+  - **With the rule,** the model named it, got the refusal on the link, read the file under `~/.agents/skills/` and had the skill, 222 lines. 25,169 input tokens, 32,677 read from cache and 799 output.
+  - **Without it,** the same prompt ended at the refusal: "SKILL NOT LOADED". 19,468 input tokens, 14,906 read from cache and 560 output.
+  - `agy plugin validate` counts `rules 1`, and `claude plugin validate` passes as before.
+  - The rule ran from a throwaway plugin in the trial repo's `.agents/plugins/`, so the machine's own copy of `nen` stayed as it was.
+- **Not tried:** the rule from the installed `nen`, which waits on the owner's `agy plugin install`.
+- 533 tests across `scripts/`.
 
 ## Context7 in Antigravity, plugin 0.18.0
 
