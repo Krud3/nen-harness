@@ -1,7 +1,6 @@
 ---
 name: kit
 description: Placeholder for /nen:kit, which isn't ported to Antigravity yet. It only says so.
-disable-model-invocation: true
 ---
 
 # kit, not ported to Antigravity yet
