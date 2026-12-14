@@ -665,7 +665,7 @@ The owner merged `0.21.2`, `0.22.0` and `0.23.0` on 2026-12-14, in pull requests
   - skill-creator's `quick_validate.py` passes `humanizador` and stops at `argument-hint` in the other two. The key is Claude Code's own ([frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)), and that validator's list doesn't have it.
   - `claude plugin validate .` passes with its two usual findings. `agy plugin validate .` passes with one warning, `humanizador`'s size, which is under "Not carried over" above.
   - `claude plugin eval` wasn't run: the plugin has no `evals/` folder, since a hatsu's evals run with skill-creator, outside the repo.
-- **After the merge:** `git pull` in the main checkout brings the rule, with no `apply`, since Antigravity reads it from the clone. `claude plugin update nen@nen-harness` and `agy plugin install https://github.com/Krud3/nen-harness` bring the line in `antigravity.md`.
+- **After the merge:** `git pull` in the main checkout brings the rule, with no `apply`, since Antigravity reads it from the clone. `claude plugin update nen@nen-harness` and `agy plugin install https://github.com/Krud3/nen-harness` bring the line in `antigravity.md`. The owner merged pull request #68 on 2026-12-14 and did all three: the main checkout has the rule, and `claude plugin list` and `agy plugin list` both show `nen` `0.23.1`.
 - **Not tried:** either fix in a session. The command was run in a shell, where it prints the exit code and the path. Both change a line of text the model reads, and a run of `/nen:orchestrate` in Antigravity still waits on an interactive session.
 - 545 tests across `scripts/`, as before.
 
