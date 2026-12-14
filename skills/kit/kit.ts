@@ -256,37 +256,39 @@ function devScriptItems(root: string, variants: Variants): Item[] {
   return DEV_SCRIPTS.flatMap(({ name, detail }) => scriptItems(root, `scripts/dev/${name}`, `dev/${name}`, detail));
 }
 
-function expandBraces(glob: string): string[] {
-  const group = /\{([^{}]*)\}/.exec(glob);
-  if (group === null) return [glob];
-  const before = glob.slice(0, group.index);
-  const after = glob.slice(group.index + group[0].length);
-  return group[1].split(",").flatMap((part) => expandBraces(`${before}${part}${after}`));
-}
+type Rule = { name: string; globs: string[]; template: string; detail: string; subject: string };
 
-function ruleScope(globs: string[], uses: CodingTool[]): string {
-  const paths = globs.map((glob) => `  - ${JSON.stringify(glob)}\n`).join("");
+function ruleScope(rule: Rule, uses: CodingTool[]): string {
+  const paths = rule.globs.map((glob) => `  - ${JSON.stringify(glob)}\n`).join("");
   if (!uses.includes("agy")) return paths;
-  return `${paths}trigger: glob\nglobs: ${JSON.stringify(globs.flatMap(expandBraces).join(", "))}\n`;
+  const description = `${rule.subject}. Apply when reading or changing files that match ${rule.globs.join(", ")}.`;
+  return `${paths}trigger: model_decision\ndescription: ${JSON.stringify(description)}\n`;
 }
 
-function ruleItems(root: string, name: string, globs: string[], templateName: string, detail: string, uses: CodingTool[]): Item[] {
-  const target = `${RULES}/${name}`;
+function ruleItems(root: string, rule: Rule, uses: CodingTool[]): Item[] {
+  const target = `${RULES}/${rule.name}`;
   if (existsSync(join(root, target))) return [{ kind: "present", target }];
-  const write = () => writeFile(root, target, template(templateName).replace("# nen:paths\n", ruleScope(globs, uses)));
-  return [{ kind: "add", target, detail: `${detail}, for ${globs.join(", ")}`, write }];
+  const write = () => writeFile(root, target, template(rule.template).replace("# nen:paths\n", ruleScope(rule, uses)));
+  return [{ kind: "add", target, detail: `${rule.detail}, for ${rule.globs.join(", ")}`, write }];
 }
 
 function frontendRuleItems(root: string, variants: Variants, uses: CodingTool[]): Item[] {
   if (variants.frontend.length === 0) return [];
-  return ruleItems(root, "frontend.md", variants.frontend, "frontend.md", "semantic tokens and the mockup checklist", uses);
+  const rule: Rule = {
+    name: "frontend.md",
+    globs: variants.frontend,
+    template: "frontend.md",
+    detail: "semantic tokens and the mockup checklist",
+    subject: "The frontend's semantic tokens and mockup checklist",
+  };
+  return ruleItems(root, rule, uses);
 }
 
 function architectureRuleItems(root: string, variants: Variants, side: Side, uses: CodingTool[]): Item[] {
   const name = chosen(variants, side);
   const architecture = name === undefined ? undefined : ARCHITECTURES[side][name];
   if (architecture === undefined) return [];
-  return ruleItems(root, `architecture-${side}.md`, variants[side], architecture.template, architecture.detail, uses);
+  return ruleItems(root, { name: `architecture-${side}.md`, globs: variants[side], ...architecture, subject: `The ${side}'s architecture` }, uses);
 }
 
 function frontmatter(text: string): string | undefined {
@@ -302,7 +304,7 @@ function untriggeredRuleItems(root: string): Item[] {
     .filter((name) => !/^trigger:/m.test(frontmatter(readText(root, `${RULES}/${name}`) ?? "") ?? ""))
     .map((name) => ({
       kind: "note",
-      text: `${RULES}/${name} has no trigger in its frontmatter, so Antigravity drops it without a message: add trigger: glob with globs, a string of patterns separated by commas, or trigger: always_on.`,
+      text: `${RULES}/${name} has no trigger in its frontmatter, so Antigravity drops it without a message: add trigger: model_decision with a description that says when the rule applies, or trigger: always_on.`,
     }));
 }
 
