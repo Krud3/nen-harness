@@ -1,7 +1,6 @@
 ---
 name: orchestrate
 description: Placeholder for /nen:orchestrate, which isn't ported to Antigravity yet. It only says so.
-disable-model-invocation: true
 ---
 
 # orchestrate, not ported to Antigravity yet

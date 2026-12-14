@@ -67,7 +67,7 @@ Admin-level config that sits above the user's and the project's, and wins over e
 
 ## Antigravity
 
-Where Google Antigravity's CLI, `agy`, keeps its configuration. Checked on 2026-12-13 against the docs linked here, and with `agy` 1.5.30 on WSL in a throwaway home folder.
+Where Google Antigravity's CLI, `agy`, keeps its configuration. Checked on 2026-12-13 against the docs linked here, and with `agy` 1.5.30 on WSL: in a throwaway home folder, and for the last three rows of the table in a signed-in session.
 
 | | User scope | Project scope |
 |---|---|---|
@@ -81,6 +81,9 @@ Where Google Antigravity's CLI, `agy`, keeps its configuration. Checked on 2026-
 | Plugins | `~/.gemini/config/plugins/<name>/` | `.agents/plugins/` |
 | Discovery manifests | `rules.json`, `skills.json`, `agents.json` and `plugins.json` in `~/.gemini/config/` | The same names in `.agents/` |
 | CLI settings and permissions | `~/.gemini/antigravity-cli/settings.json` | None: per-project permissions belong to the App's projects |
+| Sign-in | `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` and `antigravity-oauth-token-unified-session` | |
+| Transcripts | `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript_full.jsonl` | |
+| Subagent worktrees | `~/.gemini/antigravity-cli/worktrees/<id>/<branch>/`, for a subagent launched with `Workspace: branch` | |
 
 - Each folder is scanned one level deep, and a discovery manifest lists what sits elsewhere or deeper. See [customization discovery](https://antigravity.google/docs/customization-discovery/).
 - The CLI also reads skills from `~/.gemini/antigravity-cli/skills/` and `~/.gemini/skills/`, which the App doesn't, and they win over every other skill of the same name ([customization discovery](https://antigravity.google/docs/customization-discovery/)).

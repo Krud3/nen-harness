@@ -6,8 +6,9 @@ Settled in phase 9, from 2026-12-13.
   - **The surface:** Antigravity's CLI, `agy`, on WSL first. The desktop App and the IDE stay out for now.
   - **The approach:** one repo with a manifest for each tool, and a second version only of what the two tools read differently. Chosen over a script that generates and syncs a second copy, since copies drift, and over Antigravity's own importer, `agy plugin import claude`, which is a one-time conversion that skips permissions and hooks ([migrate from Claude Code](https://antigravity.google/docs/migration/claude-code/)).
   - **The order:** four steps. 1, the manifest, the rules and `humanizador`. 2, the permissions base. 3, the kit's outputs. 4, the port of `/nen:orchestrate`.
-- **How this phase was built.** The owner then left the session to work on its own. Steps 1 and 2 are built, in plugin `0.14.0`. Every choice made without the owner is under [Taken without the owner](#taken-without-the-owner-for-review), each with the alternative, for review in the pull request. Steps 3 and 4 are proposals, under [Proposed next](#proposed-next): both need new decisions and a trial in a signed-in session.
-- **How it was checked.** Against Antigravity's docs, read on 2026-12-13 and linked below, which Context7 indexes as `/websites/antigravity_google`, and with `agy` 1.5.30 on WSL, run with a throwaway home folder. `agy` wasn't signed in, so nothing that needs a model session was tried: see [Not tried](#not-tried).
+- **How this phase was built.** The owner then left the session to work on its own. Steps 1 and 2 are built, in plugin `0.14.0`. Every choice made without the owner is under [Taken without the owner](#taken-without-the-owner-for-review), each with the alternative, for review in the pull request. Steps 3 and 4 were proposals then; what the owner has decided since is under [Steps 3 and 4](#steps-3-and-4).
+- **How it was checked.** Against Antigravity's docs, read on 2026-12-13 and linked below, which Context7 indexes as `/websites/antigravity_google`, and with `agy` 1.5.30 on WSL, run with a throwaway home folder. `agy` wasn't signed in then, so nothing that needs a model session was tried before the merge.
+- **The owner's review.** On 2026-12-13 the owner approved the nine choices below, merged pull request #52, signed in to `agy`, installed the plugin and ran `apply.ts`. The same day they decided most of steps 3 and 4, under [Steps 3 and 4](#steps-3-and-4), and approved a trial in a signed-in session, under [The trial](#the-trial-in-a-signed-in-session). The trial found two faults, fixed in plugin `0.15.0`: see [Plugin 0.15.0](#plugin-0150-what-the-trial-changed).
 
 ## What Antigravity reads
 
@@ -32,7 +33,7 @@ Read in the docs on 2026-12-13. "Tested" marks what `agy` 1.5.30 showed that day
 
 - **The manifest.** [.antigravity-plugin/plugin.json](../../.antigravity-plugin/plugin.json), next to Claude Code's, with the same name and version. Both tools scan `skills/` at the root, so `/nen:humanizador` is one file for both.
 - **Agents.** Both tools scan `agents/` at the root, and their formats don't agree. Antigravity's manifest has no key for agents, and Claude Code's `agents` key replaces the folder scan ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)). So Claude Code's two agents moved to [agents/claude/](../../agents/claude/), each named in `.claude-plugin/plugin.json`. Antigravity loads `agents/<name>.md` and `agents/<name>/agent.md`, and nothing deeper, so it doesn't see them. `agents/` at the root stays free for Antigravity's versions, when step 4 writes them. Their names in Claude Code don't change: `claude plugin validate` lists `nen:doc-writer` and `nen:task-reviewer`.
-- **`kit` and `orchestrate`.** Both are written for Claude Code, and Antigravity would load them as they are. [antigravity/skills/](../../antigravity/skills/) holds a placeholder for each, which the Antigravity manifest names, so it wins over the one in `skills/`. Each placeholder says the hatsu isn't ported yet, and has `disable-model-invocation: true`, so Antigravity never picks it on its own. A ported hatsu loses its placeholder.
+- **`kit` and `orchestrate`.** Both are written for Claude Code, and Antigravity would load them as they are. [antigravity/skills/](../../antigravity/skills/) holds a placeholder for each, which the Antigravity manifest names, so it wins over the one in `skills/`. Each placeholder says the hatsu isn't ported yet. In `0.14.0` each had `disable-model-invocation: true`, which the trial showed keeps the model from finding it; `0.15.0` dropped the flag. A ported hatsu loses its placeholder.
 - **One version.** [scripts/check-version.ts](../../scripts/check-version.ts) fails when the two manifests carry different versions, and counts `antigravity/`, a root `rules/`, `hooks.json`, `mcp_config.json` and Antigravity's manifest as plugin files.
 - **Validators,** on a clean copy of the commit: `agy plugin validate` passes with four warnings, the two skipped skills and the two bodies over 24,000 bytes, `humanizador`'s 40,782 and `orchestrate`'s 24,446. `claude plugin validate` passes with the two findings it had before, the root `CLAUDE.md` and the missing LICENSE.
 
@@ -48,7 +49,7 @@ Read in the docs on 2026-12-13. "Tested" marks what `agy` 1.5.30 showed that day
   | `WebFetch(domain:code.claude.com)` | `read_url(antigravity.google)`, the tool's own docs |
   | `Read(~/.ssh/**)` and the other six credential files | `read_file(~/.ssh)` and so on, with `~` written out as the home folder when applied |
   | `Bash(gh pr merge *)`, denied | `command(gh pr merge)`, denied |
-  | `Read(//**/.env)` and its six variants | None: a rule takes a path, not a glob |
+  | `Read(//**/.env)` and its six variants | No rule: a rule takes a path, not a glob. From `0.15.0`, a hook in the plugin |
   | `mcp__plugin_context7_context7__*` | None yet: Antigravity has no Context7 server set up |
   | `sandbox`, `language`, `tui`, `env`, `worktree`, the plugin keys | None: left at Antigravity's defaults |
 
@@ -57,7 +58,7 @@ Read in the docs on 2026-12-13. "Tested" marks what `agy` 1.5.30 showed that day
 
 ## Taken without the owner, for review
 
-Each is the reversible default, with the alternative.
+Each is the reversible default, with the alternative. The owner approved all nine on 2026-12-13.
 
 1. **Worktrees stay under `.claude/worktrees/` in both tools.** [git.md](../../user/rules/git.md) is unchanged, so an Antigravity session reads the same line. One place for both tools keeps `git worktree list` whole, and the kit already ignores that folder. The alternative: a second folder for Antigravity, and a rule file for each tool.
 2. **`subagents.md` is off in Antigravity, as a `manual` rule.** Its last item, turning repeated work into a skill, a script, an agent or a hook, isn't about Claude and doesn't reach Antigravity. The alternative: move that item to a file of its own.
@@ -71,37 +72,79 @@ Each is the reversible default, with the alternative.
 
 ## Not carried over
 
-- **The `.env` rules.** No permission rule can say "no `.env` anywhere". With the sandbox on, shell commands can't read `.env`, but the docs don't say the same of the agent's own file tools. A `PreToolUse` hook in the plugin could deny them; it needs a session to see the tools' argument names.
-- **Context7.** [docs.md](../../user/rules/docs.md) asks for it "when it's available". Antigravity needs its MCP server set up, and then an `mcp(...)` allow rule.
-- **Antigravity's own sign-in file.** The Claude Code base denies reading `~/.claude/.credentials.json`. Where `agy` keeps its sign-in wasn't looked up, since it wasn't signed in.
-- **`humanizador`'s size.** Its file is 41,659 bytes: under the 46,080 a skill gets per read when it's invoked, over the 24,000 a preloaded skill's body gets. It has 4,421 bytes to grow before Antigravity needs it split.
+- **The sandbox.** Off, as choice 7 above says. The trial shows what that leaves open: see the permission results below.
+- **Context7.** [docs.md](../../user/rules/docs.md) asks for it "when it's available". Antigravity needs its MCP server set up, and then an `mcp(...)` allow rule. Left until real use asks for it.
+- **A counterpart of `subagents.md`.** Left until a real run gives something measured to base it on.
+- **`humanizador`'s size.** Its file is 41,659 bytes: under the 46,080 a skill gets per read when it's invoked, over the 24,000 a preloaded skill's body gets. In the trial the CLI put the first 24,000 bytes in the prompt and the model read the rest of the file itself.
 - **`humanizador`'s description** says "Spanish text Claude drafted". Left as it is: changing a description calls for its trigger evals.
+
+## The trial, in a signed-in session
+
+Run on 2026-12-13 with the owner's OK, on their Antigravity quota: 15 prompts with `agy -p`, `agy` 1.5.30, in a throwaway git repo in the session's scratch folder, on the owner's model, Gemini 4 Carbon (Medium). It used 6% of the week's Gemini quota. What each prompt did was read back from Antigravity's own transcripts and from a `PreToolUse` hook in the throwaway repo that logged every tool call.
+
+- **Rules.** Asked for the headings of the rules in its context, the model listed the ten `always_on` rules and not `subagents.md`, and quoted the worktree line from `git.md`. So `rules.json` loads them, and `trigger: manual` keeps a rule out.
+- **`/nen:humanizador`.** The CLI replaced the command with the skill's first 24,000 bytes, the model read the rest of the file, and the sentence came back rewritten.
+- **The placeholders failed.** `/nen:kit` and `/nen:orchestrate` reached the model as typed, with nothing loaded. It looked in the plugin's folder, found `skills/kit/SKILL.md` and `skills/orchestrate/SKILL.md`, the Claude Code versions, and followed them: the kit's dry run and its first question, and the orchestrator's read-only checks. Neither wrote anything. Typed as `/kit`, the model found the manifest and then the placeholder. Fixed in `0.15.0`, below.
+- **Both hatsus ran that far without trouble.** `kit.ts`, `worktree.ts` and `openspec` ran from the plugin's folder, and the model followed the global rules while doing it.
+- **Permissions,** in `auto` mode, the default:
+  - `gh pr merge --help` was denied by the base's rule, and so was `echo start && gh pr merge --help`: a deny rule reaches a chained command.
+  - `sh -c 'gh pr merge --help'` ran. A wrapper gets past a `command(...)` rule, as it does past a Bash rule in Claude Code.
+  - `read_file` on a path under `~/.ssh` was denied by the base's rule. `cat` on the same path, through the shell, ran: **a `read_file` deny rule doesn't reach shell commands.** The path named a file that doesn't exist, so nothing was read.
+  - `read_file` on the repo's `.env`, which held a made-up value, needed approval even in `auto` mode. `cat .env` ran and printed it.
+- **Permissions,** in `accept-edits` mode, where commands ask: `nproc`, which the base allows, ran. `uname -r` needed approval, and so did `nproc && uname -r`: an allow rule doesn't cover a chain.
+- **Headless runs.** A call that needs approval ended the run with no answer, a notice on stderr and exit code 0, in three runs of three. The docs say the run continues ([headless mode](https://antigravity.google/docs/cli/headless/)).
+- **Hooks.** The throwaway repo's `.agents/hooks.json` ran in a headless session although the folder wasn't in `trustedWorkspaces`. A hook's input carries `toolCall.name`, `toolCall.args`, `conversationId`, `rootConversationId`, `modelName`, `transcriptPath`, `cwd`, `workspacePaths` and `lastUserInput`. A plugin's hook command runs with the plugin's folder as its working folder, as the docs say ([build plugins](https://antigravity.google/docs/build-plugins/)).
+- **The CLI's tools,** as the model listed them: `ask_question`, `define_subagent`, `edit_file`, `invoke_subagent`, `manage_subagents`, `manage_task`, `read_file`, `run_command`, `run_workflow`, `schedule`, `search_web`, `send_message`, `swarm`, `update_steps` and `write_file`. There's no tool to list a folder or search text: both go through `run_command`. `read_file`, `edit_file` and `write_file` take the file as `Path`, and `run_command` takes `CommandLine`.
+- **Subagents.**
+  - `invoke_subagent` takes `Prompt`, `Role`, `TypeName`, `Workspace` and `Model`, one of `inherit`, `flash_lite`, `flash` and `pro`. So the tier is set per call, and a definition per tier isn't needed. The docs read before the trial showed the tier only in the agent's definition.
+  - `Workspace: branch` made a git worktree of the same repo at `~/.gemini/antigravity-cli/worktrees/<id>/subagent-<Role>-<TypeName>-<hash>`, on a new branch of that name, starting from the session's `HEAD`, which was one commit ahead of `main`. The worktree and the branch stayed after the subagent ended, with its commit on the branch.
+  - What a tier runs on depends on the session's model. In the Carbon session, `flash_lite` ran on `gemini-3.5-flash-lite`. In a session on `Orchestrator (Carbon)`, whose own steps ran on `gemini-4-neon-high` once and `gemini-4-hydrogen-high` four times, `inherit` ran on `gemini-4-hydrogen-high`, `flash` on `gemini-4-hydrogen-tiered-high` and `pro` on `gemini-4-hydrogen-tiered-xhigh`.
+- **The Orchestrator** is a model in the selector, not a tool: a planner model plans and reviews while a faster executor does the searches, edits and test runs ([models](https://antigravity.google/docs/models/)). `agy models` lists three for this account, next to Gemini 4 Neon, Carbon and Hydrogen and Claude Opus 5.5 and Sonnet 5.5.
+- **Workflows.** `run_workflow` runs a Python script that starts agents with `agent(prompt, schema, type_name, workspace, model)`, `parallel` and `pipeline`, each agent with a tier of its own and an answer checked against a schema ([dynamic workflows](https://antigravity.google/docs/dynamic-workflows/), and the CLI's built-in `run-workflow` skill). Read, not run.
+- **Transcripts.** `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript_full.jsonl`, one JSON object per line. Each of the model's steps, `type` `PLANNER_RESPONSE`, has `model`, `input_tokens`, `cache_read_tokens` and `output_tokens`. A subagent has a folder of its own, under its own conversation id.
+- **Sign-in.** `agy` keeps it in `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` and `antigravity-oauth-token-unified-session`. Seen by name only.
+- **Left on the machine:** the trial's 17 conversations in `agy`'s history. The subagent's worktree and branch were removed.
+
+## Plugin 0.15.0: what the trial changed
+
+- **The placeholders are visible to the model.** Without `disable-model-invocation`, the model has each placeholder in its list of skills. Tried with a copy of the plugin inside the throwaway repo, as a project plugin under another name: its `/…:kit` read the placeholder first and stopped. The cost: the model may also pick a placeholder on its own, and then says the hatsu isn't ported.
+- **A hook keeps `.env` files and denied paths unread,** the owner's choice on 2026-12-13 for the `.env` files: [hooks.json](../../hooks.json) runs [antigravity/hooks/secrets-guard.ts](../../antigravity/hooks/secrets-guard.ts) before `read_file`, `edit_file` and `run_command`.
+  - It denies `read_file` and `edit_file` on the env files the Claude Code base keeps unread: `.env`, `.env.local`, `.env.development`, `.env.production`, `.env.staging`, `.env.test` and `.env.<name>.local`. `.env.example` stays readable.
+  - It denies a shell command that names one of those files, or `.env` with a wildcard after it.
+  - It denies a shell command that names a path the machine's own `read_file` deny rules cover, read from `~/.gemini/antigravity-cli/settings.json`, with `~`, `$HOME` and `${HOME}` taken as the home folder. This part wasn't in the owner's choice: it closes what the trial found, with the same hook and the deny list they had approved. Taken without the owner, for review.
+  - Tried in a session through the project plugin: `cat .env`, `read_file` on `.env` and `cat` on a path under `~/.ssh` were denied by the hook, and `cat .env.example` and `git status` ran.
+- **Its limits.**
+  - For shell commands it matches text. A command that reaches the file without naming it, such as `cd ~ && cat .ssh/config` or a script that reads `.env` itself, gets past.
+  - It can't tell a read from a write or from a mention, so `cp .env.example .env` is denied too, and so is a commit whose message says `.env`. The reason it gives tells the model not to read the file another way and to ask the user. The alternative, for review: answer `force_ask` to those commands, so the owner approves each one, at the cost of a prompt that can be approved by habit ([hooks](https://antigravity.google/docs/hooks/)).
+  - It needs `bun` on the `PATH`. A hook that fails is logged and the call goes through ([build plugins](https://antigravity.google/docs/build-plugins/)).
+  - `write_file` isn't covered: Antigravity asks before it on its own.
+- **Antigravity's sign-in files** are in the base's deny list, as Claude Code's are in the Claude Code base. `bun scripts/apply.ts` from the main checkout adds the two rules.
+- **Tests.** 445 across `scripts/`, 22 of them the hook's, in [scripts/secrets-guard.test.ts](../../scripts/secrets-guard.test.ts). `agy plugin validate` on a clean copy counts one hook, and `claude plugin validate` lists the same three skills and two agents as before: Claude Code reads a plugin's hooks from `hooks/hooks.json`, not from a `hooks.json` at the root ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout)).
 
 ## Not tried
 
-All of it needs `agy` signed in, which is the owner's to do.
-
-- That an Antigravity session loads the rules through `rules.json`, and that `trigger: manual` keeps `subagents.md` out.
-- That `/nen:humanizador` works there, and that the placeholders answer for `kit` and `orchestrate`.
-- That `agy` accepts the merged `settings.json`, and how a `command(...)` rule treats a chained command, such as an allowed command followed by `&&` and another.
-- `agy plugin install https://github.com/Krud3/nen-harness` itself, which needs the manifest on `main`; the same command worked with the branch's URL. And whether a plugin installed from GitHub updates on its own: the docs say plugins installed in the App update automatically, and say nothing of the CLI ([plugins](https://antigravity.google/docs/plugins/)). Until that's known, `apply.ts` says when the copy is behind the checkout.
+- An interactive session: the slash menu, the approval prompts and their "Always allow", and whether a project's hooks ask for trust there.
+- The hook from the installed plugin. It ran from a project plugin; the installed copy gets it when the owner installs `0.15.0`.
+- Whether a plugin installed from GitHub updates on its own. The docs say plugins installed in the App update automatically, and say nothing of the CLI ([plugins](https://antigravity.google/docs/plugins/)). Until that's known, `apply.ts` says when the copy is behind the checkout.
+- `run_workflow`, and what `flash` and `pro` run on outside an Orchestrator session.
 - Claude Code with the moved agents, in a session: `claude plugin validate` lists both, and no run of `/nen:orchestrate` has launched them from the new path yet.
 
-## Proposed next
+## Steps 3 and 4
 
-Not built. Each needs the owner's decisions, the `skill-creator` pass that every hatsu change gets, and a trial.
+Not built. Each needs the `skill-creator` pass that every hatsu change gets, and a trial.
 
-- **Step 3, the kit.** What the docs allow, read on 2026-12-13:
-  - **Instructions.** One `AGENTS.md` with what both tools need, and a `CLAUDE.md` that imports it with `@AGENTS.md` and adds what is Claude Code's alone. Antigravity reads the first, Claude Code the second.
-  - **Project rules.** Keep them in `.claude/rules/`, each with `paths` for Claude Code and `trigger: glob` with `globs` for Antigravity, and add an `.agents/rules.json` that points at that folder, as `apply.ts` does for the global rules.
-  - **Project settings.** The CLI has no per-project permissions file, so the allow rules for `scripts/check.sh` and the dev scripts have nowhere to go in the repo. Open: leave those commands to a prompt, add them to the user base, or approve them from a project hook in `.agents/hooks.json`.
-  - **OpenSpec.** `openspec init --tools` takes `antigravity` and `antigravity-cli` (`openspec init --help`, OpenSpec 2.3.0), so `apply.ts` could install OpenSpec's skills for `agy` as it does for Claude Code.
-  - **The hatsu itself.** `kit.ts` gains the outputs; its `SKILL.md` has to read well in both tools.
-- **Step 4, `/nen:orchestrate`.** The parts that differ:
-  - **Launching.** Claude Code's Agent tool takes a model and an effort per call. Antigravity's `invoke_subagent` takes `Prompt`, `Role`, `TypeName` and `Workspace`; the model is a tier set in the agent's definition, and there's no effort ([hooks](https://antigravity.google/docs/hooks/), [subagents](https://antigravity.google/docs/subagents/)). So "pick each task's model and effort" becomes "pick one of a few agent definitions", one per tier.
-  - **Worktrees.** `Workspace: branch` gives a subagent its own git worktree, which stays on disk afterwards. From which commit it branches isn't in the docs read.
-  - **Usage.** `usage.ts` reads Claude Code's transcripts. A hook's input names a `transcriptPath` for Antigravity's, whose format isn't documented in the pages read.
-  - **What carries over as it is:** `plan.ts`, `merge.ts`, `worktree.ts`, the task guide's TDD rules, and the schema.
-  - **Open:** one `SKILL.md` with a reference file per tool, or a second hatsu under `antigravity/skills/`; and the two agents, `task-reviewer` and `doc-writer`, written again in Antigravity's format at `agents/`.
-  - **Its trial** is a run on a throwaway repo with `agy -p`, which spends the owner's Antigravity quota ([headless mode](https://antigravity.google/docs/cli/headless/)).
-- **Also open:** the `.env` hook and Context7, under [Not carried over](#not-carried-over); and whether `subagents.md` gets an Antigravity counterpart once there's something measured to base it on.
+- **Decided by the owner on 2026-12-13:**
+  - **Instructions.** A repo's `AGENTS.md` holds the content, and its `CLAUDE.md` imports it with `@AGENTS.md` and adds what only Claude Code needs. Antigravity reads the first, Claude Code the second.
+  - **The kit's check and dev scripts.** Step 3 adds nothing to allow them in Antigravity, whose CLI has no per-project permissions: it asks. If the prompts get in the way in step 4, a hook in each repo approves only those scripts; a `PreToolUse` hook can answer `auto_approve` ([hooks](https://antigravity.google/docs/hooks/)).
+  - **One hatsu for both tools,** for `kit` and for `orchestrate`: one `SKILL.md`, with a reference file per tool for what differs. Not a second hatsu under `antigravity/skills/`.
+  - **Usage.** The first Antigravity version of `/nen:orchestrate` goes without the usage table. The owner will add it later; the transcript's fields are under the trial, above.
+  - **Trials** run on the owner's quota, with their size said before each.
+- **Carried over from what the owner had approved,** not asked again:
+  - Project rules stay in `.claude/rules/`, each with `paths` for Claude Code and `trigger: glob` with `globs` for Antigravity, and an `.agents/rules.json` lists that folder. In a project's manifest a relative path starts at the folder that holds `.agents/` ([customization discovery](https://antigravity.google/docs/customization-discovery/)).
+  - `apply.ts` installs OpenSpec's skills for `agy` as it does for Claude Code. `openspec init --tools` takes `antigravity` and `antigravity-cli` (`openspec init --help`, OpenSpec 2.3.0).
+  - A task's worktree is Antigravity's own, `Workspace: branch`, since the trial showed it starts from the session's `HEAD` and leaves a branch that `merge.ts` can merge.
+- **Open, waiting on the owner:**
+  - **Which tools a machine uses.** Asked whether a repo gets Antigravity's files by a flag or always, the owner answered that the choice belongs to installing nen: which tools the machine uses, `claude`, `agy`, and others later. The design isn't settled: where the choice is kept, how `apply.ts` asks for it, and how the kit follows it.
+  - **The model of each task.** The owner asked to look again, since Antigravity has its own Orchestrator. The trial's facts are above: the tier is set per call, and what it runs on depends on the session's model.
+- **What carries over as it is:** `plan.ts`, `merge.ts`, `worktree.ts`, the task guide's TDD rules, and the schema.
+- **Still to write for Antigravity:** how the orchestrator launches a task, with `invoke_subagent`; and the two agents, `task-reviewer` and `doc-writer`, in Antigravity's format at `agents/`.

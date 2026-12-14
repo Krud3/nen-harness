@@ -33,6 +33,8 @@
       "read_file(~/.claude.json)",
       "read_file(~/.docker/config.json)",
       "read_file(~/.netrc)",
+      "read_file(~/.gemini/antigravity-cli/antigravity-oauth-token-unified)",
+      "read_file(~/.gemini/antigravity-cli/antigravity-oauth-token-unified-session)",
       "command(gh pr merge)"
     ]
   }
