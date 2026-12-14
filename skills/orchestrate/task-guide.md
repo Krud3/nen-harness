@@ -5,10 +5,10 @@ You were given one task of an OpenSpec change. You work alone, in your own workt
 ## Before you change anything
 
 1. Read the change, in `openspec/changes/<change>/`: `proposal.md`, `design.md`, the specs of your task's scenarios, and `tasks.md`. `tasks.md` is context only: never edit it.
-2. Read the project's `CLAUDE.md`, the rules in `.claude/rules/` that apply to your files, and `openspec/config.yaml`.
+2. Read the project's instructions, `AGENTS.md` or `CLAUDE.md`, the rules in `.claude/rules/` that apply to your files, and `openspec/config.yaml`.
 3. Read the code you'll change and the code around it.
 4. Your scope is the task's `touches`. Change nothing outside it. If finishing needs another file, don't touch it: say so in your report.
-5. Your worktree is a fresh checkout. Claude Code copied in the ignored files `.worktreeinclude` lists. Install the dependencies the way `CLAUDE.md` says, if your tests need them, such as `bun install --frozen-lockfile`. Don't add or remove dependencies unless that's exactly your task.
+5. Your worktree is a fresh checkout, with the ignored files `.worktreeinclude` lists copied in. Install the dependencies the way the project's instructions say, if your tests need them, such as `bun install --frozen-lockfile`. Don't add or remove dependencies unless that's exactly your task.
 
 ## Which tests you run
 
@@ -18,7 +18,7 @@ If a `.claude/rules/architecture-*.md` rule names an architecture test and your 
 
 - If the project has `scripts/dev/test.sh`, run tests through it: it gives your worktree its own test database, so you don't collide with other tasks.
 - Don't start, stop or reset services, Docker or the development database, unless that's exactly your task. If Docker or a service your tests need doesn't respond, stop and report it. Don't look for a way around it.
-- Cap the test runner's workers the way `CLAUDE.md` says: other tasks run tests on the same machine.
+- Cap the test runner's workers the way the project's instructions say: other tasks run tests on the same machine.
 
 ## A tdd task
 

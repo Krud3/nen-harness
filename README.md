@@ -8,7 +8,7 @@ A personal setup for Claude Code, and from phase 9 for Google Antigravity's CLI,
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. Phase 9 is in progress: the same repo is now a plugin for Antigravity too, with the global rules and a permissions base for its CLI; there, `/nen:kit` and `/nen:orchestrate` aren't ported yet.
+**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. Phase 9 is in progress: the same repo is now a plugin for Antigravity too, with the global rules, a permissions base for its CLI and `/nen:kit`; there, `/nen:orchestrate` isn't ported yet. From plugin `0.17.0`, `/nen:orchestrate` can give a task to the other tool's models through its command line.
 
 ## Scope
 
@@ -116,6 +116,10 @@ bun scripts/apply.ts
 ```
 
 - **The plugin** carries `/nen:humanizador` there and, from `0.16.0`, `/nen:kit`, in [Per-repo kit](#per-repo-kit). `/nen:orchestrate` is written for Claude Code and isn't ported yet: in Antigravity it's a placeholder that says so, in [antigravity/skills/](antigravity/skills/).
+- **A task for the other tool's models,** from `0.17.0`. When you orchestrate a change in Claude Code and want some of its tasks done by Gemini, say so when you OK the plan, such as "the docs tasks on Gemini". The orchestrator then gives each of those tasks to `agy -p`, in a git worktree of its own, through [skills/orchestrate/launch.ts](skills/orchestrate/launch.ts), and proves, reviews and merges its branch like any other task's. Antigravity's FAQ allows `agy -p` as a subagent of another harness ([FAQ](https://antigravity.google/docs/faq/)).
+  - It needs both tools among the machine's, the choice `apply.ts --tools` saved.
+  - A run there can't ask you anything and you don't see it in the orchestrator's window, so it runs in `auto` mode, under that tool's own permissions and sandbox, and on that tool's quota. Each run's events go to a log you can follow, in `~/.cache/nen/launch/<repo>/<change>/`.
+  - The same script takes `--tool claude`, for an orchestrator in Antigravity that gives a task to Claude's models. That side waits on the port of `/nen:orchestrate`, in [phase 9's decisions](docs/decisions/phase-9.md) under "Swarm, laid out for the owner and `agy`".
 - **Its hook,** from `0.15.0`: [antigravity/hooks/secrets-guard.ts](antigravity/hooks/secrets-guard.ts) runs before Antigravity reads a file or runs a shell command. It denies reading a `.env` file, and any shell command that names one or names a path your `read_file` deny rules cover, such as `~/.ssh`. For shell commands it matches the command's text, so it's a guard against slips and not a wall: a command that reaches the file without naming it gets past.
 - **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind.
 - **What `apply.ts` adds for Antigravity,** when `agy` is among the machine's tools:
@@ -202,7 +206,7 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 - [user/antigravity/settings.json](user/antigravity/settings.json): the permissions base it merges into Antigravity's CLI settings.
 - [skills/kit/](skills/kit/): the `/nen:kit` hatsu, its script, its templates and its notes for each tool.
 - [skills/humanizador/](skills/humanizador/): the `/nen:humanizador` hatsu and the license notice of the skill it adapts.
-- [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its four scripts, with the [task reviewer](agents/claude/task-reviewer.md) and the [doc writer](agents/claude/doc-writer.md) it launches. Claude Code's agents live in `agents/claude/`, which Antigravity doesn't scan.
+- [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide, its notes on giving a task to the other tool and its five scripts, with the [task reviewer](agents/claude/task-reviewer.md) and the [doc writer](agents/claude/doc-writer.md) it launches. Claude Code's agents live in `agents/claude/`, which Antigravity doesn't scan.
 - [antigravity/skills/](antigravity/skills/): the placeholder Antigravity loads in place of `/nen:orchestrate`, which isn't ported to it yet.
 - [hooks.json](hooks.json) and [antigravity/hooks/](antigravity/hooks/): the plugin's hook for Antigravity.
 - [docs/decisions/](docs/decisions/): what each phase settled and why, one file per phase.
