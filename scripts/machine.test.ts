@@ -340,7 +340,7 @@ group("checkAntigravity", () => {
 
 function antigravitySetup(overrides: Partial<AntigravitySetup> = {}): AntigravitySetup {
   const home = temp("antigravity-home-");
-  return { home, gemini: join(home, ".gemini"), rulesDirs: ["/repo/user/rules", "/repo/user/antigravity/rules"], base: { permissions: { allow: ["command(nproc)"] } }, settings: {}, ...overrides };
+  return { home, gemini: join(home, ".gemini"), rulesDirs: ["/repo/user/rules", "/repo/user/antigravity/rules"], hooks: { base: { "nen-guard": {} }, machine: {} }, base: { permissions: { allow: ["command(nproc)"] } }, settings: {}, ...overrides };
 }
 
 group("antigravityInventory", () => {
@@ -349,7 +349,7 @@ group("antigravityInventory", () => {
   });
 
   test("lists the instructions and rules that load next to nen's, and the allow rules outside the base", () => {
-    const at = antigravitySetup({ settings: { permissions: { allow: ["command(nproc)", "command(ls)"] } } });
+    const at = antigravitySetup({ settings: { permissions: { allow: ["command(nproc)", "command(ls)"] } }, hooks: { base: { "nen-guard": {} }, machine: { "nen-guard": {}, "my-linter": {} } } });
     write(join(at.gemini, "GEMINI.md"), "# Mine\n");
     write(join(at.gemini, "config", "AGENTS.md"), "# Mine\n");
     write(join(at.gemini, "config", "rules", "style.md"), "---\ntrigger: always_on\n---\n");
@@ -360,6 +360,7 @@ group("antigravityInventory", () => {
       "~/.gemini/config/AGENTS.md, which loads in every session next to nen's rules: check that they agree",
       "~/.gemini/config/rules/style.md, which loads next to nen's rules: check that they agree",
       "~/.gemini/config/rules.json: ~/work/rules, rules that load next to nen's: check that they agree",
+      "~/.gemini/config/hooks.json: my-linter, a hook of this machine's own, which runs next to nen's",
       '! ~/.gemini/antigravity-cli/settings.json: permissions.allow "command(ls)" isn\'t in the base. bun scripts/apply.ts prune takes it out',
     ]);
   });

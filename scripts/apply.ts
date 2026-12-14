@@ -52,6 +52,8 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              For Antigravity's CLI, agy: list the harness rules, and
              the ones in user/antigravity/rules that only it reads, in
              ~/.gemini/config/rules.json, merge
+             user/antigravity/hooks.json into ~/.gemini/config/hooks.json,
+             with each hook's script at its path in this repo, merge
              user/antigravity/settings.json into
              ~/.gemini/antigravity-cli/settings.json, install OpenSpec's
              skills when they're missing, and say whether Antigravity has
@@ -61,7 +63,8 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              tool this machine uses. Only the backup brings them back.
   remove     For every tool: delete the rules link, only if it points to
              this repo, take out what apply added to the settings and to
-             Antigravity's rules manifest, only where it still holds apply's
+             Antigravity's rules manifest and hooks file, only where it
+             still holds apply's
              value, and delete the schemas apply built, unless they changed
              since, and the saved choice of tools. OpenSpec's skills and the
              lock stay.
@@ -82,6 +85,7 @@ hidden and the network is filtered, so the GitHub and Context7 checks fail.
 Run apply again after upgrading OpenSpec, to rebuild the schemas from it.`;
 
 const RECORD_FILE = "nen-harness.applied.json";
+const HOOKS_RECORD_FILE = "nen-harness.applied.hooks.json";
 const BACKUP_SUFFIX = ".nen-backup";
 
 type Mode = "apply" | "prune" | "remove";
@@ -250,10 +254,6 @@ function linkRules(mode: Mode, dryRun: boolean, repo: string, config: string, re
   const rulesRoot = join(config, "rules");
   const linkPath = join(rulesRoot, "nen");
 
-  if (mode !== "remove" && rulesDir.includes(`${sep}.claude${sep}worktrees${sep}`)) {
-    console.warn(`Warning: this copy is a worktree. The link breaks when the worktree is removed; run this from the main checkout.`);
-  }
-
   const state = inspect(linkPath, rulesDir);
   if (mode === "remove") return remove(state, linkPath, dryRun, report);
   if (!apply(state, linkPath, rulesDir, dryRun, report)) return false;
@@ -379,13 +379,15 @@ function mergeFile(mode: Mode, dryRun: boolean, target: MergeTarget, report: Rep
 const antigravityFiles = (gemini: string) => ({
   rules: join(gemini, "config", "rules.json"),
   rulesRecord: join(gemini, "config", RECORD_FILE),
+  hooks: join(gemini, "config", "hooks.json"),
+  hooksRecord: join(gemini, "config", HOOKS_RECORD_FILE),
   settings: join(gemini, "antigravity-cli", "settings.json"),
   settingsRecord: join(gemini, "antigravity-cli", RECORD_FILE),
 });
 
 function antigravityApplied(gemini: string): boolean {
   const files = antigravityFiles(gemini);
-  return existsSync(files.rulesRecord) || existsSync(files.settingsRecord);
+  return existsSync(files.rulesRecord) || existsSync(files.hooksRecord) || existsSync(files.settingsRecord);
 }
 
 function antigravityPluginVersion(repo: string): string | undefined {
@@ -403,6 +405,16 @@ function expandHomeIn(base: JsonObject, home: string): JsonObject {
   return Object.fromEntries(Object.entries(base).map(([key, item]) => [key, expandHome(item, home)]));
 }
 
+function scriptsAt(value: Json, repo: string): Json {
+  if (typeof value === "string") return value.replace(/^bun \.\/(.+)$/, (_, script: string) => `bun ${JSON.stringify(join(repo, script))}`);
+  if (Array.isArray(value)) return value.map((item) => scriptsAt(item, repo));
+  return isObject(value) ? scriptsAtIn(value, repo) : value;
+}
+
+function scriptsAtIn(base: JsonObject, repo: string): JsonObject {
+  return Object.fromEntries(Object.entries(base).map(([key, item]) => [key, scriptsAt(item, repo)]));
+}
+
 function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, report: Report): string[] {
   const files = antigravityFiles(gemini);
   const rulesDirs = [join(repo, "user", "rules"), join(repo, "user", "antigravity", "rules")];
@@ -412,8 +424,16 @@ function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, 
     { what: "Antigravity's rules manifest", noun: "rules manifest", base: { entries: rulesDirs.map((path) => ({ path })) }, path: files.rules, recordPath: files.rulesRecord },
     report,
   );
+  const hooksBase = readBase(join(repo, "user", "antigravity", "hooks.json"));
+  if (hooksBase === null) return rules.notes;
+  const hooks = mergeFile(
+    mode,
+    dryRun,
+    { what: "Antigravity's hooks file", noun: "hooks file", base: scriptsAtIn(hooksBase, repo), path: files.hooks, recordPath: files.hooksRecord },
+    report,
+  );
   const base = readBase(join(repo, "user", "antigravity", "settings.json"));
-  if (base === null) return rules.notes;
+  if (base === null) return [...rules.notes, ...hooks.notes];
   const settings = mergeFile(
     mode,
     dryRun,
@@ -427,11 +447,11 @@ function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, 
     },
     report,
   );
-  if (rules.settings && settings.base && settings.settings) {
-    const setup = { home: homedir(), gemini, rulesDirs, base: settings.base, settings: settings.settings };
+  if (rules.settings && hooks.base && hooks.settings && settings.base && settings.settings) {
+    const setup = { home: homedir(), gemini, rulesDirs, hooks: { base: hooks.base, machine: hooks.settings }, base: settings.base, settings: settings.settings };
     report.kept.push(...antigravityInventory(setup, rules.settings));
   }
-  return [...rules.notes, ...settings.notes];
+  return [...rules.notes, ...hooks.notes, ...settings.notes];
 }
 
 function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report): void {
@@ -649,6 +669,10 @@ function main(): void {
   const folders = [...(claudeOn ? [`Config folder: ${tilde(config)}`] : []), ...(agyOn ? [`Antigravity's folder: ${tilde(gemini)}`] : [])];
   folders.forEach((line, index) => console.log(index === 0 && args.dryRun ? `${line} (dry run, nothing changes)` : line));
   if (choice) console.log(`Tools: ${choice.tools.map((tool) => TOOL_NAMES[tool]).join(" and ")}, ${choice.note}`);
+
+  if (!removing && repo.includes(`${sep}.claude${sep}worktrees${sep}`)) {
+    console.warn("Warning: this copy is a worktree. What apply sets up points into it and breaks when the worktree is removed; run this from the main checkout.");
+  }
 
   const tools = removing ? undefined : checkMachine(process.env, { claude: claudeOn });
   const antigravityTools = agyOn && !removing ? checkAntigravity(process.env, antigravityPluginVersion(repo)) : undefined;
