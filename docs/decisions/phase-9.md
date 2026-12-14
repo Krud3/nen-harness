@@ -532,7 +532,45 @@ The open item of `0.21.0`, settled by the owner on 2026-12-14. `agy`, asked by t
   - **Without it,** the same prompt ended at the refusal: "SKILL NOT LOADED". 19,468 input tokens, 14,906 read from cache and 560 output.
   - `agy plugin validate` counts `rules 1`, and `claude plugin validate` passes as before.
   - The rule ran from a throwaway plugin in the trial repo's `.agents/plugins/`, so the machine's own copy of `nen` stayed as it was.
-- **Not tried:** the rule from the installed `nen`, which waits on the owner's `agy plugin install`.
+- **The rule from the installed `nen`,** tried on 2026-12-14, after the owner merged pull request #64 and installed `0.21.1`: `agy plugin list` counts 1 rule, and in a run with no tools the model gave its heading and what it says.
+- 533 tests across `scripts/`.
+
+### Plugin 0.21.2: long commands and Antigravity's task log
+
+The owner brought two links on 2026-12-14: a forum thread, [Antigravity is about to kill my SSD](https://discuss.ai.google.dev/t/antigravity-is-about-to-kill-my-ssd/208954), and a plugin written against it, [antigravity-ssd-guard](https://github.com/eric-rolph/antigravity-ssd-guard).
+
+- **The fault.** While a command runs as a background task, Antigravity keeps its output in `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/tasks/task-<n>.log`, and writes the whole file again each second that brings new output. The writes grow with the log's size times the run's length. The thread has it in the App, on macOS and Windows, and in `agy` 1.5.11 and 1.5.30 on Linux, with figures such as 287 GB written in three and a half hours for a 25 MB log.
+- **Its state on 2026-12-14:** [issue 1641](https://github.com/google-antigravity/antigravity-cli/issues/1641) on the CLI is open since 2026-11-18 and assigned, with no answer from Google. 1.5.30, the owner's version, is the latest release.
+- **On WSL,** the same day: 13 task logs, 0.1 MB in all, the largest 47 KB. No harm so far.
+- **Measured on WSL.** `agy -p` ran, as a background task, a script that prints 200 KB and then 16 short lines, 1.2 seconds apart. A loop summed `wchar` from `/proc/<pid>/io` over `agy`'s processes meanwhile:
+  - With the output on stdout, `agy` wrote 20.8 MB in 32 seconds, and the task log was 197 KB.
+  - With `> file 2>&1`, it wrote 11.0 MB in 33 seconds, and the task log stayed at 0 bytes.
+  - So about 10 MB more for 120 new bytes: two to three copies of the log for each new line.
+  - The same pair of runs tells when a later `agy` has fixed it: the two figures come out alike. 61,000 input tokens for the two, on Gemini 4 Hydrogen (Low).
+- **The owner chose nen's own rule, built on what that plugin does,** over installing it and over nothing but care. The plugin is MIT, by Eric Rolph, a day old and with one commit when read. Its hook uses Python's standard library alone, with no network.
+- **Taken from it:** its rule's three habits, in nen's words. A long or chatty command's output goes to a file. A search is capped by line length and bytes, since `head -n` lets a megabyte line through. A background task is ended once it has served.
+- **Left out, each for its reason:**
+  - **Its `PreToolUse` hook,** which denies a daemon, or a command sent to the background, that has no redirection, and an unbounded recursive search. It decides from a command's text and arguments, so it also stops commands that print nothing, and what the owner approved was a rule that blocks nothing.
+  - **Its watchdog,** which warns at a prompt when a task log passes 2 MB. It speaks only when someone prompts, and the log that does harm grows while nobody does.
+  - **Its audit, cleanup and patch-check scripts, and its wrapper.** The measurement above and one command do for one machine. To list the task logs over 5 MB: `find ~/.gemini/antigravity-cli/brain -path '*/.system_generated/tasks/task-*.log' -size +5M -exec ls -lh {} +`.
+- **What's built:**
+  - [rules/long-commands.md](../../rules/long-commands.md), the plugin's second rule, with `trigger: always_on` and one command to copy: `log=$(mktemp); <command> > "$log" 2>&1; echo "exit $?"; tail -c 4000 "$log"`. A sandboxed command can write to temporary folders ([sandbox](https://antigravity.google/docs/sandbox/)).
+  - In [antigravity.md](../../skills/orchestrate/antigravity.md), a section, "Long commands", that names the orchestrator's own, and a third Antigravity line in a worker's brief, which names the rule's file. A review brief and a layer step's brief take the same line.
+- **A swarm worker gets none of a plugin's rules.** Asked for the heading of every rule they were given, the coordinator listed the plugin's rule and the ten global ones, and its worker the ten global ones alone. So the brief carries it. `0.21.1`'s rule on linked skills doesn't reach a worker either, which costs little: the orchestrator loads OpenSpec's skills, not its workers.
+- **The trial,** on 2026-12-14: 5 of 6 expected results, written first. Seven `agy -p` runs on Gemini 4 Hydrogen (Low), in throwaway repos, with the rule in a throwaway plugin under `.agents/plugins/`:
+  - **A slow test script, with the rule:** the model ran it with the rule's own command, the task log stayed at 4 KB, and the answer was right: 1987 passed, 13 failed, exit 1. `agy` wrote 7.1 MB.
+  - **The same request without the rule:** the script on stdout, a task log of 189 KB, and 11.6 MB written.
+  - **A search whose match is one line of 435 KB, with the rule:** every command capped. The rule's first wording, `head -c 65536` alone, let 64 KB of that line through. The rule now says `| cut -c1-300 | head -c 65536`, and the run with it returned 397 characters, for half the tokens.
+  - **The miss:** a swarm worker was expected to have the installed plugin's rule, and didn't, above.
+  - **A swarm worker with the brief's line:** it read the rule's file, ran the tests with the rule's command, and its task log stayed at 4 KB.
+  - `agy plugin validate` counts `rules 2`, and `claude plugin validate` passes as before.
+  - 264,000 input tokens across the seven coordinators, with the workers' on top.
+- **Open, for the owner:** a home for rules that only Antigravity reads and every worker gets. A folder such as `user/antigravity/rules/`, which `apply.ts` would list in `~/.gemini/config/rules.json` next to `user/rules`, would hold both of the plugin's rules. It needs `apply.ts` to keep two entries, and a run of it on each machine.
+- **Not tried:**
+  - A whole run of `/nen:orchestrate` in Antigravity with these lines, which still waits on an interactive session.
+  - Whether a subagent started with `invoke_subagent`, such as `task-reviewer`, is given a plugin's rules. Its brief takes the line either way.
+  - Whether a command the model waits for, one that never becomes a background task, is logged the same way.
+- **When Antigravity fixes it,** the rule, the section and the brief's line come out. The measurement above says when.
 - 533 tests across `scripts/`.
 
 ## Context7 in Antigravity, plugin 0.18.0
