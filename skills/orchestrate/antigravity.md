@@ -5,7 +5,7 @@ Read this before step 1 when orchestrating in Antigravity's CLI (`agy`). Antigra
 ## Paths, placeholders and approvals
 
 - Antigravity doesn't substitute `${CLAUDE_SKILL_DIR}` or `$ARGUMENTS`, so fill them in yourself:
-  - `${CLAUDE_SKILL_DIR}` is the folder of `SKILL.md` (the path Antigravity gave you with the skill, without the filename). All five scripts (`plan.ts`, `worktree.ts`, `merge.ts`, `launch.ts`) and `task-guide.md` live there.
+  - `${CLAUDE_SKILL_DIR}` is the folder of `SKILL.md` (the path Antigravity gave you with the skill, without the filename). All five scripts (`plan.ts`, `worktree.ts`, `merge.ts`, `usage.ts`, `launch.ts`) and `task-guide.md` live there.
   - `$ARGUMENTS` is what the owner typed after `/nen:orchestrate`: `<change> [max workers]`.
   - In every task brief, put the full path to `task-guide.md` on disk so workers and `launch.ts` runs can read it directly.
 - Antigravity doesn't read `allowed-tools` from `SKILL.md`, and its CLI has no per-project permissions. In `accept-edits` mode it asks before running scripts; in `auto` mode it runs them. Don't add rules to the owner's settings to quiet prompts.
@@ -14,7 +14,7 @@ Read this before step 1 when orchestrating in Antigravity's CLI (`agy`). Antigra
 
 In `auto` mode Antigravity's sandbox hides `~/.config` and keeps paths outside the workspace (including the main checkout's `.git` when your session runs in a worktree) read-only ([sandbox](https://antigravity.google/docs/sandbox/)). Run these commands with `BypassSandbox: true` from the start:
 
-- `worktree.ts`, `merge.ts`, `launch.ts`, and `git` commands in a worktree (since a worktree's `.git` file points to `<main>/.git/worktrees/<name>`).
+- `worktree.ts`, `merge.ts`, `launch.ts`, `usage.ts` (reads `~/.gemini/antigravity-cli/brain/`), and `git` commands in a worktree (since a worktree's `.git` file points to `<main>/.git/worktrees/<name>`).
 - Every `openspec` command (reads `~/.config/openspec/`).
 - `agy models` (writes/reads under `~/.gemini/antigravity-cli/` and needs network).
 - `gh` commands (need network and auth).
@@ -84,5 +84,7 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
 ## Finish, verify, archive and pull request body (step 4)
 
 - **OpenSpec verify and archive (steps 4.4 and 4.5).** Antigravity's hardcoded protection boundary can block `read_file` on OpenSpec's globally installed skills under `~/.agents/skills/` (which `~/.gemini/config/skills/` symlinks to). If `read_file` on `openspec-verify-change` or `openspec-archive-change` is denied, don't try to read them via shell commands: run `openspec validate <change>` / `openspec archive <change>` with `BypassSandbox: true`, or ask the owner to invoke `/openspec-verify-change` and `/openspec-archive-change` as slash commands in the session.
-- **Pull request body (step 4.6).** Skip `usage.ts`: it reads Claude Code transcripts and has no Antigravity equivalent in this version.
-- List each task with its tool (`agy` or `claude`) and model (plus effort for Claude tasks). If any task ran through `launch.ts`, run `launch.ts report <change> --root <change worktree>` (with `BypassSandbox: true`) and include its table in the pull request body.
+- **Usage table and pull request body (step 4.6).** Run `bun "<this skill's folder>/usage.ts" --tool agy --session <Conversation ID>` with `BypassSandbox: true` right before opening the pull request, using your own `Conversation ID` from your session context. It sums the tokens of your session, every swarm worker, and every `invoke_subagent` child from Antigravity's transcripts under `~/.gemini/antigravity-cli/brain/`, by run and by model.
+  - On a resume, add the earlier session's conversation ID separated by a comma if you know it, or note in the pull request body that the table leaves the earlier part out.
+  - Put `usage.ts`'s table in the pull request body (or in your final report when there is no pull request). If `usage.ts` exits 2, leave the table out and say why.
+  - List each task with its tool (`agy` or `claude`) and model (plus effort for Claude tasks). If any task ran through `launch.ts`, run `launch.ts report <change> --root <change worktree>` (with `BypassSandbox: true`) and put its table under `usage.ts`'s.

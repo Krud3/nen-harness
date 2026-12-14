@@ -454,6 +454,18 @@ Built on 2026-12-14 in an `agy` session. The owner approved running the probes f
   - Confirming interactive swarm worker approvals (`Alt+J`, `Ctrl+K`, `/agents`) and interactive approval of `merge.ts done --branch` on a `launch.ts` task.
   - After merging the PR: `agy plugin install https://github.com/Krud3/nen-harness` and `claude plugin update nen@nen-harness`.
 
+### Plugin 0.20.0: Antigravity token usage in `usage.ts`
+
+Asked by the owner on 2026-12-14 right after PR #60 merged: Antigravity's `/nen:orchestrate` should report token spend in the pull request body the same way Claude Code does.
+
+- **How it reads Antigravity transcripts:** [skills/orchestrate/usage.ts](../../skills/orchestrate/usage.ts) takes `--tool agy --session <conversation IDs>` (default `--tool claude`, so Claude Code's calls don't change) and `--brain <dir>` (default `~/.gemini/antigravity-cli/brain`).
+  - Reads `<brain>/<id>/.system_generated/logs/transcript_full.jsonl` (falling back to `transcript.jsonl`), summing every `PLANNER_RESPONSE` step's `input_tokens`, `cache_read_tokens` and `output_tokens` (`output_tokens` already includes `thinking_tokens`, verified against `agy -p`'s JSON `usage.total_tokens`).
+  - Follows child conversations recursively: swarm workers from `swarm` (`action: "add"`) `GENERIC` results (`status: "added"`, `conversation_id`, `name`), and subagents from `invoke_subagent` `Role` paired with `Created the following subagent:` (`conversationId`). Ignores `manage_subagents list` output, deduplicates repeated IDs, counts NUL-byte lost lines, and exits 2 with file and line if a `PLANNER_RESPONSE` lacks token fields.
+  - Antigravity transcripts don't report cache writes, so `formatTable` omits the `Cache writes` column when every row has `cacheWrite: null` (leaving Claude Code's table unchanged).
+- **Verified against Trial 1's real transcript** (`ce5e5a53-b9e5-4f9e-bb28-2c9ff714d5f6`): Orchestrator's 28 requests summed to `140,147` input, `1,098,498` cache reads and `14,303` output — matching `agy -p`'s JSON summary to the exact token — plus `task-1-1` (`gemini-4-hydrogen-low`), `task-1-2` (`gemini-4-carbon-medium`), and both attempts of `Review task 1.2` (`gemini-4-carbon-medium`).
+- **In the skill:** [antigravity.md](../../skills/orchestrate/antigravity.md) now instructs Antigravity to run `usage.ts --tool agy --session <Conversation ID>` with `BypassSandbox: true` right before opening the pull request and put its table in the body (with `launch.ts report` underneath if any task went to Claude). `SKILL.md` didn't change, so Claude Code's path wasn't touched.
+- **Tests:** 7 new tests in [scripts/usage.test.ts](../../scripts/usage.test.ts) (19 total in `usage.test.ts`, 525 across `scripts/`). Bumped both manifests to `0.20.0`.
+
 ## Context7 in Antigravity, plugin 0.18.0
 
 Asked by the owner on 2026-12-14: signing in to `agy` brings none of Claude Code's MCP servers, and they wanted Context7 there. Each tool keeps its own. In Claude Code, Context7 is a Claude Code plugin the settings base enables, and Piti, Gmail, Drive, Calendar and Claude Docs are connectors of the claude.ai account, which no other tool can inherit.
