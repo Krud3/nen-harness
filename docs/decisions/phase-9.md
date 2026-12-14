@@ -25,7 +25,7 @@ Read in the docs on 2026-12-13. "Tested" marks what `agy` 1.5.30 showed that day
   - `agy plugin install https://github.com/Krud3/nen-harness/tree/feat/antigravity`, the work branch's URL, cloned the repo over HTTPS and installed `nen` `0.14.0` with its three skills, into a throwaway home. The copy is the whole clone, `.git`, `docs/` and `scripts/` included.
   - `agy plugin validate` on the repo before this phase: "This looks like a Claude Code plugin: `plugin install` converts it, but it doesn't load as is".
 - **Permissions.** Rules are `action(target)`, in `allow`, `ask` and `deny` lists, and deny wins over ask, which wins over allow. `command(...)` matches a command's first words; `read_file(...)` and `write_file(...)` take a path, absolute or relative to the workspace, and cover what the folder holds; `read_url(...)` takes a domain and covers its subdomains; `mcp(...)` takes `server/tool` ([permissions](https://antigravity.google/docs/permissions/)). The targets are paths and prefixes, not globs. For the CLI these lists exist only in the user's settings; per-project permissions are a feature of the App's projects ([settings](https://antigravity.google/docs/settings/)).
-- **Sandbox.** Off by default in the CLI's settings, on in `auto` mode, which is the default mode "where available" from 1.5.7. Inside it there's no network except the domains under `read_url`, and `~/.ssh`, `.env`, `~/.git-credentials` and `~/.config` are blocked ([sandbox](https://antigravity.google/docs/sandbox/)).
+- **Sandbox.** Off by default in the CLI's settings, on in `auto` mode, which is the default mode "where available" from 1.5.7. Seen on in step 3's trial, on WSL, with `--mode auto`. Inside it there's no network except the domains under `read_url`, and `~/.ssh`, `.env`, `~/.git-credentials` and `~/.config` are blocked ([sandbox](https://antigravity.google/docs/sandbox/)).
 - **Hooks.** `hooks.json`, in a plugin, in `.agents/` or in `~/.gemini/config/`. A `PreToolUse` hook gets the tool call as JSON on stdin and can answer `{"decision": "deny"}`. A hook that exits with a code other than 0 is ignored ([hooks](https://antigravity.google/docs/hooks/)).
 - **Project instructions.** Antigravity reads `AGENTS.md` and `GEMINI.md`, from the workspace up to the repository root. The docs read don't mention `CLAUDE.md` or `.claude/` outside the importer. Claude Code reads an `AGENTS.md` when the folder has no `CLAUDE.md`, and a `CLAUDE.md` can import it with `@AGENTS.md` ([memory](https://code.claude.com/docs/en/memory)).
 
@@ -131,7 +131,7 @@ Run on 2026-12-13 with the owner's OK, on their Antigravity quota: 15 prompts wi
 
 ## Steps 3 and 4
 
-Not built. Each needs the `skill-creator` pass that every hatsu change gets, and a trial.
+Step 3 is built, under [Step 3: the kit in both tools](#step-3-the-kit-in-both-tools). Step 4 isn't. Each needs the `skill-creator` pass that every hatsu change gets, and a trial.
 
 - **Decided by the owner on 2026-12-13:**
   - **Instructions.** A repo's `AGENTS.md` holds the content, and its `CLAUDE.md` imports it with `@AGENTS.md` and adds what only Claude Code needs. Antigravity reads the first, Claude Code the second.
@@ -163,3 +163,60 @@ Built on 2026-12-13, from the owner's decision that day. No plugin file changed,
 - **OpenSpec's skills for `agy`,** carried over from what the owner approved for Claude Code in phase 6: when `~/.gemini/config/skills/` has none, apply runs `openspec init --scope global --tools antigravity-cli`. Tried with OpenSpec 2.3.0 in a throwaway home: `antigravity-cli` and `antigravity` both write the skills there.
 - **Other tools.** The owner named Codex and "openspec", read here as OpenCode, as tools that may come later. Nothing is built for them, and `CLAUDE.md` still says not to propose adapters: a new tool is a new name in `TOOLS`, when the owner asks.
 - **Tests.** 468 across `scripts/`. Tried with the real tools and throwaway homes: in a terminal the question took `agy`, saved it and set up Antigravity alone; a second run reused it; and an unknown name was asked again.
+
+## Step 3: the kit in both tools
+
+Built on 2026-12-13, plugin `0.16.0`, on top of the choice of tools.
+
+- **The kit follows the machine's tools,** not the tool that runs it. [skills/kit/kit.ts](../../skills/kit/kit.ts) reads the saved choice through [scripts/tools.ts](../../scripts/tools.ts), or the tools it finds installed when none is saved, and names them in its second line. `scripts/tools.ts` now counts as a plugin file for the version check, since the kit imports it.
+- **Instructions,** as the owner decided: with Antigravity among the tools, `AGENTS.md` holds them and `CLAUDE.md` imports it. Claude Code's docs give this layout, `@AGENTS.md` first and what only Claude Code needs below ([memory](https://code.claude.com/docs/en/memory#agents-md)).
+  - The script writes the importing `CLAUDE.md`, one fixed line, when the repo has none. The skill drafts `AGENTS.md` with the owner, from the template, now `instructions.template.md`.
+  - An existing `CLAUDE.md` is never moved. The script reports `git mv CLAUDE.md AGENTS.md`, which keeps the file's history, and the skill makes the move with the owner's OK and runs the script again for the import.
+  - A `CLAUDE.md` next to an `AGENTS.md` it doesn't import is reported, since Claude Code then reads only `CLAUDE.md` (the same page's table).
+  - The line on installing a project's plugin belongs to `CLAUDE.md`, below the import.
+- **Rules,** as carried over: they stay in `.claude/rules/`, and `.agents/rules.json` lists that folder.
+  - The script adds the manifest only when the repo has `.claude/rules/` or the run writes a rule there, and keeps the manifest's other entries.
+  - A rule it writes carries `trigger: glob` and `globs` next to `paths`. `globs` is one string of patterns separated by commas ([rules](https://antigravity.google/docs/rules/)), and the docs don't say whether a pattern may hold braces, so the script writes each one out: `src/**/*.{ts,tsx}` becomes `src/**/*.ts, src/**/*.tsx`.
+  - It reports each rule in `.claude/rules/` with no `trigger`, which Antigravity drops without a message, and the skill adds it with the owner.
+- **OpenSpec's init** is named with the machine's tools, `--tools claude,antigravity-cli` for both.
+- **One `SKILL.md`,** as the owner decided, with [claude-code.md](../../skills/kit/claude-code.md) and [antigravity.md](../../skills/kit/antigravity.md) for what differs. The skill reads its tool's notes before step 1.
+  - The commands keep `${CLAUDE_SKILL_DIR}` and `$ARGUMENTS`: Claude Code fills them in only in `SKILL.md` and in `allowed-tools`, which is what lets the script run without a prompt ([skills](https://code.claude.com/docs/en/skills#available-string-substitutions)). Antigravity fills in neither, and hands the model the path of the skill's file with its text, seen in the trial's transcripts, so its notes say to put the folder in.
+  - Claude Code's notes hold the sandbox's three cases. Antigravity's hold the approvals it asks for, and that `/nen:orchestrate` isn't ported yet.
+  - The kit's placeholder in `antigravity/skills/` is gone, so Antigravity loads `skills/kit/SKILL.md`. `agy plugin validate` passes with three warnings, none on the kit.
+- **Taken without the owner, for review:**
+  - With Antigravity alone among the tools, the script leaves out Claude Code's files, `.claude/settings.json`, `.worktreeinclude` and `CLAUDE.md`, as `apply.ts` does on the machine. The owner's machine uses both tools, so this path ran only in tests.
+  - With Claude Code alone, a repo that already has an `AGENTS.md` and no `CLAUDE.md` also gets the import. Claude Code reads a lone `AGENTS.md` from 2.1.277, but some sessions can't, and the docs give the import for those (the same page).
+  - The description names `AGENTS.md` and the rules, which the kit now writes.
+
+### Step 3's trial
+
+On 2026-12-13, with every expected result written before its run. The plugin came from the work branch: through `--plugin-dir` in Claude Code, and as a copy in the trial repo's `.agents/plugins/`, renamed `nentrial`, in Antigravity. Both repos were throwaway ones in the session's scratch folder, and the machine had no choice of tools saved, so the kit wrote for both.
+
+- **Trigger evals** on the new description, with `skill-creator`'s `run_eval`, `--num-workers 1`, 2 runs per query, on `claude-opus-5-5`, from a folder whose project settings turn off the installed `nen`: 20 of 20. The ten that should pick the kit did, a request in Spanish and one that names Antigravity among them. The ten near-misses didn't: a failing `check.yml`, a line for `CLAUDE.md`, a gitleaks allowlist, a new machine, an OpenSpec proposal, applying a change, a README, ESLint, a new Next.js app and a deploy workflow.
+- **Claude Code,** an existing repo with a `CLAUDE.md` and one rule with `paths`: 10 of 11, in under 5 minutes for $2.39.
+  - It read its notes first, moved `CLAUDE.md` with `git mv`, got the import from the script, gave the rule its `trigger` and `globs`, filled in `check.sh` and `check.yml`, ran `openspec init --tools claude,antigravity-cli --scope project`, and ended on a dry run with nothing to add.
+  - The miss: it gave no report of the dry run before writing, since every answer came in advance.
+  - It found two things, both fixed in the skill. `openspec init` on the project scope also fails inside Claude Code's sandbox, which protects `.claude/skills/`. And the move committed together with the new `CLAUDE.md` isn't a rename to git any more: the run split it into two commits on its own, and the skill now says to commit the move first.
+- **Antigravity,** a new repo with a frontend and no instructions, on Gemini 4 Carbon (Medium): 9 of 10.
+  - It read its notes first, ran the script from the skill's real folder, wrote with `--frontend`, drafted `AGENTS.md` from the template next to the script's `CLAUDE.md`, wrote the raw color test, ran OpenSpec's init with both tools, committed by explicit path, changed nothing in the owner's settings and ran no `claude` command.
+  - In a new session in the finished repo, Antigravity had `AGENTS.md` among its instructions. The half that failed is the glob rule, below.
+- **Antigravity's sandbox,** found in that run. In `auto` mode the commands ran inside it, where `~/.config` and whatever isn't mounted are hidden and the repo's `.git` was read-only ([sandbox](https://antigravity.google/docs/sandbox/)). So:
+  - `openspec init` didn't see the owner's profile, in `~/.config/openspec/`, and installed the default profile's 7 skills, without verify.
+  - The script said the schema wasn't built, and couldn't set `core.hooksPath`.
+  - Antigravity's notes now say to run the script, every `openspec` command and git's writes with `BypassSandbox` from the start. A second short run did both, and the repo got the owner's 10 skills.
+  - A saved choice of tools, in `~/.config/nen/`, is hidden the same way.
+- **The script's own fault,** found in the same run and fixed: after it wrote the import, it took that `CLAUDE.md` for the instructions and said to move it. It now says `AGENTS.md` is still to draft.
+- **A glob rule never reached the model.** Six marker rules in a copy of the finished repo, one prompt and three more turns with `agy -p` 1.5.30:
+  - `always_on` rules loaded from `.agents/rules/` and from `.claude/rules/` through the manifest, so the manifest's relative path works.
+  - A `model_decision` rule in `.claude/rules/` was listed by its path and description.
+  - No `trigger: glob` rule arrived, from either folder, with the patterns written out or with braces: not when the model read a matching file, not when it edited it, not on a later turn, and not when the prompt named the file with `@`.
+  - Not tried: an interactive session, where the docs' "interacts with files" may behave differently ([rules](https://antigravity.google/docs/rules/)).
+- **Cost.** The Antigravity runs took 9 points of the weekly Gemini quota, from 94% to 85% left.
+
+### Open after step 3, waiting on the owner
+
+- **The trigger of a project rule in Antigravity.** The kit writes `trigger: glob`, as carried over, and in `agy -p` such a rule does nothing today. The options:
+  - `trigger: model_decision`, with a `description` that names the files, such as "Apply when reading or changing the frontend's files, `src/**/*.{ts,tsx}`". The model sees the description from the start and reads the rule when it fits. Seen working. Recommended.
+  - `trigger: always_on`. Always in context, out of the 20,000 tokens the always-on rules share.
+  - Leave `glob` and try it in an interactive session first.
+- **Reading the owner's config inside Antigravity's sandbox.** Allow rules for `read_file` on `~/.config/nen`, `~/.config/openspec` and `~/.local/share/openspec` in [user/antigravity/settings.json](../../user/antigravity/settings.json) would mount them read-only in the sandbox, so the script and OpenSpec's read commands work inside it ([sandbox](https://antigravity.google/docs/sandbox/)). Not added: a change to the permissions base is the owner's. Until then the notes' `BypassSandbox` covers it.

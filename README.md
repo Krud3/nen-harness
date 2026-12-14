@@ -115,7 +115,7 @@ bun scripts/apply.ts --dry-run   # from the clone: the same command sets up both
 bun scripts/apply.ts
 ```
 
-- **The plugin** carries `/nen:humanizador` there. `/nen:kit` and `/nen:orchestrate` are written for Claude Code and aren't ported yet: in Antigravity each is a placeholder that says so, in [antigravity/skills/](antigravity/skills/).
+- **The plugin** carries `/nen:humanizador` there and, from `0.16.0`, `/nen:kit`, in [Per-repo kit](#per-repo-kit). `/nen:orchestrate` is written for Claude Code and isn't ported yet: in Antigravity it's a placeholder that says so, in [antigravity/skills/](antigravity/skills/).
 - **Its hook,** from `0.15.0`: [antigravity/hooks/secrets-guard.ts](antigravity/hooks/secrets-guard.ts) runs before Antigravity reads a file or runs a shell command. It denies reading a `.env` file, and any shell command that names one or names a path your `read_file` deny rules cover, such as `~/.ssh`. For shell commands it matches the command's text, so it's a guard against slips and not a wall: a command that reaches the file without naming it gets past.
 - **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind.
 - **What `apply.ts` adds for Antigravity,** when `agy` is among the machine's tools:
@@ -144,7 +144,7 @@ Ubuntu's default `~/.profile` adds `~/.local/bin` to `PATH` once the folder exis
 
 ## Per-repo kit
 
-In a repo, type `/nen:kit`. Claude runs the kit's dry run, asks what needs judgment, writes with your OK, and fills in the rest with you. The script also runs on its own, from the plugin's folder or a clone:
+In a repo, type `/nen:kit`, in Claude Code or, from plugin `0.16.0`, in Antigravity. The agent runs the kit's dry run, asks what needs judgment, writes with your OK, and fills in the rest with you. The script also runs on its own, from the plugin's folder or a clone:
 
 ```bash
 bun skills/kit/kit.ts [repo]           # show what the repo is missing; writes nothing
@@ -152,16 +152,23 @@ bun skills/kit/kit.ts --write [repo]   # add it
 bun skills/kit/kit.ts --write --frontend "src/**/*.{ts,tsx}" --docker --dev --plugin vercel@claude-plugins-official [repo]
 ```
 
+- **The tools.** The kit writes the files of the tools the machine uses, the choice `apply.ts --tools` saved, or the tools it finds installed when none is saved. Its second line names them. Which tool runs the kit doesn't matter. With Antigravity among them:
+  - `AGENTS.md` holds the repo's instructions, and `CLAUDE.md` imports it with `@AGENTS.md`, with what only Claude Code needs below. Antigravity reads `AGENTS.md` ([rules](https://antigravity.google/docs/rules/)), and Claude Code reads a `CLAUDE.md` that imports it ([memory](https://code.claude.com/docs/en/memory#agents-md)). The kit writes the importing `CLAUDE.md` when the repo has none. It never moves an existing `CLAUDE.md`: it reports `git mv CLAUDE.md AGENTS.md`, and the skill makes the move with your OK.
+  - `.agents/rules.json` lists `.claude/rules/`, so both tools load the same rule files. In a project's manifest a path is relative to the folder that holds `.agents/` ([customization discovery](https://antigravity.google/docs/customization-discovery/)).
+  - Each rule the kit writes carries `trigger: glob` and `globs` next to Claude Code's `paths`. `globs` is one string of patterns separated by commas ([rules](https://antigravity.google/docs/rules/)), so a pattern with braces is written out: `src/**/*.{ts,tsx}` becomes `src/**/*.ts, src/**/*.tsx`. The kit reports a rule with no `trigger`, which Antigravity would drop. In the trial of `0.16.0`, a glob rule never reached the model in `agy -p` 1.5.30, while `always_on` and `model_decision` rules did: which trigger the kit writes is open, in [phase 9's decisions](docs/decisions/phase-9.md#open-after-step-3-waiting-on-the-owner).
+  - Nothing allows `scripts/check.sh` or the dev scripts there: Antigravity's CLI has no permissions per project, so it asks.
+  - In `auto` mode Antigravity's sandbox hides `~/.config`, where the choice of tools and OpenSpec's profile are, and keeps `.git` read-only ([sandbox](https://antigravity.google/docs/sandbox/)). So in Antigravity the skill runs the kit's script, `openspec` and git's writes outside it.
+  - With Antigravity alone, the kit leaves out Claude Code's files: `.claude/settings.json`, `.worktreeinclude` and `CLAUDE.md`.
 - **The stack variants** are flags, chosen with the skill's stack question. Pass the same ones to a later dry run.
   - `--frontend <glob>`, once per glob: `.claude/rules/frontend.md`, scoped to those files, with the semantic tokens rule and the mockup checklist. The skill writes the raw color test for the project's runner from `skills/kit/templates/no-raw-colors.template.ts`.
   - `--frontend-architecture fsd|framework|other`, with `--frontend`: `.claude/rules/architecture-frontend.md`, scoped to the same files. `fsd` writes the rule from `skills/kit/templates/architecture-fsd.md`, and the skill writes the architecture test from `skills/kit/templates/architecture-fsd.template.ts`. A frontend you move to FSD takes `--frontend` alone: the skill plans the move as an OpenSpec change. See **Frontend architecture** in [phase 5's decisions](docs/decisions/phase-5.md).
   - `--backend <glob>`, once per glob, with `--backend-architecture hexagonal|framework|other`: `.claude/rules/architecture-backend.md`, scoped to those files. `hexagonal` writes the rule from `skills/kit/templates/architecture-hexagonal.md`, and the skill writes the architecture test from `skills/kit/templates/architecture-hexagonal.template.ts`. A backend you move to hexagonal takes neither flag: the skill plans the move as an OpenSpec change. See **Backend architecture** in [phase 5's decisions](docs/decisions/phase-5.md).
   - On either side, `framework` and `other` write a stub the skill fills in with you, and both architecture tests read imports with one module, `skills/kit/templates/architecture-imports.template.ts`, installed as `tests/architecture/imports.ts`.
-  - `--docker`: allows `docker compose`, and runs `docker` and `scripts/check.sh` outside the sandbox.
+  - `--docker`: in Claude Code, allows `docker compose`, and runs `docker` and `scripts/check.sh` outside the sandbox.
   - `--dev`: `scripts/dev/up.sh`, `test.sh` and `clean.sh`, with the frame they share: the repo root, a check that Docker responds, `up.sh` refusing a worktree, `test.sh` naming a test database per checkout and taking the lock for the full suite. The skill fills in the stack's commands. The three are allowed and run outside the sandbox.
-  - `--plugin <id>`, once per plugin: turns it on in `enabledPlugins`.
+  - `--plugin <id>`, once per plugin: turns a Claude Code plugin on in `enabledPlugins`.
 - **What it adds when missing:** the `.gitignore` lines, a `.worktreeinclude` for ignored `.env` files, an allow rule for `scripts/check.sh` in `.claude/settings.json`, `scripts/check.sh` with the machine-wide lock, `.github/workflows/check.yml`, and `.githooks/pre-commit` with gitleaks, with `core.hooksPath` pointing at it.
-- **What it reports:** a missing or old OpenSpec, a missing gitleaks, a missing `CLAUDE.md` or decision log, a repo that ignores all of `.claude/`, and anything it won't touch, such as an existing hook. The skill takes those up with you.
+- **What it reports:** a missing or old OpenSpec, a missing gitleaks, a missing instructions file or decision log, a repo that ignores all of `.claude/`, and anything it won't touch, such as an existing hook. The skill takes those up with you.
 - **Leftovers from OpenSpec before 1.0**, such as `.claude/commands/openspec/` or an OpenSpec block in `CLAUDE.md`, are reported too: `openspec init` removes them without asking when it runs with `--tools` or outside a terminal, edits inside the blocks included ([setup](https://github.com/fission-ai/openspec/blob/main/docs-lab/start/setup.md)). The skill shows them to you and runs init only with your OK.
 - **It never overwrites:** `.claude/settings.json` is merged like the global settings, and every other file is created only when it's missing.
 - **Project allow rules need trust.** Claude Code applies the `permissions.allow` rules in a project's `.claude/settings.json` only after you accept the folder's trust dialog, and never in a `claude -p` run in a folder that was never trusted. `deny` rules and `sandbox.excludedCommands` apply either way ([permissions](https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder)). In a worktree, the trust is the main checkout's, so a session started in `.claude/worktrees/` of a trusted repo gets its allow rules ([workspace trust](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)).
@@ -193,10 +200,10 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 - [user/rules/](user/rules/): the global rules, one file per theme.
 - [user/settings.json](user/settings.json): the settings base that `scripts/apply.ts` merges into each machine's `settings.json`.
 - [user/antigravity/settings.json](user/antigravity/settings.json): the permissions base it merges into Antigravity's CLI settings.
-- [skills/kit/](skills/kit/): the `/nen:kit` hatsu, its script and its templates.
+- [skills/kit/](skills/kit/): the `/nen:kit` hatsu, its script, its templates and its notes for each tool.
 - [skills/humanizador/](skills/humanizador/): the `/nen:humanizador` hatsu and the license notice of the skill it adapts.
 - [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its four scripts, with the [task reviewer](agents/claude/task-reviewer.md) and the [doc writer](agents/claude/doc-writer.md) it launches. Claude Code's agents live in `agents/claude/`, which Antigravity doesn't scan.
-- [antigravity/skills/](antigravity/skills/): the placeholders Antigravity loads in place of the hatsus not ported to it yet.
+- [antigravity/skills/](antigravity/skills/): the placeholder Antigravity loads in place of `/nen:orchestrate`, which isn't ported to it yet.
 - [hooks.json](hooks.json) and [antigravity/hooks/](antigravity/hooks/): the plugin's hook for Antigravity.
 - [docs/decisions/](docs/decisions/): what each phase settled and why, one file per phase.
 - [docs/config-map.md](docs/config-map.md): where Claude Code and Antigravity keep their configuration on Linux.

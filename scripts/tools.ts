@@ -46,3 +46,8 @@ export function saveChoice(file: string, tools: Tool[]): void {
 export function defaultTools(env: ToolsEnv): Tool[] {
   return TOOLS.filter((tool) => tool === "claude" || Bun.which(tool, { PATH: env.PATH ?? "" }) !== null);
 }
+
+export function machineChoice(env: ToolsEnv, home: string): { tools: Tool[]; saved: boolean } {
+  const saved = readChoice(choiceFile(env, home));
+  return Array.isArray(saved) ? { tools: saved, saved: true } : { tools: defaultTools(env), saved: false };
+}

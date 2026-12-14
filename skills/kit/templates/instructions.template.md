@@ -16,7 +16,7 @@ scripts/check.sh   # what CI runs: lint, typecheck, build and the full test suit
 
 <With local services: whether test runs from different worktrees can run side by side.>
 
-After a fresh clone, run `git config core.hooksPath .githooks` once, so the gitleaks pre-commit hook runs. <With plugins the project turns on: and `claude plugin install <plugin> --scope project` for each one the machine doesn't have.>
+After a fresh clone, run `git config core.hooksPath .githooks` once, so the gitleaks pre-commit hook runs. <With Claude Code plugins the project turns on: and `claude plugin install <plugin> --scope project` for each one the machine doesn't have. In a repo whose instructions are in `AGENTS.md`, this sentence goes in `CLAUDE.md`, below the import.>
 
 ## How work is done
 

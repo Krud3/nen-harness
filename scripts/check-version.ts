@@ -25,7 +25,7 @@ export const PLUGIN_FOLDERS = [
   "rules",
 ];
 export const PLUGIN_FILES = [".mcp.json", ".lsp.json", "hooks.json", "mcp_config.json"];
-export const SHARED_FILES = ["scripts/settings-merge.ts"];
+export const SHARED_FILES = ["scripts/settings-merge.ts", "scripts/tools.ts"];
 
 export type CheckInput = {
   changed: string[];
