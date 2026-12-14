@@ -33,36 +33,49 @@ import {
 } from "./settings-merge.ts";
 import { antigravityInventory, checkAntigravity, checkMachine, homeRelative, inventory } from "./machine.ts";
 import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
+import { choiceFile, defaultTools, parseTools, readChoice, saveChoice, TOOL_NAMES, TOOLS, type Tool } from "./tools.ts";
 
-const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run]
+const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--tools <list>]
 
   apply      Check the tools the harness needs and print the command for
-             each one missing. Link the harness rules as <config>/rules/nen,
-             merge user/settings.json into <config>/settings.json, build each
-             OpenSpec schema in user/openspec/schemas, and each combination
-             of a schema and layers that user/openspec/combinations.yaml
-             lists, into <data>/openspec/schemas, from the installed
-             OpenSpec's own schema, install OpenSpec's skills for Claude Code
-             when they're missing, and create <cache>/nen/heavy.lock. Then
-             report it, with what the machine has of its own (the default).
-             Where Antigravity's CLI, agy, is installed, also list the
-             harness rules in ~/.gemini/config/rules.json, merge
+             each one missing, then set the harness up for the tools this
+             machine uses and report it, with what the machine has of its
+             own (the default).
+             For both tools: build each OpenSpec schema in
+             user/openspec/schemas, and each combination of a schema and
+             layers that user/openspec/combinations.yaml lists, into
+             <data>/openspec/schemas, from the installed OpenSpec's own
+             schema, and create <cache>/nen/heavy.lock.
+             For Claude Code: link the harness rules as <config>/rules/nen,
+             merge user/settings.json into <config>/settings.json, and
+             install OpenSpec's skills when they're missing.
+             For Antigravity's CLI, agy: list the harness rules in
+             ~/.gemini/config/rules.json, merge
              user/antigravity/settings.json into
-             ~/.gemini/antigravity-cli/settings.json, and say whether
-             Antigravity has the nen plugin.
+             ~/.gemini/antigravity-cli/settings.json, install OpenSpec's
+             skills when they're missing, and say whether Antigravity has
+             the nen plugin.
   prune      Do what apply does, then take every rule that isn't in the base
-             out of permissions.allow, ask and deny, in Claude Code's
-             settings and in Antigravity's. Only the backup brings them back.
-  remove     Delete that link, only if it points to this repo, take out the
-             settings apply added, only where they still hold its value, and
-             delete the schemas apply built, unless they changed since.
-             The same for what apply added to Antigravity's two files.
-             OpenSpec's skills and the lock stay.
+             out of permissions.allow, ask and deny, in the settings of each
+             tool this machine uses. Only the backup brings them back.
+  remove     For every tool: delete the rules link, only if it points to
+             this repo, take out what apply added to the settings and to
+             Antigravity's rules manifest, only where it still holds apply's
+             value, and delete the schemas apply built, unless they changed
+             since, and the saved choice of tools. OpenSpec's skills and the
+             lock stay.
   --dry-run  Print what would happen and change nothing.
+  --tools    The tools this machine uses, separated by commas: claude, agy.
+             The choice is saved in <config home>/nen/tools.json, and later
+             runs reuse it. A tool left out of a new choice loses what apply
+             added for it. With no choice saved, a run in a terminal asks,
+             and any other run sets up Claude Code, and Antigravity's CLI
+             where agy is installed, without saving.
 
 <config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.
 <data> is $XDG_DATA_HOME when it is set, otherwise ~/.local/share.
 <cache> is $XDG_CACHE_HOME when it is set, otherwise ~/.cache.
+<config home> is $XDG_CONFIG_HOME when it is set, otherwise ~/.config.
 Run it from your own terminal: inside Claude Code's sandbox the SSH key is
 hidden and the network is filtered, so the GitHub and Context7 checks fail.
 Run apply again after upgrading OpenSpec, to rebuild the schemas from it.`;
@@ -71,7 +84,9 @@ const RECORD_FILE = "nen-harness.applied.json";
 const BACKUP_SUFFIX = ".nen-backup";
 
 type Mode = "apply" | "prune" | "remove";
-type Args = { mode: Mode; dryRun: boolean } | "help" | null;
+type Parsed = { mode: Mode; dryRun: boolean; tools?: Tool[] };
+type Args = Parsed | "help" | { problem: string } | null;
+type Choice = { tools: Tool[]; chosen: boolean; save: boolean; note: string };
 
 type LinkState =
   | { kind: "absent" }
@@ -83,13 +98,22 @@ type LinkState =
 function parseArgs(argv: string[]): Args {
   let mode: Mode | undefined;
   let dryRun = false;
-  for (const arg of argv) {
+  let tools: Tool[] | undefined;
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index]!;
     if (arg === "--help" || arg === "-h") return "help";
     if (arg === "--dry-run") dryRun = true;
-    else if ((arg === "apply" || arg === "prune" || arg === "remove") && mode === undefined) mode = arg;
+    else if (arg === "--tools" || arg.startsWith("--tools=")) {
+      const parsed = parseTools((arg === "--tools" ? argv[++index] : arg.slice("--tools=".length)) ?? "");
+      if (typeof parsed === "string") return { problem: `--tools: ${parsed}` };
+      tools = parsed;
+    } else if ((arg === "apply" || arg === "prune" || arg === "remove") && mode === undefined) mode = arg;
     else return null;
   }
-  return { mode: mode ?? "apply", dryRun };
+  if (mode === "remove" && tools !== undefined) {
+    return { problem: "remove takes no --tools: it removes what apply added for every tool. To drop one tool, run apply with --tools and the tools you keep." };
+  }
+  return { mode: mode ?? "apply", dryRun, tools };
 }
 
 function configDir(): string {
@@ -358,11 +382,9 @@ const antigravityFiles = (gemini: string) => ({
   settingsRecord: join(gemini, "antigravity-cli", RECORD_FILE),
 });
 
-function antigravityFolder(mode: Mode): string | undefined {
-  const gemini = join(homedir(), ".gemini");
-  if (Bun.which("agy") !== null) return gemini;
+function antigravityApplied(gemini: string): boolean {
   const files = antigravityFiles(gemini);
-  return mode === "remove" && (existsSync(files.rulesRecord) || existsSync(files.settingsRecord)) ? gemini : undefined;
+  return existsSync(files.rulesRecord) || existsSync(files.settingsRecord);
 }
 
 function antigravityPluginVersion(repo: string): string | undefined {
@@ -449,7 +471,8 @@ function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report)
   }
 }
 
-const OPENSPEC_INIT = ["init", "--scope", "global", "--tools", "claude", "--no-animation"];
+type SkillsTarget = { dir: string; tool: string };
+
 const CORE_WORKFLOWS = ["propose", "explore", "apply", "update", "sync", "archive"];
 const HATSU_WORKFLOWS = ["verify", "archive"];
 
@@ -478,38 +501,41 @@ function checkProfile(openspec: string, where: string, report: Report): void {
   );
 }
 
-function openSpecSkills(mode: Mode, dryRun: boolean, config: string, openspecReady: boolean, report: Report): void {
-  const skillsDir = join(config, "skills");
-  const where = tilde(skillsDir);
-  const found = existsSync(skillsDir) ? readdirSync(skillsDir).filter((name) => name.startsWith("openspec")) : [];
-  if (mode === "remove") {
-    if (found.length > 0) report.kept.push(`${where}: ${found.length} of OpenSpec's skills, which projects that use OpenSpec still need`);
-    return;
-  }
-  if (found.length > 0) report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
+function openSpecSkills(mode: Mode, dryRun: boolean, targets: SkillsTarget[], openspecReady: boolean, report: Report): void {
   const openspec = Bun.which("openspec");
-  if (openspec === null || !openspecReady) {
-    if (found.length === 0) {
-      report.todo.push(
-        openspec === null
-          ? `${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`
-          : `${where}: OpenSpec's skills need OpenSpec 2.1 or later. Run this again once it's updated.`,
-      );
+  let profileChecked = false;
+  for (const { dir, tool } of targets) {
+    const where = tilde(dir);
+    const found = existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("openspec")) : [];
+    if (mode === "remove") {
+      if (found.length > 0) report.kept.push(`${where}: ${found.length} of OpenSpec's skills, which projects that use OpenSpec still need`);
+      continue;
     }
-    return;
+    if (found.length > 0) report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
+    if (openspec === null || !openspecReady) {
+      if (found.length === 0) {
+        report.todo.push(
+          openspec === null
+            ? `${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`
+            : `${where}: OpenSpec's skills need OpenSpec 2.1 or later. Run this again once it's updated.`,
+        );
+      }
+      continue;
+    }
+    if (found.length === 0 && (dryRun || runOpenSpecInit(openspec, tool))) {
+      report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools ${tool}`);
+    }
+    if (!profileChecked) checkProfile(openspec, where, report);
+    profileChecked = true;
   }
-  if (found.length === 0 && (dryRun || runOpenSpecInit(openspec))) {
-    report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools claude`);
-  }
-  checkProfile(openspec, where, report);
 }
 
-function runOpenSpecInit(openspec: string): boolean {
+function runOpenSpecInit(openspec: string, tool: string): boolean {
   const folder = mkdtempSync(join(tmpdir(), "nen-openspec-"));
   try {
-    const result = Bun.spawnSync([openspec, ...OPENSPEC_INIT, folder], { cwd: folder, stdin: "ignore" });
+    const result = Bun.spawnSync([openspec, "init", "--scope", "global", "--tools", tool, "--no-animation", folder], { cwd: folder, stdin: "ignore" });
     if (result.exitCode === 0) return true;
-    stop(`openspec init --scope global --tools claude failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
+    stop(`openspec init --scope global --tools ${tool} failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
     return false;
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -551,45 +577,114 @@ function nenNames(repo: string): { skills: string[]; agents: string[] } {
   };
 }
 
+function askTools(found: Tool[]): Tool[] | null {
+  for (;;) {
+    const answer = prompt(`Which tools does this machine use? (${TOOLS.join(", ")})`, found.join(","));
+    if (answer === null) return null;
+    const parsed = parseTools(answer);
+    if (typeof parsed !== "string") return parsed;
+    console.log(parsed);
+  }
+}
+
+function chooseTools(args: Parsed, file: string): Choice | null {
+  const where = tilde(file);
+  if (args.tools) return { tools: args.tools, chosen: true, save: !args.dryRun, note: args.dryRun ? "from --tools" : `from --tools, saved in ${where}` };
+  const saved = readChoice(file);
+  if (typeof saved === "string") {
+    stop(`${saved} Fix it, delete it, or pass --tools.`);
+    return null;
+  }
+  if (saved) return { tools: saved, chosen: true, save: false, note: `saved in ${where}` };
+  const found = defaultTools(process.env);
+  if (!args.dryRun && process.stdin.isTTY && process.stdout.isTTY) {
+    const asked = askTools(found);
+    if (asked === null) {
+      stop("no tools chosen.");
+      return null;
+    }
+    return { tools: asked, chosen: true, save: true, note: `saved in ${where}` };
+  }
+  return { tools: found, chosen: false, save: false, note: `found on this machine. Choose with --tools ${TOOLS.join(",")}` };
+}
+
+function dropped(report: Report, remove: (scratch: Report) => void): void {
+  const scratch = emptyReport();
+  remove(scratch);
+  report.remove.push(...scratch.remove);
+  report.kept.push(...scratch.kept);
+}
+
+function removeChoice(file: string, dryRun: boolean, report: Report): void {
+  if (!existsSync(file)) return;
+  if (!dryRun) unlinkSync(file);
+  report.remove.push(tilde(file));
+}
+
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args === "help") {
     console.log(USAGE);
     return;
   }
-  if (args === null) {
-    console.error(USAGE);
+  if (args === null || "problem" in args) {
+    console.error(args === null ? USAGE : `Stopped: ${args.problem}`);
     process.exitCode = 2;
     return;
   }
 
   const repo = resolve(import.meta.dir, "..");
   const config = configDir();
+  const gemini = join(homedir(), ".gemini");
   const report = emptyReport();
-  const gemini = antigravityFolder(args.mode);
-  console.log(`Config folder: ${tilde(config)}${args.dryRun ? " (dry run, nothing changes)" : ""}`);
-  if (gemini) console.log(`Antigravity's folder: ${tilde(gemini)}`);
-  const tools = args.mode === "remove" ? undefined : checkMachine(process.env);
-  const antigravityTools = gemini && args.mode !== "remove" ? checkAntigravity(process.env, antigravityPluginVersion(repo)) : undefined;
+  const file = choiceFile(process.env, homedir());
+  const removing = args.mode === "remove";
+  const choice = removing ? undefined : chooseTools(args, file);
+  if (choice === null) return;
+  const applied = antigravityApplied(gemini);
+  const claudeOn = choice ? choice.tools.includes("claude") : true;
+  const agyOn = choice ? choice.tools.includes("agy") : applied || Bun.which("agy") !== null;
+
+  const folders = [...(claudeOn ? [`Config folder: ${tilde(config)}`] : []), ...(agyOn ? [`Antigravity's folder: ${tilde(gemini)}`] : [])];
+  folders.forEach((line, index) => console.log(index === 0 && args.dryRun ? `${line} (dry run, nothing changes)` : line));
+  if (choice) console.log(`Tools: ${choice.tools.map((tool) => TOOL_NAMES[tool]).join(" and ")}, ${choice.note}`);
+
+  const tools = removing ? undefined : checkMachine(process.env, { claude: claudeOn });
+  const antigravityTools = agyOn && !removing ? checkAntigravity(process.env, antigravityPluginVersion(repo)) : undefined;
   for (const found of [tools, antigravityTools]) {
     if (found === undefined) continue;
     report.present.push(...found.present);
     report.todo.push(...found.todo);
   }
-  if (!linkRules(args.mode, args.dryRun, repo, config, report)) {
-    printReport(report, args.dryRun);
-    return;
+  let merged: Merged = { notes: [] };
+  if (claudeOn) {
+    if (!linkRules(args.mode, args.dryRun, repo, config, report)) {
+      printReport(report, args.dryRun);
+      return;
+    }
+    merged = mergeSettings(args.mode, args.dryRun, repo, config, report);
+  } else if (choice?.chosen) {
+    dropped(report, (scratch) => {
+      if (linkRules("remove", args.dryRun, repo, config, scratch)) mergeSettings("remove", args.dryRun, repo, config, scratch);
+    });
   }
-  const merged = mergeSettings(args.mode, args.dryRun, repo, config, report);
   buildSchemas(args.mode, args.dryRun, repo, report);
-  openSpecSkills(args.mode, args.dryRun, config, tools?.openspecReady ?? false, report);
+  const skills: SkillsTarget[] = [
+    ...(claudeOn ? [{ dir: join(config, "skills"), tool: "claude" }] : []),
+    ...(agyOn ? [{ dir: join(gemini, "config", "skills"), tool: "antigravity-cli" }] : []),
+  ];
+  openSpecSkills(args.mode, args.dryRun, skills, tools?.openspecReady ?? false, report);
   heavyLock(args.mode, args.dryRun, report);
-  if (tools && merged.base && merged.settings) {
+  if (claudeOn && tools && merged.base && merged.settings) {
     const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo) };
     report.kept.push(...inventory(setup, process.env, tools.servers));
   }
-  const antigravityNotes = gemini ? antigravity(args.mode, args.dryRun, repo, gemini, report) : [];
+  let antigravityNotes: string[] = [];
+  if (agyOn) antigravityNotes = antigravity(args.mode, args.dryRun, repo, gemini, report);
+  else if (choice?.chosen && applied) dropped(report, (scratch) => void antigravity("remove", args.dryRun, repo, gemini, scratch));
   if (antigravityTools) report.kept.push(...antigravityTools.kept);
+  if (removing) removeChoice(file, args.dryRun, report);
+  else if (choice?.save && !process.exitCode) saveChoice(file, choice.tools);
   printReport(report, args.dryRun);
   for (const note of [...merged.notes, ...antigravityNotes]) console.log(`\n${note}`);
 }

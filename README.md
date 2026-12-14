@@ -62,7 +62,10 @@ bun scripts/apply.ts --dry-run   # check the machine and show what would change
 bun scripts/apply.ts             # write it, then report what it did
 bun scripts/apply.ts prune       # apply, then drop every permission rule not in the base
 bun scripts/apply.ts remove      # take out the link, the settings and the schemas apply added
+bun scripts/apply.ts --tools claude,agy   # choose the tools this machine uses
 ```
+
+- **The tools.** The harness serves Claude Code, `claude`, and Antigravity's CLI, `agy`, and a machine can use one or both. The first run in a terminal asks which, and offers what it finds installed. The answer is saved in `~/.config/nen/tools.json`, and later runs reuse it. `--tools` sets it without the question. A tool left out of a new choice loses what apply added for it. A run that can't ask, such as one an agent starts, sets up Claude Code, and Antigravity where `agy` is installed, and saves nothing.
 
 The report comes in the groups `/nen:kit` uses: **Would add** and **Would change**, or **Added** and **Changed** after a run; **Already in place**; **For you to do**, each with the command to run; and **On this machine (kept)**, what the machine has of its own, with a `!` on what clashes with the harness. On WSL on 2026-12-11, a dry run took 6 seconds:
 
@@ -115,9 +118,10 @@ bun scripts/apply.ts
 - **The plugin** carries `/nen:humanizador` there. `/nen:kit` and `/nen:orchestrate` are written for Claude Code and aren't ported yet: in Antigravity each is a placeholder that says so, in [antigravity/skills/](antigravity/skills/).
 - **Its hook,** from `0.15.0`: [antigravity/hooks/secrets-guard.ts](antigravity/hooks/secrets-guard.ts) runs before Antigravity reads a file or runs a shell command. It denies reading a `.env` file, and any shell command that names one or names a path your `read_file` deny rules cover, such as `~/.ssh`. For shell commands it matches the command's text, so it's a guard against slips and not a wall: a command that reaches the file without naming it gets past.
 - **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind.
-- **What `apply.ts` adds for Antigravity,** only where `agy` is installed:
+- **What `apply.ts` adds for Antigravity,** when `agy` is among the machine's tools:
   - One entry in `~/.gemini/config/rules.json`, the path of `user/rules` in the clone, so the global rules load in every Antigravity session and a `git pull` updates them. A discovery manifest lists rules kept outside the standard folders ([customization discovery](https://antigravity.google/docs/customization-discovery/)). Each rule carries a `trigger` in its frontmatter, which Antigravity requires ([rules](https://antigravity.google/docs/rules/)) and Claude Code ignores ([memory](https://code.claude.com/docs/en/memory)).
   - The permissions in [user/antigravity/settings.json](user/antigravity/settings.json), merged into `~/.gemini/antigravity-cli/settings.json` ([permissions](https://antigravity.google/docs/permissions/)). `~` in a rule is written out as the home folder, since Antigravity's file rules take absolute paths.
+  - OpenSpec's skills, in `~/.gemini/config/skills/`, with `openspec init --scope global --tools antigravity-cli`, when they're missing.
   - A record of what it added and a backup, beside each of the two files. `prune` and `remove` cover them as they cover Claude Code's settings.
 - **What has no equivalent yet:** the sandbox and its network list, and Context7. See **Not carried over** in [phase 9's decisions](docs/decisions/phase-9.md).
 - **Tried in a signed-in session** on 2026-12-13, with `agy -p`: the rules load, the permission rules hold, and `/nen:humanizador` works. What it found, and what is still untried, such as an interactive session, is under **The trial** and **Not tried** in the same file.
