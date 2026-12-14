@@ -727,14 +727,16 @@ group("the harness's own files", () => {
   const repo = join(SCRIPTS, "..");
   const TRIGGERS = ["always_on", "model_decision", "glob", "manual"];
 
-  test("every rule starts with frontmatter that gives Antigravity a valid trigger", () => {
-    const rulesDir = join(repo, "user", "rules");
-    const rules = readdirSync(rulesDir).filter((name) => name.endsWith(".md"));
-    expect(rules.length).toBeGreaterThan(0);
-    for (const name of rules) {
-      const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(rulesDir, name), "utf8"))?.[1] ?? "";
-      const trigger = /^trigger: (\S+)$/m.exec(frontmatter)?.[1];
-      expect({ name, valid: TRIGGERS.includes(trigger ?? "") }).toEqual({ name, valid: true });
+  test("every rule, the global ones and the Antigravity plugin's, starts with frontmatter that gives Antigravity a valid trigger", () => {
+    for (const folder of [join("user", "rules"), "rules"]) {
+      const rules = readdirSync(join(repo, folder)).filter((name) => name.endsWith(".md"));
+      expect({ folder, rules: rules.length > 0 }).toEqual({ folder, rules: true });
+      for (const name of rules) {
+        const rule = join(folder, name);
+        const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(repo, rule), "utf8"))?.[1] ?? "";
+        const trigger = /^trigger: (\S+)$/m.exec(frontmatter)?.[1];
+        expect({ rule, valid: TRIGGERS.includes(trigger ?? "") }).toEqual({ rule, valid: true });
+      }
     }
   });
 
