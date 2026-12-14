@@ -1,7 +1,7 @@
 import { describe as group, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decide, sendsOutputToFile } from "../antigravity/hooks/daemon-guard.ts";
+import { decide, sendsOutputToFile } from "../user/antigravity/hooks/daemon-guard.ts";
 
 const REPO = join(import.meta.dir, "..");
 
@@ -66,7 +66,7 @@ group("decide", () => {
 
 group("the script", () => {
   function run(input: string) {
-    const result = Bun.spawnSync([process.execPath, join(REPO, "antigravity", "hooks", "daemon-guard.ts")], { stdin: Buffer.from(input) });
+    const result = Bun.spawnSync([process.execPath, join(REPO, "user", "antigravity", "hooks", "daemon-guard.ts")], { stdin: Buffer.from(input) });
     return { code: result.exitCode, out: result.stdout.toString() };
   }
 
@@ -85,8 +85,8 @@ group("the script", () => {
   });
 });
 
-group("hooks.json", () => {
-  const hooks = JSON.parse(readFileSync(join(REPO, "hooks.json"), "utf8"));
+group("the hooks base", () => {
+  const hooks = JSON.parse(readFileSync(join(REPO, "user", "antigravity", "hooks.json"), "utf8"));
 
   test("runs the guard before a shell command, and before no other tool", () => {
     const [entry] = hooks["nen-daemon-guard"].PreToolUse;

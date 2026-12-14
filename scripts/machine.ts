@@ -6,7 +6,14 @@ export type Env = Record<string, string | undefined>;
 export type McpServer = { name: string; target: string; status: string };
 export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[]; openspecReady: boolean };
 export type AntigravityReport = { present: string[]; todo: string[]; kept: string[] };
-export type AntigravitySetup = { home: string; gemini: string; rulesDirs: string[]; base: JsonObject; settings: JsonObject };
+export type AntigravitySetup = {
+  home: string;
+  gemini: string;
+  rulesDirs: string[];
+  hooks: { base: JsonObject; machine: JsonObject };
+  base: JsonObject;
+  settings: JsonObject;
+};
 export type Setup = {
   home: string;
   config: string;
@@ -411,6 +418,9 @@ export function antigravityInventory(at: AntigravitySetup, manifest: JsonObject)
   for (const entry of listed) {
     if (!isObject(entry) || typeof entry.path !== "string" || at.rulesDirs.includes(entry.path)) continue;
     lines.push(`${show(join(config, "rules.json"))}: ${show(entry.path)}, rules that load next to nen's: check that they agree`);
+  }
+  for (const name of Object.keys(at.hooks.machine).sort()) {
+    if (!(name in at.hooks.base)) lines.push(`${show(join(config, "hooks.json"))}: ${name}, a hook of this machine's own, which runs next to nen's`);
   }
   return [...lines, ...extraAllowLines(show(join(at.gemini, "antigravity-cli", "settings.json")), at.base, at.settings)];
 }

@@ -2,7 +2,7 @@ import { afterAll, describe as group, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decide, deniedPathIn, deniedPaths, envFileIn, machineDeniedPaths } from "../antigravity/hooks/secrets-guard.ts";
+import { decide, deniedPathIn, deniedPaths, envFileIn, machineDeniedPaths } from "../user/antigravity/hooks/secrets-guard.ts";
 
 const REPO = join(import.meta.dir, "..");
 const HOME = "/home/someone";
@@ -160,7 +160,7 @@ group("the hook as Antigravity runs it", () => {
   }
 
   function run(dir: string, input: string) {
-    const result = Bun.spawnSync([process.execPath, join(REPO, "antigravity", "hooks", "secrets-guard.ts")], {
+    const result = Bun.spawnSync([process.execPath, join(REPO, "user", "antigravity", "hooks", "secrets-guard.ts")], {
       stdin: Buffer.from(input),
       env: { ...process.env, HOME: dir },
     });
@@ -190,8 +190,8 @@ group("the hook as Antigravity runs it", () => {
   });
 });
 
-group("hooks.json", () => {
-  const hooks = JSON.parse(readFileSync(join(REPO, "hooks.json"), "utf8"));
+group("the hooks base", () => {
+  const hooks = JSON.parse(readFileSync(join(REPO, "user", "antigravity", "hooks.json"), "utf8"));
 
   test("runs the guard before the tools that read", () => {
     const [entry] = hooks["nen-secrets-guard"].PreToolUse;

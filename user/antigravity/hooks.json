@@ -1,13 +1,12 @@
 {
   "nen-secrets-guard": {
-    "enabled": true,
     "PreToolUse": [
       {
         "matcher": "read_file|edit_file|run_command",
         "hooks": [
           {
             "type": "command",
-            "command": "bun ./antigravity/hooks/secrets-guard.ts",
+            "command": "bun ./user/antigravity/hooks/secrets-guard.ts",
             "timeout": 10
           }
         ]
@@ -15,14 +14,13 @@
     ]
   },
   "nen-daemon-guard": {
-    "enabled": true,
     "PreToolUse": [
       {
         "matcher": "run_command",
         "hooks": [
           {
             "type": "command",
-            "command": "bun ./antigravity/hooks/daemon-guard.ts",
+            "command": "bun ./user/antigravity/hooks/daemon-guard.ts",
             "timeout": 10
           }
         ]
