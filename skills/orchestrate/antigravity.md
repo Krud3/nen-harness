@@ -61,7 +61,7 @@ Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `
   - **A swarm worker on one of Antigravity's Claude models** spends Antigravity's quota. It stays on the board, where the owner can watch it and answer it. This is what "task 2.1 on Claude" or "the backend tasks on Sonnet" means when the owner says no more.
   - **`launch.ts` with `--tool claude`** spends the owner's Claude subscription, through `claude -p`, in a run nobody can watch or answer. Use it only when the owner names it: "with `claude -p`", "on my Claude subscription", "through the launcher". Then follow `other-tool.md`.
   - In the plan, write each such task's way and its model's full name, so the owner's OK covers which account it spends. Without a word from the owner, the tags map to Gemini's models, as above.
-- Every task goes to a swarm worker unless the owner sends some through `claude -p`.
+- Every task you hand to a worker goes to a swarm worker unless the owner sends some through `claude -p`. The tasks `SKILL.md` leaves to you stay yours: the integration ones, and the small `infra` or `docs` ones a worker would cost more than.
 
 ## Running tasks with swarm (step 3)
 
