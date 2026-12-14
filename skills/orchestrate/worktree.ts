@@ -29,13 +29,13 @@ Options:
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 
-class Refusal extends Error {}
+export class Refusal extends Error {}
 
-function git(cwd: string, args: string[]) {
+export function git(cwd: string, args: string[]) {
   return spawnSync("git", args, { cwd, encoding: "utf8" });
 }
 
-function gitOut(cwd: string, args: string[]): string {
+export function gitOut(cwd: string, args: string[]): string {
   const result = git(cwd, args);
   if (result.status !== 0) throw new Refusal(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout.trim();
@@ -110,6 +110,16 @@ export function checkBaseRef(cwd: string, configDir: string): BaseRef {
   return { ok: false, value: null, source: null, unreadable };
 }
 
+export function attachWorktree(main: string, path: string, branch: string, start: string): string[] {
+  gitOut(main, ["worktree", "add", "--quiet", "--no-track", "-b", branch, path, start]);
+  const copied = worktreeIncludes(main);
+  for (const rel of copied) {
+    mkdirSync(dirname(join(path, rel)), { recursive: true });
+    cpSync(join(main, rel), join(path, rel), { preserveTimestamps: true });
+  }
+  return copied;
+}
+
 export type Added = { path: string; branch: string; base: string; start: string; copied: string[] };
 
 export function addWorktree(cwd: string, name: string, branch: string, base?: string): Added {
@@ -125,13 +135,7 @@ export function addWorktree(cwd: string, name: string, branch: string, base?: st
     throw new Refusal(`git fetch origin ${wanted} failed: ${fetch.stderr.trim()}`);
   }
   const start = gitOut(main, ["rev-parse", "--verify", `refs/remotes/origin/${wanted}^{commit}`]);
-  gitOut(main, ["worktree", "add", "--quiet", "--no-track", "-b", branch, path, `origin/${wanted}`]);
-
-  const copied = worktreeIncludes(main);
-  for (const rel of copied) {
-    mkdirSync(dirname(join(path, rel)), { recursive: true });
-    cpSync(join(main, rel), join(path, rel), { preserveTimestamps: true });
-  }
+  const copied = attachWorktree(main, path, branch, `origin/${wanted}`);
   return { path, branch, base: wanted, start, copied };
 }
 

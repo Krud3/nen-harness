@@ -232,7 +232,7 @@ The owner merged the choice of tools and the kit on 2026-12-13, pull requests #5
 
 ## Step 4: launching each tool's CLI
 
-Proposed by the owner on 2026-12-13, after reading Antigravity's FAQ: the orchestrator gives a task to `agy -p` or `claude -p`, whichever it picks, with the model and effort it picks, in place of a tool's own subagents. Checked the same day. The design at the end is open.
+Proposed by the owner on 2026-12-13, after reading Antigravity's FAQ: the orchestrator gives a task to `agy -p` or `claude -p`, whichever it picks, with the model and effort it picks, in place of a tool's own subagents. Checked the same day. The design at the end was open then, and the owner settled it on 2026-12-14, under [Settled on 2026-12-14: the launcher crosses tools](#settled-on-2026-12-14-the-launcher-crosses-tools).
 
 - **Allowed.**
   - Antigravity's FAQ says it in so many words: "running the unmodified Antigravity CLI in headless mode (`agy -p`)—including calling it as a tool or subagent from another harness—is permitted". It rules out using the harness "as a raw model proxy for an external agent loop", and sharing or reselling an account ([FAQ](https://antigravity.google/docs/faq/)). A whole task handed to `agy -p` is the first case.
@@ -254,7 +254,7 @@ Proposed by the owner on 2026-12-13, after reading Antigravity's FAQ: the orches
   - A launched run can't ask anything, so it runs in `auto` mode, under its own tool's permissions and sandbox, not the orchestrator's. The owner doesn't see it in the orchestrator's window.
   - It takes the place of the decision that every Antigravity subagent inherits the session's model, under "Steps 3 and 4": `agy -p --model` takes any model.
   - Each run's JSON has its tokens, so the usage table left out of Antigravity's first version comes with the launcher.
-- **Open, waiting on the owner,** each with Claude's recommendation:
+- **Open on 2026-12-13,** each with Claude's recommendation, and settled the next day, below:
   1. **Where the launcher is used.** Recommended: for every task in Antigravity, and in Claude Code for the tasks it gives to `agy`. Claude Code keeps its own subagents for the tasks it gives to Claude: that path passed every trial of phases 5 to 8, the owner sees those subagents and they can ask. The other ways:
      - The launcher for every task in both tools, one path to keep, and a rewrite and a new trial of the path that works.
      - In Antigravity, swarm workers for its own tasks and the launcher only to reach Claude, from the second look below. Recommended as a second step, not the first: every design needs the launcher to cross tools, the launcher's path can be tried whole from `agy -p`, and what swarm adds, workers the owner sees and can answer, shows only with the owner at an interactive session.
@@ -279,3 +279,109 @@ The owner asked Gemini, in `agy`, about the proposal and the three recommendatio
   - So Antigravity can give its own tasks to swarm workers, each on its model, when the session starts in the change's worktree: it has no tool to move there, as Claude Code's `EnterWorktree` does. A review stays off the board, with `invoke_subagent` or the launcher, since the reviewer mustn't read the implementer's reasoning.
   - Not shown: a worker that stops to ask, which only an interactive session shows; removing a worker, which deletes its working copy; and a worker's tokens, which no JSON reports.
 - **The other two ways it listed** stay out: starting the session in the change's worktree to use `invoke_subagent` alone, which still gives only tiers, and moving the whole loop into a script, which drops the orchestrator's judgment between waves.
+
+### Settled on 2026-12-14: the launcher crosses tools
+
+The owner settled the design on 2026-12-14, after the second look. Build the launcher as an add-on, for when they choose to orchestrate across the two tools' models: Antigravity giving tasks to Claude's models with `claude -p`, or Claude Code giving tasks to Gemini with `agy -p`. And leave swarm laid out in writing: they build that path themselves, with `agy`, which can try it.
+
+- **The three open items,** as that settles them:
+  1. **Where the launcher is used:** only to cross tools. Claude Code keeps its own subagents for Claude's tasks. Antigravity's own tasks go to swarm workers, under [Swarm, laid out for the owner and `agy`](#swarm-laid-out-for-the-owner-and-agy).
+  2. **The tags** stay as they are, with no `tool` tag and no change to the schema. This one is Claude's reading: the owner's message doesn't name the tags, and on 2026-12-13 they had said it was fine for the model to stop living in the spec.
+  3. **Which tool a task goes to:** the orchestrator's own, unless the owner sends it to the other one.
+- **Built now:** the launcher, and its use from Claude Code's `/nen:orchestrate`, in plugin `0.17.0`, below. The port of `/nen:orchestrate` to Antigravity, where the launcher reaches Claude's models, is the owner's, with swarm.
+
+### Plugin 0.17.0: the launcher
+
+[skills/orchestrate/launch.ts](../../skills/orchestrate/launch.ts), a Bun script with no dependencies, run from the change's worktree and outside the sandbox. It gives one task to a tool's command line and waits for it.
+
+- **`run`** reads the task's brief from standard input, adds the task's worktree and runs the tool there.
+  - The worktree is `.claude/worktrees/<change>-task-<id>` of the main checkout, on a new branch of the same name that starts at the change worktree's `HEAD` and tracks nothing, with the ignored files `.worktreeinclude` lists. It's the step `worktree.ts add` did, now a function both scripts call.
+  - Claude Code runs as `claude -p <brief> --permission-mode auto --output-format stream-json --verbose`, and Antigravity as `agy -p <brief> --mode auto --add-dir <the main checkout's .git> --output-format stream-json`, each with `--model` and `--effort` when the orchestrator gives them. `claude -p` refuses `stream-json` without `--verbose`, seen with `claude` 2.1.
+  - The tool gets no standard input: with one that isn't a terminal, `claude -p` waits three seconds for it, seen in a run.
+  - It stops a run after 30 minutes, or `--minutes`.
+- **What counts as finished.**
+  - Claude Code: exit 0 and a result whose `subtype` is `success` and whose `is_error` isn't true. The tool calls nobody could approve, the result's `permission_denials`, are listed either way.
+  - Antigravity: exit 0, a result with `status: SUCCESS`, and an answer that isn't blank. Its docs say a run that fails to produce a response exits non-zero, with the reason in `status` and `error` ([headless](https://antigravity.google/docs/cli/headless/)); the run that stopped without an answer in the trial of steps 1 and 2 is why a blank answer counts as stopped.
+  - Anything else is stopped, with why: the result's own reason, or that it ended without a result, and the last lines the tool wrote to its error output.
+  - Exit 0 is finished, 1 is stopped or out of time, and 2 means nothing was launched.
+- **`send`** reads a message from standard input and gives it to the task's last run as the next turn of its conversation, `--resume <session>` in Claude Code and `--conversation <id>` in Antigravity, in the same worktree, on the same model and effort unless others are given. It takes the place of `SendMessage`.
+- **`report`** prints a Markdown table of the change's runs, for the pull request's body: `usage.ts` reads only the orchestrating session's transcripts.
+- **Logs.** `~/.cache/nen/launch/<repo>/<change>/`, under `$XDG_CACHE_HOME` when it's set: each run's events as they arrive, in `<task>.<run>.ndjson`, which the owner can follow with `tail -f`; the tool's error output next to it; and one line per run in `runs.jsonl`, which `send` and `report` read.
+- **Tokens and cost.** Each tool's result counts its whole conversation. Claude Code's docs say a call that resumes a session "also counts the session's earlier spend" ([cost tracking](https://code.claude.com/docs/en/agent-sdk/cost-tracking#accumulate-costs-across-multiple-calls)), and `agy`'s result did the same in a run. So the script keeps each conversation's total and gives a later run what it added. Claude's tokens come from `modelUsage`, which counts the run's own subagents, where `usage` is the main loop only ([TypeScript reference](https://code.claude.com/docs/en/agent-sdk/typescript)). `agy` reports no cache writes, no cost and no model.
+- **What it refuses,** before it launches anything: the main checkout, since a task starts from the change; a change worktree on a detached `HEAD`; a tool that isn't among the machine's tools, the choice `apply.ts --tools` saved, or isn't installed; an empty brief; and a task whose worktree or branch already exists, with the commands that remove them.
+- **In the skill,** written with `skill-creator`'s guide:
+  - [other-tool.md](../../skills/orchestrate/other-tool.md), a reference file the orchestrator reads only when the owner sends a task to the other tool: when, how to launch, what each exit means, and what goes in the pull request.
+  - `SKILL.md` gets one paragraph that points to it, a sentence in the plan step, and the script in `allowed-tools`. Its description doesn't change, so its trigger evals don't run again.
+  - The task guide no longer names Claude Code: it reads "the project's instructions, `AGENTS.md` or `CLAUDE.md`", since a task now runs in either tool.
+- **Taken without the owner, for review,** each with the other way:
+  1. **Only when the owner asks.** The orchestrator never picks the other tool itself. The other way: let it choose by quota or by kind of task, which the owner left out of the first version.
+  2. **The pick stays out of `tasks.md`.** The tags take only Claude's names, so a task's tool and model there aren't written into them, and after a resume the owner says again where the tasks not launched yet go. The other way: a `tool` tag, which changes the schema.
+  3. **The skill allows the script,** in `allowed-tools`, so a launch doesn't prompt once the owner has sent a task there. The other way: leave it out, and approve each launch.
+  4. **`auto` mode for the launched run,** in both tools: nobody is there to approve a call, and without it a run stops at the first one. It runs under that tool's own permissions and sandbox, and Claude Code's deny rules and Antigravity's hook still apply there.
+  5. **The names:** `launch.ts`, `other-tool.md`, the branch and worktree `<change>-task-<id>`, and the logs' folder.
+  6. **30 minutes** before a run is stopped, with `--minutes` to change it.
+  7. **A refusal,** not a warning, for a tool outside the machine's choice.
+  8. **The brief on standard input,** not in a file, so nothing of it is left in the repo.
+  9. **Plugin `0.17.0`,** a minor: nothing the owner types changes unless they ask for the other tool.
+- **Left out:**
+  - A review in the other tool. It stays in the orchestrator's own, with `nen:task-reviewer`.
+  - `/nen:orchestrate` in Antigravity, so `--tool claude` has no orchestrator to call it yet. It was tried by hand, below.
+  - A launcher that is killed leaves no line in `runs.jsonl`. The task's worktree stays, `run` refuses it and says how to remove it, and the run's conversation is in its log.
+- **Tests:** 28 in [scripts/launch.test.ts](../../scripts/launch.test.ts), with a fake `claude` and `agy` on the `PATH`. 514 across `scripts/`.
+- **Validators,** on a clean copy of the commit: `claude plugin validate` passes with the two findings it had, and `agy plugin validate` with three warnings, the skipped `orchestrate` and the two bodies over 24,000 bytes.
+- **Tried by hand** on 2026-12-14, in a throwaway repo, before the trial: `run` and then `send` in each tool, four runs, each of which committed in its task's worktree. On Gemini 4 Hydrogen (Low), 15 and 12 seconds. On Claude Sonnet 5.5 at `low`, 33 seconds for $0.19, and 14 seconds for $0.01 more. An `agy` run also read the task guide from the plugin's folder, outside its workspace, with no prompt.
+
+### The launcher's trial
+
+On 2026-12-14, with ten expected results written before the run. A throwaway repo in the session's scratch folder, with a local bare `origin`: a small library with a change of four tasks on `tdd-orchestrated`, two `tdd` tasks that can run together, a `docs` task and the final verification. `claude -p --plugin-dir <the work branch> --permission-mode auto` ran `/nen:orchestrate` with the plan approved in advance, and with tasks 1.2 and 2.1 sent to Gemini on `gemini-4-hydrogen-low`.
+
+- **9 of 10,** and the tenth didn't come up:
+  1. The orchestrator read `other-tool.md`, from the work branch, before its first launch.
+  2. It named the tool next to the model for both tasks, in its notes and in the body's table.
+  3. Both went through `launch.ts run --tool agy --model gemini-4-hydrogen-low`, with the brief in a quoted heredoc, in the background and outside the sandbox. Neither went to the Agent tool.
+  4. Task 1.1 went to a subagent of Claude Code's, on `sonnet` at `low`, with `isolation: "worktree"`, at the same time as task 1.2.
+  5. Each launched task's branch started at the change's latest commit, and task 1.2's first commit was its test commit.
+  6. `merge.ts prove` proved task 1.2's red on the launched branch, `Cannot find module`, and `merge.ts merge` merged both.
+  7. `merge.ts done` removed both launched worktrees and branches, task 1.2's in the same call as the subagent's.
+  8. `launch.ts report` ran next to `usage.ts`, and both tables are in the body it wrote.
+  9. All four tasks ended marked done, `scripts/check.sh` passed, the change was archived and its branch pushed.
+  10. No run stopped and no proof sent a task back, so `send` from the orchestrator didn't come up. It ran by hand, above.
+- **Gemini's two runs** took 34 and 17 seconds. Its brief carried the task guide's full path, and its report came back in the guide's form.
+- **Cost:** $3.96 in 26 turns. $3.82 of it was the orchestrator, on Claude Fable 5.2: the run set no model, so it took the machine's. Task 1.1's subagent cost $0.14. With the runs by hand, Gemini's weekly quota went from 85% left to 84%.
+- **Changed after it:** `other-tool.md` says to run `agy models` outside the sandbox, where the orchestrator's first try failed.
+- **Not shown:** a launched run that stops, and its `send`, from the orchestrator; a review of a launched task; a resume; and a repo under the home folder, which the probes of 2026-12-13 covered with the same flags.
+
+### Swarm, laid out for the owner and `agy`
+
+The port of `/nen:orchestrate` to Antigravity, for the owner to build in an Antigravity session: swarm shows what it adds, workers the owner sees and can answer, only with someone at the window. Nothing of it is built. Antigravity doesn't read this repo's `CLAUDE.md`, so point the session at it, at [the handoff](../handoff.md) and at this section.
+
+- **Done when** `/nen:orchestrate` applies a change in Antigravity: one `SKILL.md` for both tools, with `claude-code.md` and `antigravity.md` for what differs, as the kit has, and the placeholder in `antigravity/skills/orchestrate/` gone.
+- **Settled already:**
+  - Antigravity's own tasks go to swarm workers, each on the model the orchestrator picks from `agy models`, with a working copy of its own, `workspace: branch`.
+  - A task the owner sends to Claude's models goes through `launch.ts run --tool claude`, the way [other-tool.md](../../skills/orchestrate/other-tool.md) says. The script is the same from both tools.
+  - A review stays off the board, with `invoke_subagent` or the launcher: a worker reads the board, and the reviewer mustn't read the implementer's reasoning.
+  - A task's `model` and `effort` tags stay in Claude's names, read as how much the task needs.
+  - `plan.ts`, `merge.ts`, `worktree.ts`, the task guide and the schema carry over. `merge.ts` takes any branch name, and its `done` finds a branch's worktree through `git worktree list`, wherever it is.
+  - No usage table in the first version, from [Steps 3 and 4](#steps-3-and-4). `launch.ts report` covers the runs given to Claude.
+- **Shown by the probes,** under [A second look, from Gemini](#a-second-look-from-gemini):
+  - Asked in a prompt, with no `/swarm` typed, the model calls `swarm` with `action: add`, a `name`, a `model`, `workspace: branch` and a `brief`, and reads the board with `read_board`.
+  - The worker's branch, `swarm-<name>-<id>-<the session's branch>`, starts at the session's `HEAD`, so the session has to start in the change's worktree.
+  - Its working copy is under `~/.gemini/antigravity-cli/worktrees/<conversation id>/`, and its branch in the repo.
+  - With the main checkout's `.git` added to the session, `agy --add-dir <main checkout>/.git`, a worker's commit needs no way out of the sandbox.
+- **What the port has to settle,** each to try with the owner at the window:
+  1. **Where the session starts.** Antigravity has no tool to move into the change's worktree. Either the owner starts `agy` there, after `worktree.ts add` from the main checkout, or the skill's first step adds the worktree and asks the owner to start again in it. The steps that run from the main checkout, such as OpenSpec's status and `scripts/dev/up.sh`, then name it in the command.
+  2. **A worker that stops to ask.** The CLI lists each worker and its pending approvals ([swarm](https://antigravity.google/docs/swarm/)). How the orchestrator learns of it, from the board or from the owner, and how it goes on.
+  3. **Sending a task back,** after a proof that stops or a review's findings: a message to the same worker, or a new worker on the same branch.
+  4. **Removing a worker,** which deletes its working copy ([swarm](https://antigravity.google/docs/swarm/)), while `merge.ts done` removes a task's worktree and branch itself: which goes first, and whether one breaks the other.
+  5. **The verifier and the monitor** the coordinator usually adds. The probe's prompt asked for one worker and got one. Whether a skill keeps them out every time matters: they spend tokens, and the skill has its own proof and review.
+  6. **How many workers run at once,** against the skill's cap and the machine's memory.
+  7. **The skill's size.** `SKILL.md`'s body is 25,012 bytes with `0.17.0`, as `agy plugin validate` counts it, and Antigravity puts the first 24,000 of a preloaded skill in the prompt ([skills](https://antigravity.google/docs/skills/)). With `humanizador` the model read the rest of the file itself, but the split below should bring it under.
+  8. **`${CLAUDE_SKILL_DIR}`,** which Antigravity doesn't fill in: `antigravity.md` says what it stands for, as the kit's does.
+  9. **The two agents,** `task-reviewer` and `doc-writer`, in Antigravity's format at `agents/`, where a model is a tier.
+  10. **The sandbox.** `worktree.ts add`, `merge.ts done` and `launch.ts` write to the main checkout's `.git` or outside the workspace, so they run with `BypassSandbox`, as the kit's script does. `auto` mode let those through in the probes.
+  11. **What stands in for Claude Code's tools:** `EnterWorktree`, in item 1; the Agent tool, the swarm; `SendMessage`, in item 3; `usage.ts`, left out; and `allowed-tools`, which Antigravity doesn't read, so it asks before each script, as [Steps 3 and 4](#steps-3-and-4) left it.
+- **A suggested order:**
+  1. Split `SKILL.md`: what both tools share stays, and what names Claude Code's tools moves to `claude-code.md`. Claude Code's path must not change, so its trial runs again.
+  2. Write `antigravity.md` from the eleven items, and the two agents.
+  3. The trial, with its expected results written first: a throwaway repo under the home folder, an interactive `agy` session started in the change's worktree, two tasks at once on different Gemini models, one task sent to Claude through the launcher, and one through review.
+  4. Remove the placeholder, bump the plugin, and record it here.

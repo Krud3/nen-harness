@@ -7,6 +7,7 @@ allowed-tools:
   - Bash(bun "${CLAUDE_SKILL_DIR}/worktree.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/merge.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/usage.ts" *)
+  - Bash(bun "${CLAUDE_SKILL_DIR}/launch.ts" *)
 ---
 
 # Orchestrate an OpenSpec change
@@ -32,6 +33,8 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 - `done --task <ids> [--branch <branches>]`: marks the tasks done in `tasks.md` and commits that file alone, then removes each branch's worktree and the branch, never forcing either. It leaves a branch that isn't merged, and a worktree with changes, and says so. Run it outside the sandbox.
 
 **Usage.** `bun "${CLAUDE_SKILL_DIR}/usage.ts" --session ${CLAUDE_SESSION_ID}` sums the tokens of this session and of every subagent it launched, from the transcripts Claude Code keeps, and prints a Markdown table: your row, a row for each subagent under the description it was launched with, and the totals by model. A subagent's notification reports only its last request, its context size at the end, so it can't show what a pick cost; the table can, which is what lets picks be compared across changes. The transcripts' format isn't documented, so the script exits 2 and names the line when it can't read one, instead of printing a wrong sum.
+
+**Another tool's command line.** `bun "${CLAUDE_SKILL_DIR}/launch.ts" <run|send|report> <change> --root <change worktree>` gives a task to the other tool's command line, `agy -p` or `claude -p`, in place of a subagent. Use it only when the owner sends tasks to the other tool's models, such as Gemini through Antigravity, and read `${CLAUDE_SKILL_DIR}/other-tool.md` first: it has the commands, and what changes in step 3.
 
 ## Fixed rules
 
@@ -65,7 +68,7 @@ You coordinate and subagents implement. Each task runs in its own worktree, bran
 ## 2. Plan
 
 1. Run `plan.ts check`. If it reports problems, uncovered scenarios or tasks that can never start, go through them with the owner. Fix `tasks.md` in the change worktree, commit it, and check again.
-2. Pick each subagent task's model and effort, as below, and show the owner the waves with your picks, including any task you'll do yourself. Point out any `fable`, `xhigh` or `max`. Confirm how many subagents run at once.
+2. Pick each subagent task's model and effort, as below, and show the owner the waves with your picks, including any task you'll do yourself. Point out any `fable`, `xhigh` or `max`. Confirm how many subagents run at once. Every task goes to a subagent of yours unless the owner sends some to the other tool's models: then read `${CLAUDE_SKILL_DIR}/other-tool.md`.
 3. Wait for an explicit OK. If the owner changes a pick, write it into the task's tags and commit, so a resume keeps it, and show the plan again.
 
 **Picking model and effort.** You pick them, for each task when you launch it, and you can change a pick as the change goes on: you know things the planner didn't when it wrote `tasks.md`.
