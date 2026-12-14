@@ -744,6 +744,34 @@ group("the harness's own files", () => {
     expect([...manifest.agents].sort()).toEqual(files.map((name) => `./agents/claude/${name}`));
   });
 
+  test("Antigravity's agents at agents/*.md mirror agents/claude and use only documented Antigravity tools", () => {
+    const KNOWN_TOOLS = new Set(["read_file", "edit_file", "write_file", "run_command", "send_message", "search_web", "ask_question", "update_steps"]);
+    const claudeFiles = readdirSync(join(repo, "agents", "claude")).filter((name) => name.endsWith(".md")).sort();
+    const agyFiles = readdirSync(join(repo, "agents")).filter((name) => name.endsWith(".md")).sort();
+    expect(agyFiles).toEqual(claudeFiles);
+    for (const name of agyFiles) {
+      const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(repo, "agents", name), "utf8"))?.[1] ?? "";
+      expect({ name, subagent: /^subagent: true$/m.test(frontmatter), hiddenAsMain: /^mainAgent: false$/m.test(frontmatter) }).toEqual({
+        name,
+        subagent: true,
+        hiddenAsMain: true,
+      });
+      const toolsBlock = /^tools:\n((?:  - \S+\n?)+)/m.exec(frontmatter)?.[1] ?? "";
+      const tools = toolsBlock
+        .split("\n")
+        .map((line) => line.replace(/^  - /, "").trim())
+        .filter(Boolean);
+      expect(tools.length).toBeGreaterThan(0);
+      for (const tool of tools) expect({ name, tool, valid: KNOWN_TOOLS.has(tool) }).toEqual({ name, tool, valid: true });
+    }
+  });
+
+  test("orchestrate's SKILL.md body stays under Antigravity's 24,000-byte preloaded skill limit", () => {
+    const text = readFileSync(join(repo, "skills", "orchestrate", "SKILL.md"), "utf8");
+    const body = text.replace(/^---\n[\s\S]*?\n---\n/, "");
+    expect(Buffer.byteLength(body, "utf8")).toBeLessThan(24000);
+  });
+
   test("both plugin manifests carry the same name and version", () => {
     const claude = readJson(join(repo, ".claude-plugin", "plugin.json"));
     const antigravity = readJson(join(repo, ".antigravity-plugin", "plugin.json"));

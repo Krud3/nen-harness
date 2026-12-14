@@ -386,6 +386,74 @@ The port of `/nen:orchestrate` to Antigravity, for the owner to build in an Anti
   3. The trial, with its expected results written first: a throwaway repo under the home folder, an interactive `agy` session started in the change's worktree, two tasks at once on different Gemini models, one task sent to Claude through the launcher, and one through review.
   4. Remove the placeholder, bump the plugin, and record it here.
 
+### Plugin 0.19.0: `/nen:orchestrate` in Antigravity
+
+Built on 2026-12-14 in an `agy` session. The owner approved running the probes for item 1, then left the session to settle the eleven items and open the pull request ("the decisions are made, leave the PR ready"). Every choice made without the owner is listed under **Taken without the owner, for review** below.
+
+- **Probes** (run on 2026-12-14 in a throwaway repo under `$HOME` with a local bare `origin` and a change worktree `.claude/worktrees/demo` on `change/demo`, on `gemini-4-hydrogen-low` in `auto` mode, cleaned up afterwards):
+  - **Probe 1A (worktree without `--add-dir`):** Antigravity stopped at the worktree's `.git` file and loaded only the worktree's `AGENTS.md` and `.claude/rules/` (not `main`'s). Both the coordinator's `git status` and the swarm worker's `git commit` failed inside the sandbox (`fatal: not a git repository: .../.git/worktrees/...`) and succeeded with `BypassSandbox: true`. The worker got one clean worktree and branch (`swarm-w1a-...`) starting at `change/demo`.
+  - **Probe 1B (worktree with `--add-dir <main>/.git`, follow-up, and kill order):**
+    - `git status` and the worker's `git commit` succeeded inside the sandbox without `BypassSandbox`, *but* passing `--add-dir <main>/.git` caused `swarm` (`workspace: "branch"`) to create a second worktree and branch (`swarm-<name>-<id>--git`) per worker.
+    - Posting `@<worker>` via `post_message` woke the sleeping worker in the same worktree and branch; it committed a second change on top and posted back to `@coordinator`.
+    - Running `git worktree remove` *before* `swarm` (`action: "kill"`) failed with `Device or resource busy` and left the branch behind. Calling `swarm` (`action: "kill"`) *first* removed both the worker's worktree(s) and its branch(es) cleanly.
+  - **Probe 1C (main checkout with `--add-dir <change worktree>`):** `swarm` (`workspace: "branch"`) still branched from `main`, not `change/demo`, confirming the orchestrating session must start inside the change worktree.
+  - **Probe 2 (status, review, merged kill, and `doc-writer`):**
+    - A worker that posted a question to `@coordinator` entered `state: "waiting"` in `swarm` (`action: "status"`); posting `@<worker> ...` woke it to finish and commit.
+    - Antigravity exposed the plugin's custom agents under their bare frontmatter names — `task-reviewer` and `doc-writer`, with **no `nen:` prefix** — in `invoke_subagent`.
+    - `invoke_subagent` with `TypeName: "task-reviewer"` reviewed the worker's branch off the board (`git diff change/demo...<branch>` with `BypassSandbox: true`) and returned `No findings.`.
+    - Merging the worker's branch into `change/demo` and *then* calling `swarm` (`action: "kill"`) cleanly deleted both the worktree and the merged branch.
+    - `invoke_subagent` with `TypeName: "doc-writer"` and `Workspace: "inherit"` edited only the allowed doc in the change worktree and committed it cleanly.
+  - **Plain shell checks from the change worktree:** `worktree.ts base --json` found `main` automatically; `openspec status --change demo --json` worked from both the worktree (once committed there) and `main`.
+
+- **The eleven items, settled:**
+  1. **Where the session starts:** the orchestrating `agy` session runs inside `.claude/worktrees/<change>`, started plainly (`cd <change worktree> && agy`, without `--add-dir <main>/.git` so workers don't get a duplicate `...-git` worktree/branch). If the owner invokes `/nen:orchestrate` from the main checkout, step 1 runs the preflight, `worktree.ts add`, copies/commits uncommitted change artifacts, installs dependencies, and asks the owner to start `agy` in the change worktree to continue. When already in the change worktree, `worktree.ts base` checks the main checkout automatically, `openspec` runs from the worktree (or `<main>` if uncommitted), and `scripts/dev/clean.sh` and `up.sh` run with `(cd <main> && ...)`.
+  2. **A worker that stops to ask:** questions/blockers arrive on the board via `@coordinator` (`read_board` / `post_message`), and `swarm` (`action: "status"`) reports each member's state (`working`, `waiting`, `stopped`, `killed`). For tool approvals in an interactive session, the CLI notifies the owner (`/agents`, `Alt+J`, `Ctrl+K`; [swarm](https://antigravity.google/docs/swarm/)).
+  3. **Sending a task back:** `post_message` (`@<worker>`) wakes a live worker in its same worktree and branch; if it was already killed or from an earlier session on resume, add a new worker (`workspace: "branch"`) whose brief starts with `git reset --hard <task branch>`. Launched Claude tasks use `launch.ts send`.
+  4. **Removing a worker:** for a swarm worker, NEVER kill before `merge.ts prove`, review, `merge.ts merge`, and `after-task` finish. Once merged, call `swarm` (`action: "kill"`) *first* (deletes both worktree and branch cleanly), then run `merge.ts done --task <id>` *without* `--branch` (passing `--branch` only for `launch.ts` tasks, leftover resume worktrees, or if `git branch` still lists the branch).
+  5. **Verifier and monitor:** never add `@verifier` or `@monitor` workers (`antigravity.md` says so explicitly; all probes and the trial honored it). `merge.ts prove` and `task-reviewer` fill that role.
+  6. **Concurrency cap:** same default of 3 (or the second argument / owner's cap), checked against `free -h`. Active swarm workers and `launch.ts` runs both count toward the cap.
+  7. **The skill's size:** splitting Claude Code-specific instructions into [claude-code.md](../../skills/orchestrate/claude-code.md) brought [SKILL.md](../../skills/orchestrate/SKILL.md)'s body from 25,014 bytes down to 22,435 bytes — under Antigravity's 24,000-byte preloaded-skill limit, with zero truncation warnings from `agy plugin validate`. A new test in [scripts/apply.test.ts](../../scripts/apply.test.ts) guards that limit.
+  8. **`${CLAUDE_SKILL_DIR}` and `$ARGUMENTS`:** [antigravity.md](../../skills/orchestrate/antigravity.md) explains both (same pattern as the kit's) and requires the full disk path to `task-guide.md` in every task brief.
+  9. **The two agents:** [agents/task-reviewer.md](../../agents/task-reviewer.md) (`model: inherit`, `tools: [read_file, run_command, send_message]`) and [agents/doc-writer.md](../../agents/doc-writer.md) (`model: flash`, `tools: [read_file, edit_file, write_file, run_command, send_message]`), both with `mainAgent: false`, `subagent: true`, `commandExecutionPolicy: auto`. Invoked via `invoke_subagent` with bare `TypeName` (`task-reviewer`, `doc-writer`, no `nen:` prefix), off the swarm board. A new test in [scripts/apply.test.ts](../../scripts/apply.test.ts) verifies they mirror `agents/claude/` and list only documented Antigravity tools.
+  10. **The sandbox:** `worktree.ts`, `merge.ts`, `launch.ts`, git commands in a worktree, `openspec`, `agy models`, and `gh` run with `BypassSandbox: true`. Swarm workers' briefs include a line telling them to run `git` with `BypassSandbox: true`.
+  11. **Tool mapping:** `EnterWorktree`/`ExitWorktree` → item 1; `Agent` (tasks) → `swarm` (`workspace: "branch"`, model from `agy models`) or `launch.ts` (`--tool claude`); `Agent` (review/`doc-writer`) → `invoke_subagent`; `SendMessage` → `post_message` (`@<worker>`) or `launch.ts send`; `usage.ts` → skipped (with `launch.ts report` for Claude runs); `allowed-tools` → ignored by Antigravity.
+
+- **Built:**
+  - Split [skills/orchestrate/SKILL.md](../../skills/orchestrate/SKILL.md) (frontmatter and `description` unchanged, body 22,435 bytes) with [skills/orchestrate/claude-code.md](../../skills/orchestrate/claude-code.md) and [skills/orchestrate/antigravity.md](../../skills/orchestrate/antigravity.md).
+  - Added [agents/task-reviewer.md](../../agents/task-reviewer.md) and [agents/doc-writer.md](../../agents/doc-writer.md) at the repo root (Claude Code ignores them because `.claude-plugin/plugin.json` lists `./agents/claude/...` explicitly).
+  - Removed `antigravity/skills/orchestrate/SKILL.md` and the `"skills": "antigravity/skills"` key from [.antigravity-plugin/plugin.json](../../.antigravity-plugin/plugin.json), removed the "not ported yet" bullet from [skills/kit/antigravity.md](../../skills/kit/antigravity.md), updated [README.md](../../README.md), added two repo invariant tests in [scripts/apply.test.ts](../../scripts/apply.test.ts), and bumped both manifests to `0.19.0`.
+  - **Tests and validators:** 518 tests pass across 13 files in `scripts/`. `agy plugin validate` passes with 1 warning (only `humanizador`'s body size): `skills 3 · agents 2 · rules 0 · hooks 1 · mcpServers 1`. `claude plugin validate` passes with the exact same 3 skills, 2 agents, and 2 expected findings (`CLAUDE.md`, `LICENSE`).
+
+- **Trials** (on 2026-12-14, expected results written in the session's scratch folder before running, throwaway repos under `$HOME` deleted afterwards):
+  - **Trial 1 — Antigravity** (`~/nen-trial-agy`, `agy -p` on `gemini-4-carbon-medium` in `auto` mode, started in `.claude/worktrees/add-math`, worktree plugin copied to gitignored `.agents/plugins/nentrial`): **9 of 12 passed, 1 partial, 2 not reached** (headless approval stop at step 90):
+    1. Read `antigravity.md` and `other-tool.md` from `nentrial` as its first step.
+    2. Ran `worktree.ts base`, `openspec status`, `plan.ts check`, and baseline `scripts/check.sh` cleanly from the change worktree.
+    3. Launched Task 1.1 (`gemini-4-hydrogen-low`) and Task 1.2 (`gemini-4-carbon-medium`) in parallel as swarm workers (`workspace: branch`), with no `@verifier` and no `@monitor`.
+    4. Both workers' transcripts confirmed the exact requested models.
+    5. Both workers committed test-first on branches from `change/add-math`.
+    6. `merge.ts prove` proved red on both 1.1 and 1.2.
+    7. Review of 1.2 passed on retry: the first `task-reviewer` subagent (`inherit`) stalled after running its read/git tool calls; when killed and relaunched on `pro`, `task-reviewer` ran off the board via `invoke_subagent` and returned `No findings.`.
+    8. `merge.ts merge`, `swarm` (`action: "kill"`), and `merge.ts done --task <id>` merged and cleaned up both swarm workers with zero orphan worktrees or branches.
+    9. Wave 1 closed with `bun test --changed=6ec1a59`.
+    10. Partial: Task 2.1 ran via `launch.ts run --tool claude --model sonnet --effort low`, committed `README.md`, and merged into `change/add-math` (`9521b64`). Then `merge.ts done --task 2.1 --branch add-math-task-2.1` requested approval under `auto` mode, which headless `agy -p` denies automatically (ending the run before items 11–12; running `scripts/check.sh` manually passed 3/3 tests).
+    - **Found in Trial 1 and added to `antigravity.md`:**
+      - Antigravity's hardcoded system protection boundary denied `read_file` on `/home/krud3/.gemini/config/skills/openspec-verify-change/SKILL.md` and `openspec-archive-change/SKILL.md` because they symlink into `~/.agents/skills/`. `antigravity.md` now notes to run `openspec validate`/`archive` directly or ask the owner to invoke `/openspec-verify-change` and `/openspec-archive-change` as slash commands when `read_file` is blocked.
+      - Added a note under Review to kill and relaunch a stalled `task-reviewer` subagent once.
+  - **Trial 2 — Claude Code regression** (`~/nen-trial-claude`, `claude -p --plugin-dir <worktree> --permission-mode auto --model sonnet`, with installed `nen@nen-harness` disabled in `.claude/settings.local.json`): **8 of 8 passed**, in 6 minutes for $1.48, 0 permission denials:
+    - Read `claude-code.md` from the worktree plugin, checked `worktree.ts baseref`, entered `.claude/worktrees/add-str` with `EnterWorktree`, launched Tasks 1.1 (`sonnet`/`low`) and 1.2 (`sonnet`/`high`) in parallel via `Agent` (`isolation: "worktree"`), proved red on both, reviewed 1.2 with `nen:task-reviewer`, merged and cleaned up both via `merge.ts`, ran `bun test --changed` and `scripts/check.sh` (3/3 pass), ran `usage.ts` and printed the table, ran `openspec-verify-change` and `openspec-archive-change`, pushed `change/add-str` to local `origin`, and exited cleanly with `ExitWorktree`.
+
+- **Taken without the owner, for review:**
+  1. **Start `agy` in the change worktree without `--add-dir <main>/.git`**, running git commands with `BypassSandbox: true` instead. The alternative: require `agy --add-dir <main>/.git`, which keeps commits inside the sandbox but makes `swarm` create a second `...-git` worktree and branch per worker.
+  2. **Model mapping table in `antigravity.md`** mapping Claude's task tags to `gemini-4-hydrogen-*`, `gemini-4-carbon-*`, and `gemini-4-neon-*` (with `gemini-4-neon-xhigh` requiring explicit OK). The alternative: ask the owner to name every Gemini model explicitly at step 2.
+  3. **`doc-writer` defaults to `model: flash` and `task-reviewer` to `model: inherit`** (with `antigravity.md` recommending `pro` for risky/high-effort reviews), both with `mainAgent: false` and `commandExecutionPolicy: auto`. The alternative: `model: inherit` for both, or `commandExecutionPolicy: sandbox` (which fails git in a worktree without `--add-dir`).
+  4. **Kill swarm workers before `merge.ts done --task <id>` (without `--branch`)**, since `git worktree remove` before `swarm kill` fails with `Device or resource busy`.
+  5. **OpenSpec verify/archive fallback in `antigravity.md`** when `read_file` is blocked on `~/.agents/skills/` symlinks.
+  6. **Plugin `0.19.0`**, a minor bump (new Antigravity port of `/nen:orchestrate` and two Antigravity agents; Claude Code's commands unchanged).
+
+- **Left for the owner at an interactive session:**
+  - Confirming interactive swarm worker approvals (`Alt+J`, `Ctrl+K`, `/agents`) and interactive approval of `merge.ts done --branch` on a `launch.ts` task.
+  - After merging the PR: `agy plugin install https://github.com/Krud3/nen-harness` and `claude plugin update nen@nen-harness`.
+
 ## Context7 in Antigravity, plugin 0.18.0
 
 Asked by the owner on 2026-12-14: signing in to `agy` brings none of Claude Code's MCP servers, and they wanted Context7 there. Each tool keeps its own. In Claude Code, Context7 is a Claude Code plugin the settings base enables, and Piti, Gmail, Drive, Calendar and Claude Docs are connectors of the claude.ai account, which no other tool can inherit.

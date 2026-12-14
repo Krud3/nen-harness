@@ -12,4 +12,3 @@
 - **Approvals.** Antigravity's CLI has no permissions per project, so it asks before it runs the kit's script, `scripts/check.sh` or a dev script. That's expected. Don't add rules to the owner's settings to quiet it.
 - **When a command can't read or write a file,** show the owner the error and stop there, instead of reaching the file another way.
 - **Claude Code's files.** When Claude Code is among the machine's tools, the kit also writes its project settings, `.claude/settings.json`, and `--docker` and `--plugin` add to them. Running from Antigravity changes none of that. A command that starts with `claude`, such as `claude plugin disable`, is one to hand to the owner.
-- **`/nen:orchestrate` isn't ported to Antigravity yet,** and neither is `nen:doc-writer`, the docs layer's agent. Where a step says `/nen:orchestrate` applies a change afterwards, such as a planned move to hexagonal or to FSD, tell the owner that part runs from Claude Code for now.
