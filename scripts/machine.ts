@@ -6,7 +6,7 @@ export type Env = Record<string, string | undefined>;
 export type McpServer = { name: string; target: string; status: string };
 export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[]; openspecReady: boolean };
 export type AntigravityReport = { present: string[]; todo: string[]; kept: string[] };
-export type AntigravitySetup = { home: string; gemini: string; rulesDir: string; base: JsonObject; settings: JsonObject };
+export type AntigravitySetup = { home: string; gemini: string; rulesDirs: string[]; base: JsonObject; settings: JsonObject };
 export type Setup = {
   home: string;
   config: string;
@@ -409,7 +409,7 @@ export function antigravityInventory(at: AntigravitySetup, manifest: JsonObject)
   }
   const listed = Array.isArray(manifest.entries) ? manifest.entries : [];
   for (const entry of listed) {
-    if (!isObject(entry) || typeof entry.path !== "string" || entry.path === at.rulesDir) continue;
+    if (!isObject(entry) || typeof entry.path !== "string" || at.rulesDirs.includes(entry.path)) continue;
     lines.push(`${show(join(config, "rules.json"))}: ${show(entry.path)}, rules that load next to nen's: check that they agree`);
   }
   return [...lines, ...extraAllowLines(show(join(at.gemini, "antigravity-cli", "settings.json")), at.base, at.settings)];

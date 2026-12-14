@@ -429,9 +429,9 @@ const gemini = (at: Machine) => join(at.home, ".gemini");
 const rulesManifest = (at: Machine) => join(gemini(at), "config", "rules.json");
 const agySettings = (at: Machine) => join(gemini(at), "antigravity-cli", "settings.json");
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
-const rulesEntry = (at: Machine) => `~/.gemini/config/rules.json: entries: ${JSON.stringify({ path: join(at.repo, "user", "rules") })}`;
+const rulesEntries = (at: Machine) => [join(at.repo, "user", "rules"), join(at.repo, "user", "antigravity", "rules")].map((path) => ({ path }));
 const agyAdded = (at: Machine) => [
-  rulesEntry(at),
+  ...rulesEntries(at).map((entry) => `~/.gemini/config/rules.json: entries: ${JSON.stringify(entry)}`),
   '~/.gemini/antigravity-cli/settings.json: permissions.allow: "command(gh pr view)"',
   '~/.gemini/antigravity-cli/settings.json: permissions.allow: "read_url(antigravity.google)"',
   `~/.gemini/antigravity-cli/settings.json: permissions.deny: "read_file(${at.home}/.ssh)"`,
@@ -453,7 +453,7 @@ group("apply with Antigravity", () => {
     const { code, out } = run(at, ["--dry-run"]);
     expect(code).toBe(0);
     expect(out.split("\n").slice(0, 2)).toEqual(["Config folder: ~/.claude (dry run, nothing changes)", "Antigravity's folder: ~/.gemini"]);
-    expect(section(out, "Would add:").slice(-5)).toEqual(agyAdded(at));
+    expect(section(out, "Would add:").slice(-6)).toEqual(agyAdded(at));
     expect(section(out, "Already in place:")).toEqual([...FAKE_TOOLS_IN_PLACE, ...AGY_IN_PLACE]);
     expect(existsSync(gemini(at))).toBe(false);
   });
@@ -462,8 +462,8 @@ group("apply with Antigravity", () => {
     const at = withAntigravity();
     const { code, out } = run(at);
     expect(code).toBe(0);
-    expect(section(out, "Added:").slice(-5)).toEqual(agyAdded(at));
-    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(section(out, "Added:").slice(-6)).toEqual(agyAdded(at));
+    expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
     expect(readJson(agySettings(at))).toEqual({
       permissions: { allow: AGY_BASE.permissions.allow, deny: [`read_file(${at.home}/.ssh)`, "command(gh pr merge)"] },
     });
@@ -498,6 +498,20 @@ group("apply with Antigravity", () => {
     ]);
   });
 
+  test("a machine applied when the base listed one rules folder gets the second on the next run", () => {
+    const at = withAntigravity();
+    run(at);
+    const [global, antigravityOnly] = rulesEntries(at);
+    const record = join(gemini(at), "config", "nen-harness.applied.json");
+    const applied = readJson(record).entries.filter((entry: { item?: { path?: string } }) => entry.item?.path !== antigravityOnly.path);
+    write(record, `${JSON.stringify({ entries: applied }, null, 2)}\n`);
+    write(rulesManifest(at), `${JSON.stringify({ entries: [global] }, null, 2)}\n`);
+    const { code, out } = run(at);
+    expect(code).toBe(0);
+    expect(section(out, "Added:")).toEqual([`~/.gemini/config/rules.json: entries: ${JSON.stringify(antigravityOnly)}`]);
+    expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
+  });
+
   test("keeps what the machine has in both files, and lists it", () => {
     const at = withAntigravity();
     const mine = { entries: [{ path: "/srv/team/rules" }], exclude: ["drafts"] };
@@ -506,7 +520,7 @@ group("apply with Antigravity", () => {
     write(join(gemini(at), "GEMINI.md"), "# Mine\n");
     const { code, out } = run(at);
     expect(code).toBe(0);
-    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: "/srv/team/rules" }, { path: join(at.repo, "user", "rules") }], exclude: ["drafts"] });
+    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: "/srv/team/rules" }, ...rulesEntries(at)], exclude: ["drafts"] });
     const settings = readJson(agySettings(at));
     expect(settings.enableTerminalSandbox).toBe(true);
     expect(settings.permissions.allow).toEqual(["command(gh pr merge --squash)", ...AGY_BASE.permissions.allow]);
@@ -558,7 +572,7 @@ group("apply with Antigravity", () => {
     const { code, out } = run(at, ["remove"]);
     expect(code).toBe(0);
     expect(out.split("\n")[1]).toBe("Antigravity's folder: ~/.gemini");
-    expect(section(out, "Removed:").slice(-5)).toEqual(agyAdded(at));
+    expect(section(out, "Removed:").slice(-6)).toEqual(agyAdded(at));
     expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: "/srv/team/rules" }] });
     expect(readJson(agySettings(at))).toEqual({ agentMode: "auto" });
     expect(existsSync(join(gemini(at), "config", "nen-harness.applied.json"))).toBe(false);
@@ -611,7 +625,7 @@ group("apply with a choice of tools", () => {
     expect(section(out, "Already in place:")).toEqual([...GENERAL_TOOLS_IN_PLACE, ...AGY_IN_PLACE]);
     expect(section(out, "Added:")).toEqual([`${SCHEMA}, from OpenSpec 2.3.0's spec-driven`, AGY_SKILLS_ADDED, LOCK_ADDED, ...agyAdded(at)]);
     expect(existsSync(config(at))).toBe(false);
-    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
     expect(existsSync(join(gemini(at), "config", "skills", "openspec-propose"))).toBe(true);
   });
 
@@ -649,7 +663,7 @@ group("apply with a choice of tools", () => {
     ]);
     expect(existsSync(join(config(at), "rules", "nen"))).toBe(false);
     expect(readSettings(at)).toEqual({ theme: "dark" });
-    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
   });
 
   test("without a saved choice, a tool that is no longer found keeps what apply added for it", () => {
@@ -659,7 +673,7 @@ group("apply with a choice of tools", () => {
     const { code, out } = run(at);
     expect(code).toBe(0);
     expect(section(out, "Removed:")).toEqual([]);
-    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
   });
 
   test("a chosen tool that isn't installed still gets its files, and the command that installs it", () => {
@@ -668,7 +682,7 @@ group("apply with a choice of tools", () => {
     const { code, out } = run(at, ["--tools", "claude,agy"]);
     expect(code).toBe(0);
     expect(section(out, "For you to do:")).toContain("Antigravity CLI: missing. Install it: curl -fsSL https://antigravity.google/cli/install.sh | bash");
-    expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: join(at.repo, "user", "rules") }] });
+    expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
   });
 
   test("a dry run with --tools shows that choice and saves nothing", () => {
@@ -727,8 +741,8 @@ group("the harness's own files", () => {
   const repo = join(SCRIPTS, "..");
   const TRIGGERS = ["always_on", "model_decision", "glob", "manual"];
 
-  test("every rule, the global ones and the Antigravity plugin's, starts with frontmatter that gives Antigravity a valid trigger", () => {
-    for (const folder of [join("user", "rules"), "rules"]) {
+  test("every rule, the global ones and the ones only Antigravity reads, starts with frontmatter that gives Antigravity a valid trigger", () => {
+    for (const folder of [join("user", "rules"), join("user", "antigravity", "rules")]) {
       const rules = readdirSync(join(repo, folder)).filter((name) => name.endsWith(".md"));
       expect({ folder, rules: rules.length > 0 }).toEqual({ folder, rules: true });
       for (const name of rules) {

@@ -340,12 +340,12 @@ group("checkAntigravity", () => {
 
 function antigravitySetup(overrides: Partial<AntigravitySetup> = {}): AntigravitySetup {
   const home = temp("antigravity-home-");
-  return { home, gemini: join(home, ".gemini"), rulesDir: "/repo/user/rules", base: { permissions: { allow: ["command(nproc)"] } }, settings: {}, ...overrides };
+  return { home, gemini: join(home, ".gemini"), rulesDirs: ["/repo/user/rules", "/repo/user/antigravity/rules"], base: { permissions: { allow: ["command(nproc)"] } }, settings: {}, ...overrides };
 }
 
 group("antigravityInventory", () => {
   test("a machine with nothing of its own has nothing to list", () => {
-    expect(antigravityInventory(antigravitySetup(), { entries: [{ path: "/repo/user/rules" }] })).toEqual([]);
+    expect(antigravityInventory(antigravitySetup(), { entries: [{ path: "/repo/user/rules" }, { path: "/repo/user/antigravity/rules" }] })).toEqual([]);
   });
 
   test("lists the instructions and rules that load next to nen's, and the allow rules outside the base", () => {
@@ -354,7 +354,7 @@ group("antigravityInventory", () => {
     write(join(at.gemini, "config", "AGENTS.md"), "# Mine\n");
     write(join(at.gemini, "config", "rules", "style.md"), "---\ntrigger: always_on\n---\n");
     write(join(at.gemini, "config", "rules", "notes.txt"), "not a rule\n");
-    const manifest = { entries: [{ path: "/repo/user/rules" }, { path: join(at.home, "work", "rules") }] };
+    const manifest = { entries: [{ path: "/repo/user/rules" }, { path: join(at.home, "work", "rules") }, { path: "/repo/user/antigravity/rules" }] };
     expect(antigravityInventory(at, manifest)).toEqual([
       "~/.gemini/GEMINI.md, which loads in every session next to nen's rules: check that they agree",
       "~/.gemini/config/AGENTS.md, which loads in every session next to nen's rules: check that they agree",
