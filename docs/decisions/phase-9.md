@@ -645,6 +645,30 @@ Asked on 2026-12-14 whether `0.21.2` was enough, Claude named two gaps: a swarm 
   - A `read_file` of a `.env` file inside a swarm worker. The trial used a shell command.
 - 545 tests across `scripts/`.
 
+### Plugin 0.23.1: a harness audit of 0.21.2 to 0.23.0
+
+The owner merged `0.21.2`, `0.22.0` and `0.23.0` on 2026-12-14, in pull requests #65, #66 and #67, and ran `bun scripts/apply.ts` from the main checkout: WSL's `rules.json` lists both folders, its `hooks.json` holds the two guards, each at its path in the main checkout, and both tools have `0.23.0`. They asked for the audit the same day, to close this work: `/claude-api harness-audit`, as in [phase 7](phase-7.md), and then the tools Claude Code has for skills. The audit covered the two rules, the two guards and their refusals, the hooks base, [antigravity.md](../../skills/orchestrate/antigravity.md) and how `apply.ts` sets them up.
+
+- **What it could judge.** The audit is written for Claude's models, and in Antigravity those are a swarm worker on one of its Claude models, such as `claude-sonnet-5-5-low`, and a run through `claude -p`. A session on Gemini got only the checks that don't depend on the model. It read the code and this file and ran no model. It skipped git history, as its guide does in a worktree, so each part's reason came from the entries above.
+- **Two findings, both fixed in `0.23.1`,** a patch version: one line of a rule and one of the skill's notes change.
+  - **The rule's command didn't say where the output went.** With `log=$(mktemp)` and a `tail` of 4,000 bytes, the rest of the log was out of reach: to see a failure further up, the model had to run the suite again. The command in [long-commands.md](../../user/antigravity/rules/long-commands.md) now prints the path, `echo "exit $? - output in $log"`, as the daemon guard's refusal already did.
+  - **A line in `antigravity.md` took back a rule of `SKILL.md`.** "Every task goes to a swarm worker" left out the tasks the orchestrator does itself: the integration ones, and the small `infra` and `docs` ones that phase 7's audit gave it, since a worker costs more than such a task. The line now names them.
+- **Left as they are:**
+  - **The secrets guard tells the model to ask the user,** and from `0.23.0` a swarm worker is given that refusal too, with no user to ask. A worker's brief has it report a blocker to its coordinator, and the worker refused in `0.23.0`'s trial went on with its task. The owner's to reword if a worker ever stalls on it.
+  - **The secrets guard matches text,** so a command that reaches a file without naming it gets past, as "Its limits" says under `0.15.0`. The audit asks for a boundary that doesn't depend on the model. Here that's Antigravity's sandbox and its `read_file` rules, which aren't nen's to build.
+  - **A clone whose path holds `$` or a backquote.** Apply writes each script's path in double quotes, where a shell expands both, and a hook that fails to run is let through. The owner's path has neither.
+- **Measured on WSL:** the two guards before a shell command take about 20 ms together, 12 for the secrets guard and 7 for the daemon guard, against a timeout of 10 seconds each.
+- **Still to measure, from real runs,** as phase 7 left it: the effort each kind of task needs on Claude's models. Nothing has measured it in Antigravity.
+- **The tools for skills:**
+  - `claude --plugin-dir . plugin details nen` lists three skills, two agents and no hooks, and puts the plugin at about 719 tokens in every session, 250 of them `orchestrate`'s description ([plugin security](https://code.claude.com/docs/en/plugins/security)).
+  - `/skill-doctor`, run as `claude -p "/skill-doctor"` ([skills](https://code.claude.com/docs/en/skills)): on WSL `nen:orchestrate` has run 18 times and `nen:kit` 7, and `nen:humanizador` never.
+  - skill-creator's `quick_validate.py` passes `humanizador` and stops at `argument-hint` in the other two. The key is Claude Code's own ([frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)), and that validator's list doesn't have it.
+  - `claude plugin validate .` passes with its two usual findings. `agy plugin validate .` passes with one warning, `humanizador`'s size, which is under "Not carried over" above.
+  - `claude plugin eval` wasn't run: the plugin has no `evals/` folder, since a hatsu's evals run with skill-creator, outside the repo.
+- **After the merge:** `git pull` in the main checkout brings the rule, with no `apply`, since Antigravity reads it from the clone. `claude plugin update nen@nen-harness` and `agy plugin install https://github.com/Krud3/nen-harness` bring the line in `antigravity.md`.
+- **Not tried:** either fix in a session. The command was run in a shell, where it prints the exit code and the path. Both change a line of text the model reads, and a run of `/nen:orchestrate` in Antigravity still waits on an interactive session.
+- 545 tests across `scripts/`, as before.
+
 ## Context7 in Antigravity, plugin 0.18.0
 
 Asked by the owner on 2026-12-14: signing in to `agy` brings none of Claude Code's MCP servers, and they wanted Context7 there. Each tool keeps its own. In Claude Code, Context7 is a Claude Code plugin the settings base enables, and Piti, Gmail, Drive, Calendar and Claude Docs are connectors of the claude.ai account, which no other tool can inherit.
