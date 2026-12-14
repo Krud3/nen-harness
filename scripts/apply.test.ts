@@ -766,6 +766,22 @@ group("the harness's own files", () => {
     }
   });
 
+  test("each agent's instructions say the same in both tools, apart from what only Antigravity needs", () => {
+    const ONLY_ANTIGRAVITY: [RegExp | string, string][] = [
+      [/^- Run `git` commands with `BypassSandbox: true`[^\n]*\n/gm, ""],
+      [" Run `git` commands with `BypassSandbox: true` if the worktree's `.git` points outside the sandbox.", ""],
+      [" (or from the change worktree if `<worktree>` isn't reachable)", ""],
+      ["`git -C <worktree> diff", "`git diff"],
+      ["`AGENTS.md` or `CLAUDE.md`", "`CLAUDE.md`"],
+      ["another worker implemented", "another subagent implemented"],
+    ];
+    const instructions = (path: string) =>
+      ONLY_ANTIGRAVITY.reduce((text, [from, to]) => text.replaceAll(from, to), readFileSync(path, "utf8").replace(/^---\n[\s\S]*?\n---\n/, ""));
+    for (const name of readdirSync(join(repo, "agents", "claude"))) {
+      expect({ name, instructions: instructions(join(repo, "agents", name)) }).toEqual({ name, instructions: instructions(join(repo, "agents", "claude", name)) });
+    }
+  });
+
   test("orchestrate's SKILL.md body stays under Antigravity's 24,000-byte preloaded skill limit", () => {
     const text = readFileSync(join(repo, "skills", "orchestrate", "SKILL.md"), "utf8");
     const body = text.replace(/^---\n[\s\S]*?\n---\n/, "");

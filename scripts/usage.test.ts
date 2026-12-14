@@ -136,6 +136,7 @@ group("formatTable", () => {
     const table = formatTable({
       sessions: ["s1"],
       lost: 0,
+      missing: [],
       rows: [{ run: "Orchestrator", model: OPUS, requests: 38, input: 76, cacheRead: 3646004, cacheWrite: 137943, output: 14964 }],
       totals: [{ run: "Total", model: OPUS, requests: 38, input: 76, cacheRead: 3646004, cacheWrite: 137943, output: 14964 }],
     });
@@ -309,7 +310,7 @@ group("sumAgySessions", () => {
     ]);
   });
 
-  test("ignores manage_subagents list output and skips missing child transcripts", () => {
+  test("ignores manage_subagents list output, and names a worker whose transcript isn't there instead of dropping it", () => {
     const brain = temp();
     writeAgySession(
       brain,
@@ -325,6 +326,57 @@ group("sumAgySessions", () => {
     const report = sumAgySessions(brain, ["coord-2"]);
     expect(report.rows).toHaveLength(1);
     expect(report.totals[0].input).toBe(100);
+    expect(report.missing).toEqual(["never-started"]);
+    expect(formatTable(report)).toContain("No transcript for never-started: its tokens aren't in the table.");
+  });
+
+  test("labels a subagent with the role of the call that created it, when the call before it created none", () => {
+    const brain = temp();
+    writeAgySession(
+      brain,
+      "coord-3",
+      agyTranscript(
+        [
+          {
+            step: 1,
+            model: CARBON,
+            input: 100,
+            cacheRead: 0,
+            output: 10,
+            toolCalls: [
+              { name: "swarm", args: { action: "add", name: "task-2-1", model: HYDROGEN, workspace: "branch" } },
+              { name: "invoke_subagent", args: { Role: "Review task 1.1", TypeName: "no-such-agent" } },
+              { name: "invoke_subagent", args: { Role: "Review task 1.2", TypeName: "task-reviewer" } },
+            ],
+          },
+        ],
+        [
+          { step: 2, content: JSON.stringify({ status: "added", name: "task-2-1", model: HYDROGEN, conversation_id: "worker-21" }) },
+          { step: 3, content: 'Encountered error in step execution: subagent "no-such-agent" not found or not allowed to be invoked' },
+          { step: 4, content: 'Created the following subagent:\n{\n  "conversationId":  "sub-12"\n}' },
+        ],
+      ),
+    );
+    writeAgySession(brain, "worker-21", agyTranscript([{ step: 1, model: HYDROGEN, input: 40, cacheRead: 0, output: 4, time: "2026-12-14T06:01:00Z" }]));
+    writeAgySession(brain, "sub-12", agyTranscript([{ step: 1, model: CARBON, input: 30, cacheRead: 0, output: 3, time: "2026-12-14T06:02:00Z" }]));
+
+    const report = sumAgySessions(brain, ["coord-3"]);
+    expect(report.rows.map((row) => row.run)).toEqual(["Orchestrator", "task-2-1", "Review task 1.2"]);
+    expect(report.missing).toEqual([]);
+  });
+
+  test("labels a subagent by its conversation when no call of the request before it sits at its place", () => {
+    const brain = temp();
+    writeAgySession(
+      brain,
+      "coord-4",
+      agyTranscript(
+        [{ step: 1, model: CARBON, input: 100, cacheRead: 0, output: 10, toolCalls: [{ name: "invoke_subagent", args: { Role: "Review task 1.1" } }] }],
+        [{ step: 5, content: 'Created the following subagent:\n{"conversationId": "sub-99887766"}' }],
+      ),
+    );
+    writeAgySession(brain, "sub-99887766", agyTranscript([{ step: 1, model: CARBON, input: 30, cacheRead: 0, output: 3 }]));
+    expect(sumAgySessions(brain, ["coord-4"]).rows.map((row) => row.run)).toEqual(["Orchestrator", "subagent sub-9988"]);
   });
 
   test("fails loudly when a PLANNER_RESPONSE lacks token fields or the root session is missing", () => {

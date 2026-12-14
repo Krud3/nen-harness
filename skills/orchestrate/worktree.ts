@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
-const USAGE = `Usage: bun worktree.ts <base|add|baseref> [options]
+const USAGE = `Usage: bun worktree.ts <base|add|include|baseref> [options]
 
   base [<base>]
       Check that the main checkout is on the base branch. Works from the main
@@ -15,6 +15,11 @@ const USAGE = `Usage: bun worktree.ts <base|add|baseref> [options]
       checkout, the ignored files .worktreeinclude lists. Run it outside the
       sandbox: git worktree add writes to .git/worktrees, and the fetch may
       need ssh.
+  include [<path>]
+      Copy into the worktree at <path>, the current one by default, the
+      ignored files .worktreeinclude lists, from the main checkout, leaving
+      any that is already there. For a worktree another tool made, such as
+      an Antigravity swarm worker's.
   baseref
       Print the worktree.baseRef setting in effect, and the file it comes
       from: the main checkout's .claude/settings.local.json, then its
@@ -110,14 +115,37 @@ export function checkBaseRef(cwd: string, configDir: string): BaseRef {
   return { ok: false, value: null, source: null, unreadable };
 }
 
-export function attachWorktree(main: string, path: string, branch: string, start: string): string[] {
-  gitOut(main, ["worktree", "add", "--quiet", "--no-track", "-b", branch, path, start]);
-  const copied = worktreeIncludes(main);
-  for (const rel of copied) {
+function copyIncludes(main: string, path: string): { copied: string[]; kept: string[] } {
+  const copied: string[] = [];
+  const kept: string[] = [];
+  for (const rel of worktreeIncludes(main)) {
+    if (existsSync(join(path, rel))) {
+      kept.push(rel);
+      continue;
+    }
     mkdirSync(dirname(join(path, rel)), { recursive: true });
     cpSync(join(main, rel), join(path, rel), { preserveTimestamps: true });
+    copied.push(rel);
   }
-  return copied;
+  return { copied, kept };
+}
+
+export function attachWorktree(main: string, path: string, branch: string, start: string): string[] {
+  gitOut(main, ["worktree", "add", "--quiet", "--no-track", "-b", branch, path, start]);
+  return copyIncludes(main, path).copied;
+}
+
+export type Included = { path: string; copied: string[]; kept: string[] };
+
+export function includeInto(cwd: string, target?: string): Included {
+  const main = mainCheckout(cwd);
+  const folder = resolve(cwd, target ?? ".");
+  if (!existsSync(folder)) throw new Refusal(`${folder} doesn't exist.`);
+  const inside = git(folder, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"]);
+  const [common, path] = inside.status === 0 ? inside.stdout.trim().split("\n") : [];
+  if (common !== join(main, ".git") || path === undefined) throw new Refusal(`${folder} isn't a worktree of ${main}.`);
+  if (path === main) throw new Refusal(`${path} is the main checkout, where those files already are: give a worktree's path.`);
+  return { path, ...copyIncludes(main, path) };
 }
 
 export type Added = { path: string; branch: string; base: string; start: string; copied: string[] };
@@ -139,7 +167,7 @@ export function addWorktree(cwd: string, name: string, branch: string, base?: st
   return { path, branch, base: wanted, start, copied };
 }
 
-type Options = { command: "base" | "add" | "baseref"; positional: string[]; branch?: string; base?: string; json: boolean };
+type Options = { command: "base" | "add" | "include" | "baseref"; positional: string[]; branch?: string; base?: string; json: boolean };
 
 function parseArgs(argv: string[]): Options | "help" | string {
   const positional: string[] = [];
@@ -172,11 +200,15 @@ function parseArgs(argv: string[]): Options | "help" | string {
     if (spawnSync("git", ["check-ref-format", "--branch", branch]).status !== 0) return `"${branch}" isn't a valid branch name.`;
     return { command, positional: [name], branch, base, json };
   }
+  if (command === "include") {
+    if (rest.length > 1 || branch !== undefined || base !== undefined) return "include takes at most one path.";
+    return { command, positional: rest, json };
+  }
   if (command === "baseref") {
     if (rest.length > 0 || branch !== undefined || base !== undefined) return "baseref takes no arguments.";
     return { command, positional: [], json };
   }
-  return "Give a command: base, add or baseref.";
+  return "Give a command: base, add, include or baseref.";
 }
 
 function main(): number {
@@ -210,6 +242,16 @@ function main(): number {
         }
       }
       return check.ok ? 0 : 1;
+    }
+    if (args.command === "include") {
+      const included = includeInto(process.cwd(), args.positional[0]);
+      if (args.json) console.log(JSON.stringify(included));
+      else {
+        if (included.copied.length > 0) console.log(`Copied from the main checkout into ${included.path}: ${included.copied.join(", ")}`);
+        if (included.kept.length > 0) console.log(`Already in ${included.path}, left as they were: ${included.kept.join(", ")}`);
+        if (included.copied.length === 0 && included.kept.length === 0) console.log("No ignored files to copy from the main checkout.");
+      }
+      return 0;
     }
     const added = addWorktree(process.cwd(), args.positional[0], args.branch!, args.base);
     if (args.json) console.log(JSON.stringify(added));

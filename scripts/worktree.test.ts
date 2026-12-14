@@ -143,6 +143,64 @@ group("worktree.ts add", () => {
   });
 });
 
+group("worktree.ts include", () => {
+  function elsewhere(main: string, branch: string): string {
+    const path = join(temp("swarm-"), branch);
+    git(main, "worktree", "add", "-q", "-b", branch, path, "main");
+    return path;
+  }
+
+  test("copies the listed ignored files into a worktree another tool made, outside the repo's folder", () => {
+    const { main } = repo();
+    const worker = elsewhere(main, "swarm-task-1-1");
+    expect(existsSync(join(worker, ".env"))).toBe(false);
+    const result = run(main, "include", worker, "--json");
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ path: worker, copied: [".env", "config/app.local.json"], kept: [] });
+    expect(readFileSync(join(worker, ".env"), "utf8")).toBe("SECRET=local\n");
+    expect(existsSync(join(worker, "notes.txt"))).toBe(false);
+    expect(existsSync(join(worker, "node_modules"))).toBe(false);
+  });
+
+  test("takes the worktree it runs in when no path is given, and finds the main checkout from there", () => {
+    const { main } = repo();
+    const worker = elsewhere(main, "swarm-task-1-2");
+    const result = run(worker, "include");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`Copied from the main checkout into ${worker}: .env, config/app.local.json`);
+    expect(existsSync(join(worker, "config", "app.local.json"))).toBe(true);
+  });
+
+  test("leaves a file the worktree already has, and says so", () => {
+    const { main } = repo();
+    const worker = elsewhere(main, "swarm-task-1-3");
+    write(worker, { ".env": "SECRET=the worker's own\n" });
+    const result = run(main, "include", worker, "--json");
+    expect(JSON.parse(result.stdout)).toEqual({ path: worker, copied: ["config/app.local.json"], kept: [".env"] });
+    expect(readFileSync(join(worker, ".env"), "utf8")).toBe("SECRET=the worker's own\n");
+  });
+
+  test("says there's nothing to copy when the repo lists no files", () => {
+    const { main } = repo();
+    git(main, "rm", "-q", ".worktreeinclude");
+    git(main, "commit", "-qm", "no includes");
+    const worker = elsewhere(main, "swarm-task-1-4");
+    const result = run(main, "include", worker);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("No ignored files to copy");
+  });
+
+  test("refuses the main checkout, another repo's folder and a path that isn't there", () => {
+    const { main } = repo();
+    const other = repo().main;
+    expect(run(main, "include", main).stderr).toContain("is the main checkout");
+    expect(run(main, "include").status).toBe(1);
+    expect(run(main, "include", other).stderr).toContain(`isn't a worktree of ${main}`);
+    expect(run(main, "include", join(main, "nowhere")).stderr).toContain("doesn't exist");
+    expect(existsSync(join(other, ".claude"))).toBe(false);
+  });
+});
+
 group("worktree.ts base", () => {
   test("passes when the main checkout is on the base, from the main checkout or a worktree", () => {
     const { main } = repo();

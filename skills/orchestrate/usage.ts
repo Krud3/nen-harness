@@ -9,7 +9,8 @@ workers', from the transcripts Claude Code or Antigravity keeps, and prints a
 Markdown table by run and model: the orchestrator, then each child under the
 description, role or worker name it was launched with, then the totals by
 model. Each request counts once, even when several sessions hold it, such as a
-resumed copy.
+resumed copy. A swarm worker or a subagent of Antigravity's whose transcript
+isn't there is named above the table, since its tokens aren't in it.
 
 The transcripts' format isn't documented, so it exits 2 and names the file and
 line when a request has no token counts, instead of printing a wrong sum. A
@@ -29,7 +30,7 @@ const AGY_COUNTS = ["input_tokens", "cache_read_tokens", "output_tokens"] as con
 
 export type Tool = "claude" | "agy";
 export type Row = { run: string; model: string; requests: number; input: number; cacheRead: number; cacheWrite: number | null; output: number };
-export type Report = { sessions: string[]; lost: number; rows: Row[]; totals: Row[] };
+export type Report = { sessions: string[]; lost: number; missing: string[]; rows: Row[]; totals: Row[] };
 
 type Request = { model: string; input: number; cacheRead: number; cacheWrite: number | null; output: number };
 type Run = { label: string; first: string; lost: number; requests: Map<string, Request> };
@@ -154,7 +155,7 @@ function cleanArg(value: unknown): string | undefined {
 function readAgyRun(path: string, conversationId: string, label: string): { run: Run; children: Child[] } {
   const run: Run = { label, first: "", lost: 0, requests: new Map() };
   const children: Child[] = [];
-  const pendingSubagentLabels: string[] = [];
+  const requests: { step: number; roles: (string | undefined)[] }[] = [];
 
   readFileSync(path, "utf8").split("\n").forEach((text, index) => {
     if (text.trim() === "") return;
@@ -181,14 +182,15 @@ function readAgyRun(path: string, conversationId: string, label: string): { run:
         cacheWrite: null,
         output: line.output_tokens,
       });
-      if (Array.isArray(line.tool_calls)) {
-        for (const call of line.tool_calls) {
-          if (call?.name === "invoke_subagent" && typeof call.args === "object" && call.args !== null) {
-            const role = cleanArg(call.args.Role) || cleanArg(call.args.TypeName) || "subagent";
-            pendingSubagentLabels.push(role);
-          }
-        }
-      }
+      const calls: unknown[] = Array.isArray(line.tool_calls) ? line.tool_calls : [];
+      requests.push({
+        step: line.step_index,
+        roles: calls.map((call) => {
+          const { name, args } = (call ?? {}) as { name?: unknown; args?: Record<string, unknown> | null };
+          if (name !== "invoke_subagent" || typeof args !== "object" || args === null) return undefined;
+          return cleanArg(args.Role) || cleanArg(args.TypeName);
+        }),
+      });
       return;
     }
     if (line.type === "GENERIC" && typeof line.content === "string") {
@@ -197,9 +199,12 @@ function readAgyRun(path: string, conversationId: string, label: string): { run:
       if (markerAt !== -1) {
         const parsed = extractJsonObject(line.content.slice(markerAt + marker.length));
         const id = parsed?.conversationId;
-        const nextLabel = pendingSubagentLabels.shift();
+        // A tool call's result is the row at the request's step_index plus the call's place in tool_calls, counted from one.
+        const step: unknown = line.step_index;
+        const request = typeof step === "number" ? requests.filter((candidate) => candidate.step < step).sort((a, b) => b.step - a.step)[0] : undefined;
+        const role = request !== undefined && typeof step === "number" ? request.roles[step - request.step - 1] : undefined;
         if (typeof id === "string" && id !== "") {
-          children.push({ id, label: nextLabel || `subagent ${id.slice(0, 8)}` });
+          children.push({ id, label: role || `subagent ${id.slice(0, 8)}` });
         }
         return;
       }
@@ -224,8 +229,9 @@ function readAgyRun(path: string, conversationId: string, label: string): { run:
   return { run, children };
 }
 
-function agySessionRuns(brain: string, sessions: string[]): Run[] {
+function agySessionRuns(brain: string, sessions: string[]): { runs: Run[]; missing: string[] } {
   const runs: Run[] = [];
+  const missing: string[] = [];
   const seen = new Set<string>();
   const queue: { id: string; label: string; required: boolean }[] = sessions.map((id) => ({ id, label: "Orchestrator", required: true }));
 
@@ -236,6 +242,7 @@ function agySessionRuns(brain: string, sessions: string[]): Run[] {
     const path = agyTranscriptPath(brain, current.id);
     if (path === null) {
       if (current.required) throw new Error(`No transcript for session ${current.id} in ${brain}.`);
+      missing.push(current.label);
       continue;
     }
     const { run, children } = readAgyRun(path, current.id, current.label);
@@ -244,7 +251,7 @@ function agySessionRuns(brain: string, sessions: string[]): Run[] {
       if (!seen.has(child.id)) queue.push({ id: child.id, label: child.label, required: false });
     }
   }
-  return runs;
+  return { runs, missing };
 }
 
 function add(rows: Map<string, Row>, run: string, request: Request): void {
@@ -258,7 +265,7 @@ function add(rows: Map<string, Row>, run: string, request: Request): void {
   rows.set(key, row);
 }
 
-function aggregate(sessions: string[], runs: Run[]): Report {
+function aggregate(sessions: string[], runs: Run[], missing: string[] = []): Report {
   const mains = runs.filter((run) => run.label === "Orchestrator");
   const children = runs.filter((run) => run.label !== "Orchestrator").sort((a, b) => a.first.localeCompare(b.first));
   const counted = new Set<string>();
@@ -273,7 +280,7 @@ function aggregate(sessions: string[], runs: Run[]): Report {
     }
   }
   const lost = runs.reduce((sum, run) => sum + run.lost, 0);
-  return { sessions, lost, rows: [...rows.values()], totals: [...totals.values()] };
+  return { sessions, lost, missing, rows: [...rows.values()], totals: [...totals.values()] };
 }
 
 export function sumSessions(projects: string, sessions: string[]): Report {
@@ -282,13 +289,18 @@ export function sumSessions(projects: string, sessions: string[]): Report {
 }
 
 export function sumAgySessions(brain: string, sessions: string[]): Report {
-  const runs = agySessionRuns(brain, sessions);
-  return aggregate(sessions, runs);
+  const { runs, missing } = agySessionRuns(brain, sessions);
+  return aggregate(sessions, runs, missing);
 }
 
 function lostNote(lost: number): string {
   if (lost === 0) return "";
   return ` ${lost} ${lost === 1 ? "line" : "lines"} lost, left as NUL bytes, probably by a crash: the sums may be low.`;
+}
+
+function missingNote(missing: string[]): string {
+  if (missing.length === 0) return "";
+  return ` No transcript for ${missing.join(", ")}: ${missing.length === 1 ? "its" : "their"} tokens aren't in the table.`;
 }
 
 export function formatTable(report: Report): string {
@@ -305,7 +317,7 @@ export function formatTable(report: Report): string {
       ? `| ${row.run} | ${row.model} | ${number(row.requests)} | ${number(row.input)} | ${number(row.cacheRead)} | ${row.cacheWrite === null ? "" : number(row.cacheWrite)} | ${number(row.output)} |`
       : `| ${row.run} | ${row.model} | ${number(row.requests)} | ${number(row.input)} | ${number(row.cacheRead)} | ${number(row.output)} |`;
   return [
-    `Tokens from the transcripts of session ${report.sessions.join(", ")} and its subagents, each request counted once.${lostNote(report.lost)}`,
+    `Tokens from the transcripts of session ${report.sessions.join(", ")} and its subagents, each request counted once.${lostNote(report.lost)}${missingNote(report.missing)}`,
     "",
     header,
     divider,
