@@ -1,6 +1,6 @@
 # Handoff
 
-A snapshot of where the work stands, for the next session. Updated on 2026-12-12, after phase 7 closed, with its work in plugin `0.10.0` and the harness audit of `/nen:orchestrate` in `0.11.0`, and again the same day after phase 8's items 1 to 4 merged, in plugins `0.11.2` to `0.11.4`, and with item 6 built in `0.12.0`, and on 2026-12-13 with item 5 built in `0.13.0`, and the same day with phase 9, Antigravity, started and its first two steps built in `0.14.0`. Update or replace it as phases are approved and built.
+A snapshot of where the work stands, for the next session. Updated on 2026-12-12, after phase 7 closed, with its work in plugin `0.10.0` and the harness audit of `/nen:orchestrate` in `0.11.0`, and again the same day after phase 8's items 1 to 4 merged, in plugins `0.11.2` to `0.11.4`, and with item 6 built in `0.12.0`, and on 2026-12-13 with item 5 built in `0.13.0`, and the same day with phase 9, Antigravity, started, its first two steps merged in `0.14.0`, and its trial's fixes built in `0.15.0`. Update or replace it as phases are approved and built.
 
 ## Status
 
@@ -22,7 +22,7 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 
 ## Next
 
-- Phase 9, Antigravity, below: steps 1 and 2 are built in plugin `0.14.0`, in a pull request waiting on the owner. Nothing can be tried in Antigravity until the owner signs in to `agy`.
+- Phase 9, Antigravity, below: steps 1 and 2 merged in plugin `0.14.0`. The fixes from its trial are in `0.15.0`, in a pull request waiting on the owner, and two decisions for steps 3 and 4 wait on them too.
 - Phase 7 merged in pull request #37 on 2026-12-12, and the owner closed it the same day. WSL has `0.10.0`, and `bun scripts/apply.ts` from the main checkout rebuilt `tdd-orchestrated` and `tdd-orchestrated-docs` from OpenSpec 2.3.0 the same day; both pass `openspec schema validate`. The CI trial's throwaway repo, `Krud3/nen-ci-trial`, is gone: when the owner ran the delete on 2026-12-12, GitHub no longer had it.
 - The harness audit of `/nen:orchestrate`, plugin `0.11.0`, merged in pull request #38 on 2026-12-12, and WSL has it since the same day. In [phase 7's decisions](decisions/phase-7.md), under "Harness audit". Its two trials cost $4.58. Left for real runs, from the tokens and time each pull request's body now lists: whether the orchestrator does a tiny `docs` or `infra` task itself under an OK that leaves the picks to it, since both trials approved the suggested picks and it followed them; the effort each kind of task needs on Claude Opus 5.5 and Claude Sonnet 5.5; and whether two rounds of CI fixes are enough. Phase 8's item 5 found that those token counts cover only each subagent's final request, and from plugin `0.13.0` the body lists each run's whole usage instead.
 - From the `/claude-api prompt-audit` of 2026-12-12, waiting on the owner's pick: in `CLAUDE.md`, drop the dates from the line on Codex, OpenCode and Gemini CLI and from the line on `skill-creator`, and narrow the approval rule in "How to work here" to designs not agreed yet; in [user/rules/asking.md](../user/rules/asking.md), narrow "a conclusion that depends on interpretation" to one later work builds on; and move the closed phases 4 to 6 out of this file, leaving their history in [docs/decisions/](decisions/).
@@ -32,19 +32,18 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 ## Phase 9, Antigravity, from 2026-12-13
 
 - Done when the rules, the permissions and the hatsus work in Antigravity's CLI, `agy`, from this same repo. Every decision is in [phase 9's decisions](decisions/phase-9.md).
-- The owner chose on 2026-12-13: `agy` on WSL first, with the App and the IDE left out; one repo with a manifest for each tool, over a sync script and over Antigravity's importer; and four steps. They then left the session to work alone, so steps 1 and 2 carry choices the owner hasn't seen: nine of them, under "Taken without the owner, for review" in the decisions.
-- Steps 1 and 2 are built in plugin `0.14.0`, in a pull request waiting on the owner:
-  - [.antigravity-plugin/plugin.json](../.antigravity-plugin/plugin.json) next to Claude Code's manifest. Claude Code's two agents moved to [agents/claude/](../agents/claude/), and [antigravity/skills/](../antigravity/skills/) holds placeholders that keep the unported `kit` and `orchestrate` out of Antigravity.
+- The owner chose on 2026-12-13: `agy` on WSL first, with the App and the IDE left out; one repo with a manifest for each tool, over a sync script and over Antigravity's importer; and four steps.
+- Steps 1 and 2, plugin `0.14.0`, merged in pull request #52 on 2026-12-13. The owner approved the nine choices made without them, signed in to `agy`, installed the plugin and ran `bun scripts/apply.ts` from the main checkout the same day:
+  - [.antigravity-plugin/plugin.json](../.antigravity-plugin/plugin.json) next to Claude Code's manifest. Claude Code's two agents moved to [agents/claude/](../agents/claude/), and [antigravity/skills/](../antigravity/skills/) holds placeholders for the unported `kit` and `orchestrate`.
   - Every rule in `user/rules/` has a `trigger`, and `apply.ts` lists that folder in `~/.gemini/config/rules.json`.
   - [user/antigravity/settings.json](../user/antigravity/settings.json), the permissions base, merged into `~/.gemini/antigravity-cli/settings.json`.
-  - 423 tests across `scripts/`. `agy plugin validate` and `claude plugin validate` both pass on a clean copy.
-- Waiting on the owner, in this order:
-  1. Sign in to `agy`: run it once with no arguments. On 2026-12-13 it was installed, 1.5.30, and had never run.
-  2. Review and merge the pull request.
-  3. From the main checkout, in their own terminal: `agy plugin install https://github.com/Krud3/nen-harness`, then `bun scripts/apply.ts --dry-run` and `bun scripts/apply.ts`.
-  4. The first session with it is the trial: what to look for is under "Not tried" in the decisions.
-- Steps 3 and 4, the kit and `/nen:orchestrate`, are proposals in the decisions, under "Proposed next". Neither is built: both need decisions, the `skill-creator` pass and a trial with `agy` signed in.
-- Not carried over to Antigravity, each with its reason in the decisions: the rules that keep `.env` files unread, the sandbox and its network list, Context7, and `subagents.md`.
+- The trial in a signed-in session ran on 2026-12-13, 15 prompts with `agy -p`, in the decisions under "The trial". The rules load, `subagents.md` stays out, `/nen:humanizador` works and the deny rules hold. It found two faults:
+  - `/nen:kit` and `/nen:orchestrate` didn't stop at their placeholders: the model found the Claude Code versions in the plugin's folder and followed them.
+  - A `read_file` deny rule doesn't reach shell commands, so `cat` on a path under `~/.ssh`, or on a `.env`, ran.
+- Plugin `0.15.0` fixes both, in a pull request waiting on the owner: the placeholders are visible to the model, and a hook, [antigravity/hooks/secrets-guard.ts](../antigravity/hooks/secrets-guard.ts), denies reading `.env` files and shell commands that name one or name a path the machine's `read_file` deny rules cover. The base also denies `agy`'s two sign-in files. 445 tests across `scripts/`. After the merge: `agy plugin install https://github.com/Krud3/nen-harness` again, and `bun scripts/apply.ts` from the main checkout.
+- Steps 3 and 4, the kit and `/nen:orchestrate`, aren't built. The owner decided most of them on 2026-12-13, in the decisions under "Steps 3 and 4": `AGENTS.md` with a `CLAUDE.md` that imports it, one hatsu for both tools, no usage table in the first version, and nothing to allow the kit's scripts yet. Two are open, waiting on the owner: how a machine chooses its tools when nen is installed, and how each task's model is picked.
+- For step 4, the trial showed that `invoke_subagent` takes a model tier per call, that a subagent with `Workspace: branch` gets a git worktree that starts from the session's `HEAD`, and where Antigravity's transcripts keep each step's model and tokens.
+- Not carried over to Antigravity, each with its reason in the decisions: the sandbox and its network list, Context7, and `subagents.md`.
 
 ## Phase 8, lessons from piti's adjuntar-facturas run, from 2026-12-12
 
@@ -195,7 +194,7 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 | Other settings | `tui: fullscreen`, `switchModelsOnFlag` |
 | Runtimes | Bun 1.4.2, Node 24; `jq` is not installed |
 | Tools, from phase 4 | OpenSpec 2.3.0, global npm install; gitleaks 8.30.1 in `~/.local/bin`; the heavy-run lock `~/.cache/nen/heavy.lock`, from 2026-12-09 |
-| Antigravity, from phase 9 | `agy` 1.5.30 in `~/.local/bin`, installed by the owner on 2026-12-13. That day it had never run: no `~/.gemini`, not signed in, nothing of the harness applied |
+| Antigravity, from phase 9 | `agy` 1.5.30 in `~/.local/bin`, installed and signed in by the owner on 2026-12-13, with Gemini 4 Carbon (Medium) as its model. Plugin `nen` `0.14.0`, and the harness's rules entry and permissions applied the same day |
 | `.wslconfig`, Windows side | On 2026-12-09: `memory=22GB`, `swap=8GB`. WSL shows 21 GiB of RAM, 8 GiB of swap and 24 cores. The harness leaves the file alone |
 
 - There's no user-level `CLAUDE.md`, hooks, subagents, commands or keybindings.
@@ -205,7 +204,7 @@ Re-read on 2026-12-08, before phase 3 applied the base. The base has since added
 
 ## Verified facts about Antigravity
 
-Checked on 2026-12-13, in phase 9, against the docs at antigravity.google/docs and with `agy` 1.5.30. They're in [phase 9's decisions](decisions/phase-9.md) under "What Antigravity reads", each with its source, and the file locations are in [config-map.md](config-map.md#antigravity). `agy` wasn't signed in, so none of them was seen in a session.
+Checked on 2026-12-13, in phase 9, against the docs at antigravity.google/docs and with `agy` 1.5.30. They're in [phase 9's decisions](decisions/phase-9.md) under "What Antigravity reads", each with its source, and the file locations are in [config-map.md](config-map.md#antigravity). What a signed-in session showed, on the same day, is under "The trial" there.
 
 ## Verified facts about Claude Code
 

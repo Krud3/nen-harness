@@ -104,7 +104,7 @@ On this machine (kept):
 
 ### Antigravity
 
-From plugin `0.14.0`, on a machine with Antigravity's CLI, `agy`, signed in:
+From plugin `0.14.0`, on a machine with Antigravity's CLI, `agy`, signed in, and with `bun` on the `PATH`:
 
 ```bash
 agy plugin install https://github.com/Krud3/nen-harness
@@ -113,13 +113,14 @@ bun scripts/apply.ts
 ```
 
 - **The plugin** carries `/nen:humanizador` there. `/nen:kit` and `/nen:orchestrate` are written for Claude Code and aren't ported yet: in Antigravity each is a placeholder that says so, in [antigravity/skills/](antigravity/skills/).
+- **Its hook,** from `0.15.0`: [antigravity/hooks/secrets-guard.ts](antigravity/hooks/secrets-guard.ts) runs before Antigravity reads a file or runs a shell command. It denies reading a `.env` file, and any shell command that names one or names a path your `read_file` deny rules cover, such as `~/.ssh`. For shell commands it matches the command's text, so it's a guard against slips and not a wall: a command that reaches the file without naming it gets past.
 - **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind.
 - **What `apply.ts` adds for Antigravity,** only where `agy` is installed:
   - One entry in `~/.gemini/config/rules.json`, the path of `user/rules` in the clone, so the global rules load in every Antigravity session and a `git pull` updates them. A discovery manifest lists rules kept outside the standard folders ([customization discovery](https://antigravity.google/docs/customization-discovery/)). Each rule carries a `trigger` in its frontmatter, which Antigravity requires ([rules](https://antigravity.google/docs/rules/)) and Claude Code ignores ([memory](https://code.claude.com/docs/en/memory)).
   - The permissions in [user/antigravity/settings.json](user/antigravity/settings.json), merged into `~/.gemini/antigravity-cli/settings.json` ([permissions](https://antigravity.google/docs/permissions/)). `~` in a rule is written out as the home folder, since Antigravity's file rules take absolute paths.
   - A record of what it added and a backup, beside each of the two files. `prune` and `remove` cover them as they cover Claude Code's settings.
-- **What has no equivalent yet:** the rules that keep `.env` files unread, since Antigravity's rules take paths and not globs; the sandbox and its network list; and Context7. See **Not carried over** in [phase 9's decisions](docs/decisions/phase-9.md).
-- **Not tried in a signed-in session yet,** as of 2026-12-13: what was checked, and how, is under **Not tried** in the same file.
+- **What has no equivalent yet:** the sandbox and its network list, and Context7. See **Not carried over** in [phase 9's decisions](docs/decisions/phase-9.md).
+- **Tried in a signed-in session** on 2026-12-13, with `agy -p`: the rules load, the permission rules hold, and `/nen:humanizador` works. What it found, and what is still untried, such as an interactive session, is under **The trial** and **Not tried** in the same file.
 
 ### gitleaks
 
@@ -192,6 +193,7 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 - [skills/humanizador/](skills/humanizador/): the `/nen:humanizador` hatsu and the license notice of the skill it adapts.
 - [skills/orchestrate/](skills/orchestrate/): the `/nen:orchestrate` hatsu, its task guide and its four scripts, with the [task reviewer](agents/claude/task-reviewer.md) and the [doc writer](agents/claude/doc-writer.md) it launches. Claude Code's agents live in `agents/claude/`, which Antigravity doesn't scan.
 - [antigravity/skills/](antigravity/skills/): the placeholders Antigravity loads in place of the hatsus not ported to it yet.
+- [hooks.json](hooks.json) and [antigravity/hooks/](antigravity/hooks/): the plugin's hook for Antigravity.
 - [docs/decisions/](docs/decisions/): what each phase settled and why, one file per phase.
 - [docs/config-map.md](docs/config-map.md): where Claude Code and Antigravity keep their configuration on Linux.
 - [docs/handoff.md](docs/handoff.md): the current state, for the next session.
