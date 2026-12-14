@@ -8,7 +8,7 @@ A personal setup for Claude Code, and from phase 9 for Google Antigravity's CLI,
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. Phase 9 is in progress: the same repo is now a plugin for Antigravity too, with the global rules, a permissions base for its CLI and `/nen:kit`; there, `/nen:orchestrate` isn't ported yet. From plugin `0.17.0`, `/nen:orchestrate` can give a task to the other tool's models through its command line.
+**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. Phase 9 is in progress: the same repo is now a plugin for Antigravity too, with the global rules, a permissions base for its CLI, Context7 and the three hatsus, `/nen:orchestrate` from `0.19.0`. To install it there, see [Antigravity](#antigravity). From plugin `0.17.0`, `/nen:orchestrate` can give a task to the other tool's models through its command line.
 
 ## Scope
 
@@ -29,11 +29,21 @@ Antigravity gets the same two pieces from the same files. The repo carries a sec
 
 ## Install
 
-Two parts: the plugin, from GitHub, and the new-machine command, from a clone, which checks the machine and installs the global rules and settings. To keep the harness apart from a machine's existing setup, give it its own config folder with `alias claude-nen='CLAUDE_CONFIG_DIR=~/.claude-nen claude'`, and run both parts with `CLAUDE_CONFIG_DIR` set the same way. Each folder has its own settings, plugins, history and login ([env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication)).
+Each tool gets two parts: its plugin, from GitHub, and the base, which is the global rules, the permissions and OpenSpec's skills. One command, from a clone of this repo, checks the machine and sets up the base for the tools the machine uses, one or both.
 
-### Plugin
+| | Claude Code | Antigravity's CLI |
+|---|---|---|
+| The plugin | `claude plugin install nen --marketplace Krud3/nen-harness` | `agy plugin install https://github.com/Krud3/nen-harness` |
+| The base | `bun scripts/apply.ts`, from a clone | The same command |
+| Context7's sign-in | `/mcp`, then `plugin:context7:context7` | `/mcp`, then `nen_context7` |
+| A new release | Arrives on its own, with auto-update | Run the install command again |
+| The steps | [Claude Code](#claude-code), then [New machine](#new-machine) | [Antigravity](#antigravity) |
 
-From a shell, on Claude Code 2.1.292 or later:
+For Claude Code, to keep the harness apart from a machine's existing setup, give it its own config folder with `alias claude-nen='CLAUDE_CONFIG_DIR=~/.claude-nen claude'`, and run both parts with `CLAUDE_CONFIG_DIR` set the same way. Each folder has its own settings, plugins, history and login ([env vars](https://code.claude.com/docs/en/env-vars), [authentication](https://code.claude.com/docs/en/authentication)).
+
+### Claude Code
+
+Its plugin, from a shell, on Claude Code 2.1.292 or later:
 
 ```bash
 claude plugin install nen --marketplace Krud3/nen-harness
@@ -91,6 +101,7 @@ On this machine (kept):
   - Claude Code 2.1.315 or later, the first with `CLAUDE_CODE_SUBAGENT_EFFORT`, which the base sets ([env vars](https://code.claude.com/docs/en/env-vars)). It installs with `curl -fsSL https://claude.ai/install.sh | bash` and updates with `claude update` ([setup](https://code.claude.com/docs/en/setup)).
   - git and `gh` ([gh on Linux](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)).
   - `bubblewrap` and `socat`, which the sandbox the base turns on needs. Without them Claude Code runs commands unsandboxed ([sandboxing](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2)).
+  - With Antigravity among the tools: its CLI, `agy`, and the `nen` plugin there, installed, enabled and at this clone's version.
   - Node 22.20 or later and OpenSpec 2.1 or later ([OpenSpec installation](https://github.com/fission-ai/openspec/blob/main/docs/installation.md)).
   - gitleaks 8.19 or later, the first with `gitleaks git`, under [gitleaks](#gitleaks) below.
   - A GitHub SSH key that works without a prompt, with `github.com` in `~/.ssh/known_hosts`, or `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`, so plugin updates from inside a session don't fail ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace)).
@@ -107,13 +118,52 @@ On this machine (kept):
 
 ### Antigravity
 
-From plugin `0.14.0`, on a machine with Antigravity's CLI, `agy`, signed in, and with `bun` on the `PATH`:
+From plugin `0.14.0`. Five steps, on a machine that has none of it:
 
-```bash
-agy plugin install https://github.com/Krud3/nen-harness
-bun scripts/apply.ts --dry-run   # from the clone: the same command sets up both tools
-bun scripts/apply.ts
+1. **Antigravity's CLI.** Install `agy` ([getting started](https://antigravity.google/docs/getting-started/)), then start it once and sign in:
+
+   ```bash
+   curl -fsSL https://antigravity.google/cli/install.sh | bash
+   agy
+   ```
+
+   - The installer puts `agy` in `~/.local/bin`, and `agy update` brings a later version.
+   - The first start opens the browser to sign in. Over SSH it prints a link and asks for the code the browser gives ([install](https://antigravity.google/docs/install/)). `agy login` signs in from the shell.
+2. **Bun, git and a clone of this repo,** with the three commands under [New machine](#new-machine). The plugin's hook is a Bun script, so `bun` has to be on the `PATH` of the shell `agy` starts from.
+3. **The plugin** ([plugins](https://antigravity.google/docs/plugins/)):
+
+   ```bash
+   agy plugin install https://github.com/Krud3/nen-harness
+   agy plugin list
+   ```
+
+   The list shows `nen (enabled, <version>)`, with 3 skills, 2 agents, 1 MCP server and 1 hook.
+4. **The base,** from the clone, in your own terminal:
+
+   ```bash
+   bun scripts/apply.ts --dry-run   # check the machine and show what would change
+   bun scripts/apply.ts             # write it
+   ```
+
+   - The first run asks which tools the machine uses, and offers the ones it finds: pick Antigravity, or both. `--tools agy`, or `--tools claude,agy`, answers without the question. The choice is the whole list: a tool left out of it loses what apply added for it.
+   - It adds the global rules, the permissions and OpenSpec's skills, under **What `apply.ts` adds for Antigravity** below, and prints the command for anything the machine is missing. [New machine](#new-machine) has the rest: its report, `prune` and `remove`.
+5. **Context7's sign-in,** once on each machine: in `agy`, type `/mcp`, select `nen_context7`, marked `[Auth Needed]`, and choose **Authenticate** ([MCP](https://antigravity.google/docs/mcp/)).
+
+After that, `/nen:kit`, `/nen:orchestrate` and `/nen:humanizador` are there in any repo, and the global rules load in every session. A second dry run says what's in place. On WSL on 2026-12-14, its lines for Antigravity:
+
 ```
+Antigravity's folder: ~/.gemini
+Tools: Claude Code and Antigravity's CLI, saved in ~/.config/nen/tools.json
+
+Already in place:
+  Antigravity CLI 1.5.30
+  Antigravity: the nen plugin, 0.20.0
+  ~/.gemini/config/skills: 10 of OpenSpec's skills
+  ~/.gemini/config/rules.json, matching the base
+  ~/.gemini/antigravity-cli/settings.json, matching the base
+```
+
+- **To take it out:** `agy plugin uninstall nen` removes the plugin. `bun scripts/apply.ts --tools claude`, a choice without `agy`, takes out what apply added for Antigravity and keeps Claude Code's, and `bun scripts/apply.ts remove` takes out both.
 
 - **The plugin** carries `/nen:humanizador`, `/nen:kit` (from `0.16.0`, in [Per-repo kit](#per-repo-kit)), and `/nen:orchestrate` (from `0.19.0`, with swarm workers for Antigravity's own tasks, `task-reviewer` and `doc-writer` in [agents/](agents/) off the board via `invoke_subagent`, and [skills/orchestrate/launch.ts](skills/orchestrate/launch.ts) for tasks sent to Claude's models).
 - **A task for the other tool's models,** from `0.17.0`. When you orchestrate a change in Claude Code and want some of its tasks done by Gemini, say so when you OK the plan, such as "the docs tasks on Gemini". The orchestrator then gives each of those tasks to `agy -p`, in a git worktree of its own, through [skills/orchestrate/launch.ts](skills/orchestrate/launch.ts), and proves, reviews and merges its branch like any other task's. Antigravity's FAQ allows `agy -p` as a subagent of another harness ([FAQ](https://antigravity.google/docs/faq/)).
@@ -122,13 +172,13 @@ bun scripts/apply.ts
   - The same script takes `--tool claude`, for an orchestrator in Antigravity that gives a task to `claude -p`, on your Claude subscription, from `0.19.0`. From `0.21.0`, "task 2.1 on Claude" alone means a swarm worker on one of Antigravity's own Claude models, on Antigravity's quota: say "with `claude -p`" for the other.
 - **Its hook,** from `0.15.0`: [antigravity/hooks/secrets-guard.ts](antigravity/hooks/secrets-guard.ts) runs before Antigravity reads a file or runs a shell command. It denies reading a `.env` file, and any shell command that names one or names a path your `read_file` deny rules cover, such as `~/.ssh`. For shell commands it matches the command's text, so it's a guard against slips and not a wall: a command that reaches the file without naming it gets past.
 - **Context7,** from `0.18.0`. The plugin bundles Context7's MCP server, in [mcp_config.json](mcp_config.json), at its OAuth endpoint, so no key sits in any file ([Context7's OAuth](https://github.com/upstash/context7/blob/master/docs/howto/oauth.mdx)). Sign in once on each machine: in `agy`, type `/mcp`, select `nen_context7`, marked `[Auth Needed]`, and choose **Authenticate** ([MCP](https://antigravity.google/docs/mcp/)). After `bun scripts/apply.ts`, the base allows the server's tools, `mcp(nen_context7/*)`, and denies reading `~/.gemini/antigravity/mcp_oauth_tokens.json`, where Antigravity keeps MCP sign-ins. Claude Code gets Context7 from its own plugin, which the settings base enables.
-- **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind.
+- **Updates.** `agy plugin install` copies the plugin into `~/.gemini/config/plugins/nen/`, and running it again replaces the copy. `apply.ts` compares that copy's version with the clone's and says when it's behind. The rules are read from the clone, so a `git pull` there updates them. Run `bun scripts/apply.ts` again after a pull that changes `user/antigravity/settings.json`.
 - **What `apply.ts` adds for Antigravity,** when `agy` is among the machine's tools:
   - One entry in `~/.gemini/config/rules.json`, the path of `user/rules` in the clone, so the global rules load in every Antigravity session and a `git pull` updates them. A discovery manifest lists rules kept outside the standard folders ([customization discovery](https://antigravity.google/docs/customization-discovery/)). Each rule carries a `trigger` in its frontmatter, which Antigravity requires ([rules](https://antigravity.google/docs/rules/)) and Claude Code ignores ([memory](https://code.claude.com/docs/en/memory)).
   - The permissions in [user/antigravity/settings.json](user/antigravity/settings.json), merged into `~/.gemini/antigravity-cli/settings.json` ([permissions](https://antigravity.google/docs/permissions/)). `~` in a rule is written out as the home folder, since Antigravity's file rules take absolute paths.
   - OpenSpec's skills, in `~/.gemini/config/skills/`, with `openspec init --scope global --tools antigravity-cli`, when they're missing.
   - A record of what it added and a backup, beside each of the two files. `prune` and `remove` cover them as they cover Claude Code's settings.
-- **What has no equivalent yet:** the sandbox and its network list, and Context7. See **Not carried over** in [phase 9's decisions](docs/decisions/phase-9.md).
+- **What has no equivalent yet:** Claude Code's sandbox settings and its network list, and `subagents.md`, the rule on a subagent's model and effort. See **Not carried over** in [phase 9's decisions](docs/decisions/phase-9.md).
 - **Tried in a signed-in session** on 2026-12-13, with `agy -p`: the rules load, the permission rules hold, and `/nen:humanizador` works. What it found, and what is still untried, such as an interactive session, is under **The trial** and **Not tried** in the same file.
 
 ### gitleaks
