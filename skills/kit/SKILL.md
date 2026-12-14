@@ -1,6 +1,6 @@
 ---
 name: kit
-description: Set up a repository with the owner's per-repo kit, or bring an existing one up to it - CLAUDE.md, .gitignore, project settings, scripts/check.sh and its CI workflow, a gitleaks pre-commit hook, and OpenSpec. Use when starting a new project, or when the owner asks to apply the kit to a repo.
+description: Set up a repository with the owner's per-repo kit, or bring an existing one up to it - its AGENTS.md or CLAUDE.md, .gitignore, project settings and rules, scripts/check.sh and its CI workflow, a gitleaks pre-commit hook, and OpenSpec. Use when starting a new project, or when the owner asks to apply the kit to a repo.
 argument-hint: "[repo]"
 allowed-tools: Bash(bun "${CLAUDE_SKILL_DIR}/kit.ts" *)
 ---
@@ -11,15 +11,24 @@ The kit sets up a repo the way the owner works. Its decisions and their reasons 
 
 Work in a worktree of the target repo, as the git rules say, so the kit reaches its default branch through a pull request. A brand-new repo with no commits can take the kit as its first commit.
 
+## The tool you're in
+
+This hatsu runs in Claude Code and in Antigravity's CLI, with the same steps. Each tool runs the kit's script its own way, so before step 1 read the notes for the one you're in:
+
+- In Claude Code: `${CLAUDE_SKILL_DIR}/claude-code.md`.
+- In Antigravity: `antigravity.md`, in the folder of this `SKILL.md`, whose path Antigravity gave you with the skill.
+
+Which files a repo gets is a separate matter. It follows the tools this machine uses, not the one you're in: the script reads that choice and names the tools in its second line. A repo set up for both works in either.
+
 ## 1. See what's missing
 
-Run the dry run from the repo, and tell the owner what it found in plain words:
+Run the dry run from the repo, and tell the owner what it found in plain words, starting with the tools it writes for:
 
 ```bash
 bun "${CLAUDE_SKILL_DIR}/kit.ts" $ARGUMENTS
 ```
 
-It lists what it would add, what's already in place, and what's left for you and the owner. If it says it can't read a file here, the sandbox is in the way: it puts an unreadable placeholder where `.claude/settings.json` is missing. Run the dry run again outside the sandbox, so the report covers that file too.
+It lists what it would add, what's already in place, and what's left for you and the owner. If it says it can't read a file here, your tool's notes say what to do.
 
 ## 2. Ask what needs judgment
 
@@ -39,12 +48,12 @@ One question at a time, each with a recommendation:
       - `other` for another architecture the owner wants, such as layered or vertical slices, with or without a framework.
 
     Give the reason with the recommendation: it goes in the decision log. If the dry run found `.claude/rules/architecture-backend.md` or `architecture-frontend.md` already in place, the repo has chosen for that side: leave it.
-  - **A backend in Docker:** `--docker`.
-  - **Local services the tests need**, such as a database: `--dev`. A stack whose own CLI drives Docker, such as Supabase's, also needs that CLI in `sandbox.excludedCommands`: add it to `.claude/settings.json` with the owner.
-  - **Plugins the project needs**, such as `vercel@claude-plugins-official` for a repo that deploys to Vercel: one `--plugin` each.
+  - **A backend in Docker:** `--docker`, which sets Claude Code's project settings for it.
+  - **Local services the tests need**, such as a database: `--dev`. A stack whose own CLI drives Docker, such as Supabase's, also needs that CLI in `sandbox.excludedCommands`, for Claude Code: add it to `.claude/settings.json` with the owner.
+  - **Claude Code plugins the project needs**, such as `vercel@claude-plugins-official` for a repo that deploys to Vercel: one `--plugin` each.
 - **OpenSpec schema**, when the kit sets OpenSpec up: `tdd-orchestrated`, the owner's flow, or one of its combinations with layers. List the ones built on this machine with `openspec schema which --all --json`: those with `source: user`. `tdd-orchestrated-docs` adds the `docs` layer, whose `nen:doc-writer` agent updates the docs each change's design lists after every task, and the decision log once per change. Recommend it for a project with docs people or agents act on, such as setup or operations guides, and `tdd-orchestrated` otherwise.
 - **Backlog.** OpenSpec, or a tracker (GitHub issues, Jira, Azure Boards) with its project and divisions.
-- **Language.** The project's language, for `CLAUDE.md`, the decision log and OpenSpec's artifacts.
+- **Language.** The project's language, for the instructions file, the decision log and OpenSpec's artifacts.
 - **Who shares the repo.** A repo shared with a team or CI keeps OpenSpec's skills in the repo.
 
 ## 3. Write
@@ -55,7 +64,7 @@ With the owner's OK, and the flags the stack variants chose, before the repo:
 bun "${CLAUDE_SKILL_DIR}/kit.ts" --write [--frontend <glob>... [--frontend-architecture <name>]] [--backend <glob>... --backend-architecture <name>] [--docker] [--dev] [--plugin <id>]... $ARGUMENTS
 ```
 
-The sandbox protects `.claude/settings.json`. If the output says a write was blocked, run the same command again outside the sandbox.
+If the output says a write was blocked, your tool's notes say how to run it again.
 
 ## 4. Fill in with the owner
 
@@ -63,10 +72,10 @@ Show each diff before writing it.
 
 - **`scripts/check.sh`:** replace its "no steps yet" lines with one `step "Name" command args` line per command CI runs, in order. Keep the lock at the top. It can call `scripts/dev/test.sh` for the suite: the lock isn't taken twice. Run it once.
 - **Frontend**, with `--frontend`:
-  - For a project that isn't in English, translate `.claude/rules/frontend.md`, keeping its `paths:`.
+  - For a project that isn't in English, translate `.claude/rules/frontend.md`, keeping its frontmatter.
   - Write the raw color test for the project's runner and folders, starting from `${CLAUDE_SKILL_DIR}/templates/no-raw-colors.template.ts`: a `bun:test` file in `tests/`, for `src/` with the theme in `src/theme/`. Make sure `scripts/check.sh` runs it, and run it once: it passes, or it lists the raw colors to move into the theme.
 - **Architecture**, with `--backend-architecture` or `--frontend-architecture`. Task subagents, the reviewer and each change's design all read `.claude/rules/architecture-backend.md` and `architecture-frontend.md`, so each has to say exactly what its side follows.
-  - **hexagonal or fsd:** fill in the rule's placeholders: the layout line, and the test's command and file; for hexagonal, also the startup file, and whether each module has the parts' folders or they sit at the backend's root. For a project that isn't in English, translate the prose, keeping `paths:`, the folder names and the code: the folders keep their English names in every project, so the test and the reviewer see the same names everywhere.
+  - **hexagonal or fsd:** fill in the rule's placeholders: the layout line, and the test's command and file; for hexagonal, also the startup file, and whether each module has the parts' folders or they sit at the backend's root. For a project that isn't in English, translate the prose, keeping the frontmatter, the folder names and the code: the folders keep their English names in every project, so the test and the reviewer see the same names everywhere.
   - **The test,** for hexagonal or fsd, in `tests/architecture/`: copy `${CLAUDE_SKILL_DIR}/templates/architecture-imports.template.ts` as `imports.ts`, the module both tests read imports with, and start each side's `bun:test` file from its template, `architecture-hexagonal.template.ts` as `backend.test.ts` and `architecture-fsd.template.ts` as `frontend.test.ts`.
     - Set the side's folder, `BACKEND` or `FRONTEND`, and `TSCONFIG`. For hexagonal, `STARTUP`, relative to `BACKEND`. For FSD, the layers' folder names in `LAYERS`, such as `_app` and `_pages` with Next.js, and each module shared already has in `SHARED_GENERIC`, by the rule's line on what's generic. Business code found in shared goes on `SHARED_BUSINESS`, and the owner hears about it.
     - For hexagonal, each module added to `MODULES_THE_APPLICATION_MAY_IMPORT` is one the hexagon depends on, such as a money or validation library, so add only what the owner agrees to. Built-in modules that reach the file system, the network, a database or the shell stay out: that's a driven adapter's job.
@@ -91,18 +100,26 @@ Show each diff before writing it.
     - **A frontend moves in two stages,** as FSD's docs do it. This change lands whole too, with every file in a layer, slice and segment. Its last task puts the import violations still left into the test's `KNOWN_VIOLATIONS`, one `<file> → "<import>"` each, so `check.sh` passes when it merges. Later changes fix them, pulling out entities and features, and take their entries off the list: the test fails on a violation the list doesn't have, and on a listed one that's gone.
     - Shared takes no slices and every layer may import it, so moving code there leaves no violation to list. The same last task lists each module of shared in the test's `SHARED_GENERIC` or `SHARED_BUSINESS`, by the rule's line on what's generic, and business code parked in shared goes on `SHARED_BUSINESS` as debt, which later changes pull out the same way. The move is done when `KNOWN_VIOLATIONS` and `SHARED_BUSINESS` are both empty.
   - **Decision log:** record each side's architecture and its reason in `openspec/context/vision.md`, once the OpenSpec step below has started it, and for a frontend still moving, how many violations and business modules of shared its lists hold.
+- **Rules in Antigravity**, when it's among the machine's tools. Antigravity loads a project's rules from the folders `.agents/rules.json` lists, and the kit lists `.claude/rules/` there, so both tools read the same files. It drops a rule that has no `trigger` in its frontmatter, without a message, and the report names each one. Add it with the owner, next to what the rule has:
+  - A rule with `paths:` gets `trigger: glob` and `globs:`, the same patterns as one quoted string, separated by commas. The commas split the string, so write a pattern with braces out in full: `"src/**/*.{ts,tsx}"` becomes `"src/**/*.ts, src/**/*.tsx"`.
+  - A rule with no `paths:` gets `trigger: always_on`.
 - **Dev scripts**, with `--dev`: replace each script's "no steps yet" lines with the project's commands, and keep the frame around them. gestion-emhm's scripts are the reference:
   - `up.sh` runs `docker compose up -d --wait` and the migrations.
   - `test.sh` runs the tests in a throwaway container, `docker compose run --rm --no-deps`, against `$TEST_DB_NAME`, which the project's test settings read. Cap the test runner's workers.
   - `clean.sh` removes the project's one-off containers, by the labels `com.docker.compose.project` and `com.docker.compose.oneoff=True`, drops the test databases, removes the project's dangling images, and with `--all` recreates the development database empty. In a `while read` loop over the databases, give `docker compose exec` a `</dev/null`: otherwise it reads the loop's input, and only the first database is dropped.
-  - A stack that can't give each worktree its own test run, like one local Supabase, says so in `CLAUDE.md`.
+  - A stack that can't give each worktree its own test run, like one local Supabase, says so in the instructions file.
   - With Docker Desktop on, run each one once.
 - **Plugins**, with `--plugin`: if a plugin the project turns on is also on at user scope on this machine, offer `claude plugin disable <id> --scope user`, so it loads only where a project turns it on.
 - **`.github/workflows/check.yml`:** add the stack's setup steps before the `scripts/check.sh` step. If the repo's CI already writes its steps inline, propose moving them into `scripts/check.sh`, as a change in that repo.
-- **`CLAUDE.md`:** start from `${CLAUDE_SKILL_DIR}/templates/CLAUDE.template.md`. Write it in the project's language, under 200 lines, with only what Claude can't work out from the code. On an existing file, add only the missing parts: the Backlog and Decisions lines, the lines on how much OpenSpec a change needs and how every change reaches its base, `scripts/check.sh` and any dev scripts under Commands, and what to run after a fresh clone: `core.hooksPath`, and the install line for each plugin the project turns on.
+- **Instructions:** the file every session starts from. Which file holds them follows the machine's tools, and the report says what's missing.
+  - **With Antigravity among the tools,** `AGENTS.md` holds them, since that's the file Antigravity reads. `CLAUDE.md` then only imports it, with `@AGENTS.md` on its first line and below it what Claude Code alone needs, such as a plugin's install line. The kit writes that `CLAUDE.md` when the repo has none.
+  - **With Claude Code alone,** `CLAUDE.md` holds them.
+  - **A new file** starts from `${CLAUDE_SKILL_DIR}/templates/instructions.template.md`. Write it in the project's language, under 200 lines, with only what an agent can't work out from the code.
+  - **On an existing file,** add only the missing parts: the Backlog and Decisions lines, the lines on how much OpenSpec a change needs and how every change reaches its base, `scripts/check.sh` and any dev scripts under Commands, and what to run after a fresh clone: `core.hooksPath`, and the install line for each plugin the project turns on.
+  - **An existing `CLAUDE.md` in a repo that now needs `AGENTS.md`:** the report names the move, `git mv CLAUDE.md AGENTS.md`, which keeps the file's history. Show it to the owner and make it only with their OK, since it renames the file their sessions have read until now. Then run step 3's command again, which writes the `CLAUDE.md` that imports it, and bring back under the import the lines only Claude Code needs.
 - **OpenSpec:** if it isn't set up:
   - If the dry run reported leftovers from OpenSpec before 1.0, show the owner each file and block it names, since init removes them without asking. Run init only with the owner's OK.
-  - Run `openspec init --tools claude`. Add `--scope project` for a shared repo, and `--language "<language>"` for a project that isn't in English: it writes the language lines into the `context`. On the machine scope, init writes the skills to `~/.agents/skills/` and `~/.claude/skills/`, outside the repo, so run it outside the sandbox.
+  - Run the `openspec init --tools` command the report gives, which names the machine's tools. Add `--scope project` for a shared repo, and `--language "<language>"` for a project that isn't in English: it writes the language lines into the `context`. On the machine scope, init writes the skills outside the repo, to `~/.agents/skills/` and each tool's own skills folder: your tool's notes say how to run it.
   - Point the `context` in `openspec/config.yaml` at `openspec/context/vision.md` with a line of text, under any language lines, and start that file from `${CLAUDE_SKILL_DIR}/templates/vision.template.md`, in the project's language.
   - Set `schema:` in `openspec/config.yaml` to the schema the owner chose: `tdd-orchestrated` or one of its combinations, whose changes `/nen:orchestrate` applies. If the dry run says the schema isn't built on this machine, the owner runs `bun scripts/apply.ts` from a nen-harness clone first.
 - **OpenSpec on another schema:** in a repo that already uses OpenSpec, the dry run reports a schema other than `tdd-orchestrated` or one of its combinations. Tell the owner and leave it: moving a repo with work under way is a change in that repo, and each change keeps the schema it started with.

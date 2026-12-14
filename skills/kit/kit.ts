@@ -1,15 +1,19 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { applyBase, describe, isObject, type Json, type JsonObject } from "../../scripts/settings-merge.ts";
+import { machineChoice, TOOL_NAMES, TOOLS, type Tool as CodingTool } from "../../scripts/tools.ts";
 
 const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>... [--frontend-architecture <name>]] [--backend <glob>... --backend-architecture <name>] [--docker] [--dev] [--plugin <id>]... [repo]
 
   Shows what the per-repo kit would add to <repo>, the current folder by
   default. With --write it adds it. It never overwrites a file: the project's
   settings are merged, and every other file is created only when it's missing.
+  It writes the files of the tools this machine uses, Claude Code,
+  Antigravity's CLI or both: the choice bun scripts/apply.ts --tools saved, or
+  the tools it finds installed.
 
   --frontend <glob>        a rule for the frontend's files: semantic tokens and the mockup checklist
   --frontend-architecture  the frontend's architecture: fsd writes the Feature-Sliced Design rule;
@@ -18,9 +22,9 @@ const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>... [--frontend-arc
   --backend <glob>         the backend's files, which the architecture rule applies to
   --backend-architecture   the backend's architecture: hexagonal writes the hexagonal rule; framework,
                            for a framework's own conventions, or other write a stub to fill in with the owner
-  --docker                 allow docker compose, and run Docker and scripts/check.sh outside the sandbox
+  --docker                 in Claude Code, allow docker compose, and run Docker and scripts/check.sh outside the sandbox
   --dev                    scripts/dev/up.sh, test.sh and clean.sh, for a project with local services
-  --plugin <id>            turn on a plugin for this project, such as vercel@claude-plugins-official`;
+  --plugin <id>            turn on a Claude Code plugin for this project, such as vercel@claude-plugins-official`;
 
 const TEMPLATES = join(import.meta.dir, "templates");
 const README = "https://github.com/Krud3/nen-harness";
@@ -32,6 +36,12 @@ const OPENSPEC_LEGACY_MARKED = ["CLAUDE.md", "AGENTS.md"];
 const OPENSPEC_LEGACY_MARKER = "OPENSPEC:START";
 const OPENSPEC_LEGACY_PROJECT = "openspec/project.md";
 const SETTINGS = ".claude/settings.json";
+const RULES = ".claude/rules";
+const RULES_MANIFEST = ".agents/rules.json";
+const SHARED_INSTRUCTIONS = "AGENTS.md";
+const CLAUDE_INSTRUCTIONS = ["CLAUDE.md", ".claude/CLAUDE.md"];
+const IMPORTS_SHARED = /^@(\.\.?\/)?AGENTS\.md[ \t]*$/m;
+const OPENSPEC_TOOL: Record<CodingTool, string> = { claude: "claude", agy: "antigravity-cli" };
 const HOOKS = ".githooks";
 const PLUGIN_ID = /^[^@\s]+@[^@\s]+$/;
 const DEV_SCRIPTS = [
@@ -195,26 +205,37 @@ function settingsBase(variants: Variants): JsonObject {
   return parts.reduce<JsonObject>((base, part) => applyBase(base, part, []).settings, {});
 }
 
-function settingsItems(root: string, variants: Variants): Item[] {
-  const text = readText(root, SETTINGS);
+function mergedJsonItems(root: string, target: string, base: JsonObject): Item[] {
+  const text = readText(root, target);
   let current: Json = {};
   if (text !== undefined) {
     try {
       current = JSON.parse(text);
     } catch {
-      throw new KitError(`${SETTINGS} isn't valid JSON: fix it, then run the kit again.`);
+      throw new KitError(`${target} isn't valid JSON: fix it, then run the kit again.`);
     }
   }
-  if (!isObject(current)) throw new KitError(`${SETTINGS} isn't a JSON object: fix it, then run the kit again.`);
-  const result = applyBase(current, settingsBase(variants), []);
+  if (!isObject(current)) throw new KitError(`${target} isn't a JSON object: fix it, then run the kit again.`);
+  const result = applyBase(current, base, []);
   const items: Item[] = result.conflicts.map((conflict) => ({
     kind: "note",
-    text: `${SETTINGS}: ${conflict.path.join(".")} is ${JSON.stringify(conflict.machine)}, and the kit's value is ${JSON.stringify(conflict.base)}. The project's value stays.`,
+    text: `${target}: ${conflict.path.join(".")} is ${JSON.stringify(conflict.machine)}, and the kit's value is ${JSON.stringify(conflict.base)}. The project's value stays.`,
   }));
   const added = result.added.filter((entry) => entry.kind !== "container");
-  if (added.length === 0) return [{ kind: "present", target: SETTINGS }, ...items];
-  const write = () => writeFile(root, SETTINGS, `${JSON.stringify(result.settings, null, 2)}\n`);
-  return [{ kind: "add", target: SETTINGS, detail: added.map(describe).join(", "), write }, ...items];
+  if (added.length === 0) return [{ kind: "present", target }, ...items];
+  const write = () => writeFile(root, target, `${JSON.stringify(result.settings, null, 2)}\n`);
+  return [{ kind: "add", target, detail: added.map(describe).join(", "), write }, ...items];
+}
+
+function settingsItems(root: string, variants: Variants, uses: CodingTool[]): Item[] {
+  if (uses.includes("claude")) return mergedJsonItems(root, SETTINGS, settingsBase(variants));
+  if (!variants.docker && variants.plugins.length === 0) return [];
+  return [
+    {
+      kind: "note",
+      text: `${SETTINGS} is Claude Code's, which isn't among this machine's tools, so --docker and --plugin add nothing here.`,
+    },
+  ];
 }
 
 function templateItem(root: string, target: string, name: string, detail: string, mode?: number): Item {
@@ -235,24 +256,65 @@ function devScriptItems(root: string, variants: Variants): Item[] {
   return DEV_SCRIPTS.flatMap(({ name, detail }) => scriptItems(root, `scripts/dev/${name}`, `dev/${name}`, detail));
 }
 
-function ruleItems(root: string, name: string, globs: string[], templateName: string, detail: string): Item[] {
-  const target = `.claude/rules/${name}`;
-  if (existsSync(join(root, target))) return [{ kind: "present", target }];
+function expandBraces(glob: string): string[] {
+  const group = /\{([^{}]*)\}/.exec(glob);
+  if (group === null) return [glob];
+  const before = glob.slice(0, group.index);
+  const after = glob.slice(group.index + group[0].length);
+  return group[1].split(",").flatMap((part) => expandBraces(`${before}${part}${after}`));
+}
+
+function ruleScope(globs: string[], uses: CodingTool[]): string {
   const paths = globs.map((glob) => `  - ${JSON.stringify(glob)}\n`).join("");
-  const write = () => writeFile(root, target, template(templateName).replace("# nen:paths\n", paths));
+  if (!uses.includes("agy")) return paths;
+  return `${paths}trigger: glob\nglobs: ${JSON.stringify(globs.flatMap(expandBraces).join(", "))}\n`;
+}
+
+function ruleItems(root: string, name: string, globs: string[], templateName: string, detail: string, uses: CodingTool[]): Item[] {
+  const target = `${RULES}/${name}`;
+  if (existsSync(join(root, target))) return [{ kind: "present", target }];
+  const write = () => writeFile(root, target, template(templateName).replace("# nen:paths\n", ruleScope(globs, uses)));
   return [{ kind: "add", target, detail: `${detail}, for ${globs.join(", ")}`, write }];
 }
 
-function frontendRuleItems(root: string, variants: Variants): Item[] {
+function frontendRuleItems(root: string, variants: Variants, uses: CodingTool[]): Item[] {
   if (variants.frontend.length === 0) return [];
-  return ruleItems(root, "frontend.md", variants.frontend, "frontend.md", "semantic tokens and the mockup checklist");
+  return ruleItems(root, "frontend.md", variants.frontend, "frontend.md", "semantic tokens and the mockup checklist", uses);
 }
 
-function architectureRuleItems(root: string, variants: Variants, side: Side): Item[] {
+function architectureRuleItems(root: string, variants: Variants, side: Side, uses: CodingTool[]): Item[] {
   const name = chosen(variants, side);
   const architecture = name === undefined ? undefined : ARCHITECTURES[side][name];
   if (architecture === undefined) return [];
-  return ruleItems(root, `architecture-${side}.md`, variants[side], architecture.template, architecture.detail);
+  return ruleItems(root, `architecture-${side}.md`, variants[side], architecture.template, architecture.detail, uses);
+}
+
+function frontmatter(text: string): string | undefined {
+  return /^---\n([\s\S]*?)\n---[ \t]*(\n|$)/.exec(text)?.[1];
+}
+
+function untriggeredRuleItems(root: string): Item[] {
+  const folder = join(root, RULES);
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".md"))
+    .sort()
+    .filter((name) => !/^trigger:/m.test(frontmatter(readText(root, `${RULES}/${name}`) ?? "") ?? ""))
+    .map((name) => ({
+      kind: "note",
+      text: `${RULES}/${name} has no trigger in its frontmatter, so Antigravity drops it without a message: add trigger: glob with globs, a string of patterns separated by commas, or trigger: always_on.`,
+    }));
+}
+
+function ruleFolderItems(root: string, variants: Variants, uses: CodingTool[]): Item[] {
+  const rules = [
+    ...frontendRuleItems(root, variants, uses),
+    ...architectureRuleItems(root, variants, "frontend", uses),
+    ...architectureRuleItems(root, variants, "backend", uses),
+  ];
+  if (!uses.includes("agy")) return rules;
+  if (rules.length === 0 && !existsSync(join(root, RULES))) return [];
+  return [...rules, ...reported(() => mergedJsonItems(root, RULES_MANIFEST, { entries: [{ path: RULES }] })), ...reported(() => untriggeredRuleItems(root))];
 }
 
 function workflowItems(root: string): Item[] {
@@ -370,19 +432,20 @@ function legacyOpenSpecItems(root: string): Item[] {
   return items;
 }
 
-function openspecItems(root: string): Item[] {
+function openspecItems(root: string, uses: CodingTool[]): Item[] {
+  const init = `openspec init --tools ${uses.map((tool) => OPENSPEC_TOOL[tool]).join(",")}`;
   if (!existsSync(join(root, "openspec"))) {
     return [
       {
         kind: "note",
-        text: "OpenSpec isn't set up here: run openspec init --tools claude, or add --scope project for a repo shared with a team or CI.",
+        text: `OpenSpec isn't set up here: run ${init}, or add --scope project for a repo shared with a team or CI.`,
       },
     ];
   }
   const items: Item[] = [];
   const config = readText(root, "openspec/config.yaml");
   if (config === undefined) {
-    items.push({ kind: "note", text: "openspec/config.yaml is missing: run openspec init --tools claude." });
+    items.push({ kind: "note", text: `openspec/config.yaml is missing: run ${init}.` });
   } else {
     if (!/^context:/m.test(config)) {
       items.push({
@@ -407,13 +470,45 @@ function openspecItems(root: string): Item[] {
   return items;
 }
 
-function claudeMdItems(root: string, variants: Variants): Item[] {
-  const file = ["CLAUDE.md", ".claude/CLAUDE.md"].find((path) => existsSync(join(root, path)));
-  if (file === undefined) {
-    return [{ kind: "note", text: "There's no CLAUDE.md yet: draft one with the owner, in the project's language, from the kit's template." }];
-  }
-  const text = readText(root, file) ?? "";
+function instructionsItems(root: string, variants: Variants, uses: CodingTool[]): Item[] {
+  const claude = uses.includes("claude");
+  const agy = uses.includes("agy");
+  const claudeFile = CLAUDE_INSTRUCTIONS.find((path) => existsSync(join(root, path)));
+  const claudeText = claudeFile === undefined ? "" : (readText(root, claudeFile) ?? "");
+  const shared = readText(root, SHARED_INSTRUCTIONS);
+  const imports = IMPORTS_SHARED.test(claudeText);
   const items: Item[] = [];
+
+  if (claude && claudeFile === undefined && (agy || shared !== undefined)) {
+    const write = () => writeFile(root, "CLAUDE.md", `@${SHARED_INSTRUCTIONS}\n`);
+    items.push({ kind: "add", target: "CLAUDE.md", detail: `imports ${SHARED_INSTRUCTIONS}, which holds the instructions for every tool`, write });
+  } else if (claude && claudeFile !== undefined && shared !== undefined) {
+    if (imports) items.push({ kind: "present", target: claudeFile });
+    else {
+      items.push({
+        kind: "note",
+        text: `${claudeFile} doesn't import ${SHARED_INSTRUCTIONS}, so Claude Code reads only ${claudeFile}: put @${claudeFile === "CLAUDE.md" ? "" : "../"}${SHARED_INSTRUCTIONS} on its first line, and keep below it only what Claude Code alone needs.`,
+      });
+    }
+  }
+
+  if (agy && shared === undefined) {
+    items.push({
+      kind: "note",
+      text:
+        claudeFile === undefined
+          ? `There's no ${SHARED_INSTRUCTIONS} yet: draft one with the owner, in the project's language, from the kit's template.`
+          : `Antigravity reads ${SHARED_INSTRUCTIONS}, and the instructions are in ${claudeFile}: with the owner's OK, move them with git mv ${claudeFile} ${SHARED_INSTRUCTIONS}${claude ? ", then run the kit again, which adds a CLAUDE.md that imports it" : ""}.`,
+    });
+  }
+  if (!agy && shared === undefined && claudeFile === undefined) {
+    items.push({ kind: "note", text: "There's no CLAUDE.md yet: draft one with the owner, in the project's language, from the kit's template." });
+  }
+
+  const sharedHolds = shared !== undefined && (agy || imports || claudeFile === undefined);
+  const file = sharedHolds ? SHARED_INSTRUCTIONS : claudeFile;
+  if (file === undefined) return items;
+  const text = sharedHolds ? `${shared}\n${claude ? claudeText : ""}` : claudeText;
   if (!text.includes("scripts/check.sh")) {
     items.push({ kind: "note", text: `${file} doesn't mention scripts/check.sh: list it under Commands.` });
   }
@@ -426,10 +521,11 @@ function claudeMdItems(root: string, variants: Variants): Item[] {
       text: `${file} doesn't mention the dev scripts: list scripts/dev/up.sh, test.sh and clean.sh under Commands, and say whether test runs from different worktrees can run side by side.`,
     });
   }
+  if (!claude) return items;
   for (const plugin of variants.plugins.filter((plugin) => !text.includes(plugin))) {
     items.push({
       kind: "note",
-      text: `${file} doesn't say that a clone without ${plugin} runs claude plugin install ${plugin} --scope project once.`,
+      text: `${claudeFile ?? "CLAUDE.md"} doesn't say that a clone without ${plugin} runs claude plugin install ${plugin} --scope project once.`,
     });
   }
   return items;
@@ -466,25 +562,23 @@ function reported(items: () => Item[]): Item[] {
   }
 }
 
-export function planKit(root: string, tools: Tools, variants: Variants = NO_VARIANTS): Item[] {
+export function planKit(root: string, tools: Tools, variants: Variants = NO_VARIANTS, uses: CodingTool[] = ["claude"]): Item[] {
   checkVariants(variants);
   const ignoreLines = missingIgnoreLines(root);
   return [
     () => gitignoreItems(root, ignoreLines),
-    () => worktreeIncludeItems(root, ignoreLines.includes(".env*")),
-    () => settingsItems(root, variants),
+    () => (uses.includes("claude") ? worktreeIncludeItems(root, ignoreLines.includes(".env*")) : []),
+    () => settingsItems(root, variants, uses),
     () => scriptItems(root, "scripts/check.sh", "check.sh", "the template: fill in the steps CI runs"),
     () => devScriptItems(root, variants),
-    () => frontendRuleItems(root, variants),
-    () => architectureRuleItems(root, variants, "frontend"),
-    () => architectureRuleItems(root, variants, "backend"),
+    () => ruleFolderItems(root, variants, uses),
     () => workflowItems(root),
     () => preCommitItems(root),
     () => hooksPathItems(root),
     () => toolItems(tools),
     () => legacyOpenSpecItems(root),
-    () => openspecItems(root),
-    () => claudeMdItems(root, variants),
+    () => openspecItems(root, uses),
+    () => instructionsItems(root, variants, uses),
   ].flatMap(reported);
 }
 
@@ -591,9 +685,10 @@ function main(): void {
   }
   const root = top.stdout.trim();
 
+  const choice = machineChoice(process.env, homedir());
   let items: Item[];
   try {
-    items = planKit(root, machineTools(), variants);
+    items = planKit(root, machineTools(), variants, choice.tools);
   } catch (error) {
     if (!(error instanceof KitError)) throw error;
     console.error(`Stopped: ${error.message}`);
@@ -603,6 +698,9 @@ function main(): void {
 
   const additions = items.flatMap((item) => (item.kind === "add" ? [`${item.target}: ${item.detail}`] : []));
   console.log(`Kit for ${root}${write ? "" : " (dry run: nothing written; run again with --write to add it)"}`);
+  console.log(
+    `For ${choice.tools.map((tool) => TOOL_NAMES[tool]).join(" and ")}, ${choice.saved ? "this machine's tools" : `the tools found on this machine. To choose them, run bun scripts/apply.ts --tools ${TOOLS.join(",")} from a nen-harness clone`}.`,
+  );
   if (write) {
     const { done, failed } = applyItems(items);
     print("Added:", done);

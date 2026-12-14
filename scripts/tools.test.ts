@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { writeTools } from "./fake-tools.ts";
-import { choiceFile, defaultTools, parseTools, readChoice, saveChoice } from "./tools.ts";
+import { choiceFile, defaultTools, machineChoice, parseTools, readChoice, saveChoice } from "./tools.ts";
 
 const made: string[] = [];
 afterAll(() => {
@@ -79,5 +79,21 @@ group("the tools of a machine with no choice saved", () => {
     expect(defaultTools({ PATH: bin([]) })).toEqual(["claude"]);
     expect(defaultTools({ PATH: bin(["agy"]) })).toEqual(["claude", "agy"]);
     expect(defaultTools({})).toEqual(["claude"]);
+  });
+});
+
+group("machineChoice", () => {
+  test("gives the saved choice over what is installed", () => {
+    const home = temp();
+    saveChoice(choiceFile({}, home), ["claude"]);
+    expect(machineChoice({ PATH: bin(["agy"]) }, home)).toEqual({ tools: ["claude"], saved: true });
+  });
+
+  test("falls back to what is installed with no choice saved, or one it can't use", () => {
+    expect(machineChoice({ PATH: bin(["agy"]) }, temp())).toEqual({ tools: ["claude", "agy"], saved: false });
+    const home = temp();
+    mkdirSync(join(home, ".config", "nen"), { recursive: true });
+    writeFileSync(choiceFile({}, home), "{ not json");
+    expect(machineChoice({ PATH: bin([]) }, home)).toEqual({ tools: ["claude"], saved: false });
   });
 });

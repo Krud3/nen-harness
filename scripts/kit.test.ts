@@ -326,6 +326,197 @@ group("tools and judgment calls", () => {
   });
 });
 
+group("the machine's tools", () => {
+  const BOTH = ["claude", "agy"] as const;
+  const FILLED = "# Project\n\nscripts/check.sh\ngit config core.hooksPath .githooks\n";
+  const frontend: Variants = { ...NO_VARIANTS, frontend: ["src/**/*.{ts,tsx}", "app/**/*.tsx"] };
+  const plan = (root: string, uses: readonly ("claude" | "agy")[], variants: Variants = NO_VARIANTS) => planKit(root, ready, variants, [...uses]);
+  const write = (root: string, uses: readonly ("claude" | "agy")[], variants: Variants = NO_VARIANTS) => {
+    expect(applyItems(plan(root, uses, variants)).failed).toEqual([]);
+  };
+
+  test("with Antigravity, a new repo gets a CLAUDE.md that imports AGENTS.md, which is left to draft", () => {
+    const root = repo();
+    expect(adds(plan(root, BOTH))).toEqual([
+      ".gitignore",
+      ".claude/settings.json",
+      "scripts/check.sh",
+      ".github/workflows/check.yml",
+      ".githooks/pre-commit",
+      "core.hooksPath",
+      "CLAUDE.md",
+    ]);
+    expect(notes(plan(root, BOTH))).toContain("There's no AGENTS.md yet");
+    expect(notes(plan(root, BOTH))).not.toContain("There's no CLAUDE.md yet");
+    write(root, BOTH);
+    expect(read(root, "CLAUDE.md")).toBe("@AGENTS.md\n");
+    expect(adds(plan(root, BOTH))).toEqual([]);
+    expect(existsSync(join(root, ".agents"))).toBe(false);
+  });
+
+  test("an AGENTS.md that holds the instructions is the file the kit checks", () => {
+    const root = repo({ "AGENTS.md": "# Project\n" });
+    const text = notes(plan(root, BOTH));
+    expect(text).toContain("AGENTS.md doesn't mention scripts/check.sh");
+    expect(text).toContain("AGENTS.md doesn't say to run git config core.hooksPath");
+    write(root, BOTH);
+    expect(read(root, "CLAUDE.md")).toBe("@AGENTS.md\n");
+    expect(read(root, "AGENTS.md")).toBe("# Project\n");
+
+    const filled = repo({ "AGENTS.md": FILLED, "CLAUDE.md": "@AGENTS.md\n" });
+    expect(notes(plan(filled, BOTH))).not.toContain("AGENTS.md doesn't");
+    expect(plan(filled, BOTH)).toContainEqual({ kind: "present", target: "CLAUDE.md" });
+  });
+
+  test("an existing CLAUDE.md is never moved or rewritten: the move is left to the owner", () => {
+    const root = repo({ "CLAUDE.md": FILLED });
+    expect(adds(plan(root, BOTH))).not.toContain("CLAUDE.md");
+    expect(notes(plan(root, BOTH))).toContain(
+      "Antigravity reads AGENTS.md, and the instructions are in CLAUDE.md: with the owner's OK, move them with git mv CLAUDE.md AGENTS.md, then run the kit again, which adds a CLAUDE.md that imports it.",
+    );
+    write(root, BOTH);
+    expect(read(root, "CLAUDE.md")).toBe(FILLED);
+    expect(existsSync(join(root, "AGENTS.md"))).toBe(false);
+  });
+
+  test("a CLAUDE.md next to an AGENTS.md it doesn't import is reported, since Claude Code would read only CLAUDE.md", () => {
+    const root = repo({ "AGENTS.md": FILLED, "CLAUDE.md": "# Claude\n" });
+    expect(notes(plan(root, BOTH))).toContain("CLAUDE.md doesn't import AGENTS.md, so Claude Code reads only CLAUDE.md: put @AGENTS.md on its first line");
+    const nested = repo({ "AGENTS.md": FILLED, ".claude/CLAUDE.md": "# Claude\n" });
+    expect(notes(plan(nested, BOTH))).toContain("put @../AGENTS.md on its first line");
+    expect(notes(plan(repo({ "AGENTS.md": FILLED, ".claude/CLAUDE.md": "@../AGENTS.md\n" }), BOTH))).not.toContain("doesn't import");
+  });
+
+  test("the line on a project's plugin belongs to CLAUDE.md, under the import", () => {
+    const variants: Variants = { ...NO_VARIANTS, plugins: ["vercel@claude-plugins-official"] };
+    const root = repo({ "AGENTS.md": FILLED, "CLAUDE.md": "@AGENTS.md\n" });
+    expect(notes(plan(root, BOTH, variants))).toContain("CLAUDE.md doesn't say that a clone without vercel@claude-plugins-official runs claude plugin install");
+    const told = repo({ "AGENTS.md": FILLED, "CLAUDE.md": "@AGENTS.md\n\nclaude plugin install vercel@claude-plugins-official --scope project\n" });
+    expect(notes(plan(told, BOTH, variants))).not.toContain("claude plugin install");
+  });
+
+  test("Claude Code alone, with an AGENTS.md and no CLAUDE.md, also gets the import", () => {
+    const root = repo({ "AGENTS.md": FILLED });
+    expect(adds(plan(root, ["claude"]))).toContain("CLAUDE.md");
+    expect(notes(plan(root, ["claude"]))).not.toContain("There's no CLAUDE.md yet");
+    const imported = repo({ "AGENTS.md": "# Project\n", "CLAUDE.md": "@AGENTS.md\n" });
+    expect(notes(plan(imported, ["claude"]))).toContain("AGENTS.md doesn't mention scripts/check.sh");
+    const apart = repo({ "AGENTS.md": FILLED, "CLAUDE.md": "# Claude\n" });
+    expect(notes(plan(apart, ["claude"]))).toContain("CLAUDE.md doesn't mention scripts/check.sh");
+  });
+
+  test("with Antigravity, a rule carries both tools' scopes, and a manifest lists the rules folder", () => {
+    const root = repo();
+    expect(adds(plan(root, BOTH, frontend))).toContain(".agents/rules.json");
+    write(root, BOTH, frontend);
+    expect(read(root, ".claude/rules/frontend.md").startsWith(
+      '---\npaths:\n  - "src/**/*.{ts,tsx}"\n  - "app/**/*.tsx"\ntrigger: glob\nglobs: "src/**/*.ts, src/**/*.tsx, app/**/*.tsx"\n---\n',
+    )).toBe(true);
+    expect(JSON.parse(read(root, ".agents/rules.json"))).toEqual({ entries: [{ path: ".claude/rules" }] });
+    expect(adds(plan(root, BOTH, frontend))).toEqual([]);
+    expect(notes(plan(root, BOTH, frontend))).not.toContain("has no trigger");
+  });
+
+  test("nested and repeated braces in a glob become one pattern each for Antigravity", () => {
+    const root = repo();
+    write(root, BOTH, { ...NO_VARIANTS, frontend: ["{web,app}/src/**/*.{ts,tsx}"] });
+    expect(read(root, ".claude/rules/frontend.md")).toContain(
+      'globs: "web/src/**/*.ts, web/src/**/*.tsx, app/src/**/*.ts, app/src/**/*.tsx"\n',
+    );
+  });
+
+  test("the manifest keeps the project's own entries", () => {
+    const root = repo({ ".agents/rules.json": '{ "entries": [{ "path": "docs/rules" }] }\n', ".claude/rules/own.md": "---\ntrigger: always_on\n---\n\n# Own\n" });
+    write(root, BOTH);
+    expect(JSON.parse(read(root, ".agents/rules.json"))).toEqual({ entries: [{ path: "docs/rules" }, { path: ".claude/rules" }] });
+    expect(plan(root, BOTH)).toContainEqual({ kind: "present", target: ".agents/rules.json" });
+  });
+
+  test("a manifest that isn't valid JSON stops the run", () => {
+    const root = repo({ ".agents/rules.json": "{ not json", ".claude/rules/own.md": "# Own\n" });
+    expect(() => plan(root, BOTH)).toThrow(KitError);
+  });
+
+  test("a rule Antigravity would drop for its missing trigger is reported", () => {
+    const root = repo({
+      ".claude/rules/scoped.md": '---\npaths:\n  - "src/**"\n---\n\n# Scoped\n',
+      ".claude/rules/bare.md": "# Bare\n",
+      ".claude/rules/ready.md": '---\npaths:\n  - "src/**"\ntrigger: glob\nglobs: "src/**"\n---\n\n# Ready\ntrigger: in the body\n',
+      ".claude/rules/notes.txt": "not a rule\n",
+    });
+    const text = notes(plan(root, BOTH));
+    expect(text).toContain(".claude/rules/scoped.md has no trigger in its frontmatter, so Antigravity drops it without a message");
+    expect(text).toContain(".claude/rules/bare.md has no trigger");
+    expect(text).not.toContain("ready.md");
+    expect(text).not.toContain("notes.txt");
+    expect(notes(plan(root, ["claude"]))).not.toContain("has no trigger");
+    expect(adds(plan(root, ["claude"]))).not.toContain(".agents/rules.json");
+  });
+
+  test("OpenSpec's init is named with the machine's tools", () => {
+    expect(notes(plan(repo(), BOTH))).toContain("run openspec init --tools claude,antigravity-cli, or add --scope project");
+    expect(notes(plan(repo(), ["agy"]))).toContain("run openspec init --tools antigravity-cli, or");
+    expect(notes(plan(repo({ "openspec/specs/.gitkeep": "" }), BOTH))).toContain("openspec/config.yaml is missing: run openspec init --tools claude,antigravity-cli.");
+  });
+
+  test("Antigravity alone gets none of Claude Code's files", () => {
+    const root = repo({ ".env": "KEY=value\n" });
+    expect(adds(plan(root, ["agy"], frontend))).toEqual([
+      ".gitignore",
+      "scripts/check.sh",
+      ".claude/rules/frontend.md",
+      ".agents/rules.json",
+      ".github/workflows/check.yml",
+      ".githooks/pre-commit",
+      "core.hooksPath",
+    ]);
+    expect(notes(plan(root, ["agy"]))).toContain("There's no AGENTS.md yet");
+    const moved = notes(plan(repo({ "CLAUDE.md": FILLED }), ["agy"]));
+    expect(moved).toContain("move them with git mv CLAUDE.md AGENTS.md.");
+    const variants: Variants = { ...NO_VARIANTS, docker: true, plugins: ["vercel@claude-plugins-official"] };
+    const text = notes(plan(repo({ "AGENTS.md": FILLED }), ["agy"], variants));
+    expect(text).toContain(".claude/settings.json is Claude Code's, which isn't among this machine's tools, so --docker and --plugin add nothing here.");
+    expect(text).not.toContain("claude plugin install");
+  });
+});
+
+group("the kit's command", () => {
+  const KIT = join(import.meta.dir, "..", "skills", "kit", "kit.ts");
+  function run(home: string, path: string, args: string[] = []): string {
+    const root = repo();
+    const result = spawnSync(process.execPath, [KIT, ...args, root], { encoding: "utf8", env: { HOME: home, PATH: path } });
+    expect(result.status).toBe(0);
+    return result.stdout;
+  }
+  function binWith(...commands: string[]): string {
+    const dir = temp("kit-bin-");
+    for (const command of ["git", ...commands]) {
+      const real = command === "git" ? Bun.which("git") : undefined;
+      writeFileSync(join(dir, command), real ? `#!/bin/sh\nexec ${real} "$@"\n` : "#!/bin/sh\nexit 0\n");
+      chmodSync(join(dir, command), 0o755);
+    }
+    return dir;
+  }
+
+  test("says which tools it writes for, and how to choose them when no choice is saved", () => {
+    const out = run(temp("kit-home-"), binWith("agy"));
+    expect(out.split("\n")[1]).toBe(
+      "For Claude Code and Antigravity's CLI, the tools found on this machine. To choose them, run bun scripts/apply.ts --tools claude,agy from a nen-harness clone.",
+    );
+    expect(out).toContain("CLAUDE.md: imports AGENTS.md");
+    expect(run(temp("kit-home-"), binWith()).split("\n")[1]).toStartWith("For Claude Code, the tools found on this machine.");
+  });
+
+  test("follows the choice apply saved over what is installed", () => {
+    const home = temp("kit-home-");
+    mkdirSync(join(home, ".config", "nen"), { recursive: true });
+    writeFileSync(join(home, ".config", "nen", "tools.json"), '{ "tools": ["claude"] }\n');
+    const out = run(home, binWith("agy"));
+    expect(out.split("\n")[1]).toBe("For Claude Code, this machine's tools.");
+    expect(out).not.toContain("AGENTS.md");
+  });
+});
+
 group("check.sh template", () => {
   function checkScript(steps?: string): { root: string; cache: string } {
     const root = repo();
