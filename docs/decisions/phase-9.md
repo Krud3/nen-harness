@@ -108,7 +108,7 @@ Run on 2026-12-13 with the owner's OK, on their Antigravity quota: 15 prompts wi
 ## Plugin 0.15.0: what the trial changed
 
 - **The placeholders are visible to the model.** Without `disable-model-invocation`, the model has each placeholder in its list of skills. Tried with a copy of the plugin inside the throwaway repo, as a project plugin under another name: its `/…:kit` read the placeholder first and stopped. The cost: the model may also pick a placeholder on its own, and then says the hatsu isn't ported.
-- **A hook keeps `.env` files and denied paths unread,** the owner's choice on 2026-12-13 for the `.env` files: [hooks.json](../../hooks.json) runs [antigravity/hooks/secrets-guard.ts](../../antigravity/hooks/secrets-guard.ts) before `read_file`, `edit_file` and `run_command`.
+- **A hook keeps `.env` files and denied paths unread,** the owner's choice on 2026-12-13 for the `.env` files: [hooks.json](../../user/antigravity/hooks.json) runs [antigravity/hooks/secrets-guard.ts](../../user/antigravity/hooks/secrets-guard.ts) before `read_file`, `edit_file` and `run_command`.
   - It denies `read_file` and `edit_file` on the env files the Claude Code base keeps unread: `.env`, `.env.local`, `.env.development`, `.env.production`, `.env.staging`, `.env.test` and `.env.<name>.local`. `.env.example` stays readable.
   - It denies a shell command that names one of those files, or `.env` with a wildcard after it.
   - It denies a shell command that names a path the machine's own `read_file` deny rules cover, read from `~/.gemini/antigravity-cli/settings.json`, with `~`, `$HOME` and `${HOME}` taken as the home folder. This part wasn't in the owner's choice: it closes what the trial found, with the same hook and the deny list they had approved. Taken without the owner, for review.
@@ -581,7 +581,7 @@ Asked on 2026-12-14 whether `0.21.2` was enough, Claude named two gaps: a swarm 
   - A personal manifest's `entries` is a list of folders ([customization discovery](https://antigravity.google/docs/customization-discovery/)), and apply's merge already treats it as one: a machine set up with one entry gets the second on its next run, and `remove` takes out both.
   - Claude Code never sees the folder: its link, `~/.claude/rules/nen`, points at `user/rules` alone.
   - The cost: the two rules now come with `bun scripts/apply.ts`, not with `agy plugin install`. A machine that updates the plugin and doesn't run apply has neither.
-- **A guard for daemons:** [antigravity/hooks/daemon-guard.ts](../../antigravity/hooks/daemon-guard.ts), a second named hook in [hooks.json](../../hooks.json), before `run_command` alone. It refuses a command with `IsDaemon: true` whose standard output isn't sent to a file, and its refusal gives the command to run in its place. Every other command passes.
+- **A guard for daemons:** [antigravity/hooks/daemon-guard.ts](../../user/antigravity/hooks/daemon-guard.ts), a second named hook in [hooks.json](../../user/antigravity/hooks.json), before `run_command` alone. It refuses a command with `IsDaemon: true` whose standard output isn't sent to a file, and its refusal gives the command to run in its place. Every other command passes.
   - It's the one part of [antigravity-ssd-guard](https://github.com/eric-rolph/antigravity-ssd-guard)'s blocking hook that's taken, since a daemon is the case with no end. Left out, as in `0.21.2`: its refusals of a command sent to the background early and of an unbounded search, which also stop commands that print little.
   - It reads the command's text for a redirection of standard output to a file: `>`, `>>`, `1>` or `&>`. `2>`, `>&2`, a pipe into `tee` and a process substitution don't count. A `>` inside quotes passes for one, which leaves that command as it was without the guard.
 - **Choices taken without the owner,** for review:
@@ -607,7 +607,7 @@ Asked on 2026-12-14 whether `0.21.2` was enough, Claude named two gaps: a swarm 
   - `agy plugin validate` counts `rules 0 · hooks 2`, and `claude plugin validate` passes as before.
   - 208,000 input tokens across the five sessions, with two workers' and one subagent's on top.
   - `rules.json` was put back byte for byte, and the hooks file deleted, after its run.
-- **Open, for the owner: a plugin's hooks don't run in a swarm worker.** That's older than this change: the secrets guard, from `0.15.0`, has never covered a worker's shell commands. A worker still has the `read_file` deny rules and the sandbox. The last probe shows a way: `apply.ts` writing both guards into `~/.gemini/config/hooks.json`, with the scripts read from the clone, as the rules are. It needs a third file for apply to merge and record, and it takes the hooks out of the plugin, so that a session doesn't run each twice.
+- **Open, for the owner: a plugin's hooks don't run in a swarm worker.** That's older than this change: the secrets guard, from `0.15.0`, has never covered a worker's shell commands. A worker still has the `read_file` deny rules and the sandbox. The last probe shows a way: `apply.ts` writing both guards into `~/.gemini/config/hooks.json`, with the scripts read from the clone, as the rules are. It needs a third file for apply to merge and record, and it takes the hooks out of the plugin, so that a session doesn't run each twice. Built in `0.23.0`, below.
 - **Settled by this trial,** from `0.21.2`'s list: a subagent started with `invoke_subagent` is given a plugin's rules.
 - **Not tried:**
   - A whole run of `/nen:orchestrate` in Antigravity, which still waits on an interactive session.
@@ -615,6 +615,35 @@ Asked on 2026-12-14 whether `0.21.2` was enough, Claude named two gaps: a swarm 
   - A daemon in an interactive session, where it outlives the answer. `agy -p` ends it with the run.
   - Whether the hooks in the personal file run in the session and in a subagent.
 - 543 tests across `scripts/`.
+
+### Plugin 0.23.0: hooks for every session
+
+`0.22.0`'s trial left one item open: a plugin's hooks don't run in a swarm worker, so neither guard covered a worker's shell commands. The owner approved the fix on 2026-12-14: `apply.ts` writes both guards into Antigravity's personal hooks file, and they leave the plugin.
+
+- **What's built:**
+  - [user/antigravity/hooks.json](../../user/antigravity/hooks.json), the base: the two named hooks, each command written as `bun ./` and the script's path in the repo.
+  - The scripts moved, unchanged, to [user/antigravity/hooks/](../../user/antigravity/hooks/). The plugin's `hooks.json` and its `antigravity/` folder are gone.
+  - `apply.ts` merges the base into `~/.gemini/config/hooks.json` ([hooks](https://antigravity.google/docs/hooks/)) when `agy` is among the machine's tools. It writes each script's full path in the clone, in quotes, so a `git pull` there updates the guards, as it does the rules.
+  - `remove`, and a choice of tools without `agy`, take the hooks out. `prune` leaves the file alone.
+- **What a machine keeps.** A hook of its own in that file stays, and the report lists it. `"enabled": false` on one of nen's hooks stays too: the base leaves `enabled` out, since it defaults to `true`, so apply sets nothing against it.
+- **Choices taken without the owner,** for review:
+  - The scripts and their base live under `user/antigravity/`, next to the permissions base and the rules: `user/` is what apply sets up on a machine, and the repo's root holds what a tool installs as the plugin.
+  - The record is `nen-harness.applied.hooks.json`: the hooks file shares its folder with the rules manifest, whose record has the usual name.
+  - The warning about running apply from a worktree now comes with Antigravity alone too, and speaks of everything apply sets up. A hook that fails to run is let through ([hooks](https://antigravity.google/docs/hooks/)), so guards that point into a removed worktree would be gone without a word.
+  - `0.23.0`, a minor version: the plugin loses its hooks.
+- **The cost.** The guards come with `bun scripts/apply.ts`, not with `agy plugin install`. A machine that updates the plugin and doesn't run apply has no guard, the secrets guard included. And a machine that ran apply, with a plugin older than this one, would run the secrets guard twice in the session, once from each place, until the plugin is updated.
+- **The trial,** on 2026-12-14: 6 of 6 expected results, written first. Two `agy -p` runs on Gemini 4 Hydrogen (Low), in a throwaway repo:
+  - `apply.ts`, run from this worktree against a throwaway home folder, wrote the hooks file with both scripts' full paths. A second run found it matching the base. `remove` took both hooks out and left `{}`.
+  - That file was put in `~/.gemini/config/hooks.json`, which WSL doesn't have, for the length of each run, and deleted after it.
+  - **The session and a subagent:** each tried to start a dev server unredirected, was refused in the daemon guard's words, and started it again with its output in a file. Only the personal file could have refused it: the installed plugin, `0.21.1`, has no daemon guard.
+  - **A swarm worker:** its `cat .env.staging` and its unredirected server were both refused, and it started the server again the guard's way.
+  - `agy plugin validate` counts `rules 0 · hooks 0`, and `claude plugin validate` passes as before.
+  - 67,000 input tokens across the two sessions, with one worker's and one subagent's on top.
+- **Who gets what** has no gap left for what apply sets up: the session, a subagent and a swarm worker are all given the rules `rules.json` lists, and all run the hooks in the personal file.
+- **Not tried:**
+  - `bun scripts/apply.ts` on WSL itself: it runs from the main checkout, after the merge.
+  - A `read_file` of a `.env` file inside a swarm worker. The trial used a shell command.
+- 545 tests across `scripts/`.
 
 ## Context7 in Antigravity, plugin 0.18.0
 
