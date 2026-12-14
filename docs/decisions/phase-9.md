@@ -245,7 +245,7 @@ Proposed by the owner on 2026-12-13, after reading Antigravity's FAQ: the orches
   - Its JSON gives `result`, `session_id`, `total_cost_usd` and the tokens of each model.
   - From an Antigravity session in `auto` mode, `run_command` ran `claude -p` and then `agy -p`, each with `BypassSandbox`, which `auto` mode let through, and read each one's JSON. `run_command` takes how long to wait before the command goes on in the background, and a timeout for its notification.
 - **Not shown by the probes:**
-  - The repo was under `/tmp`, which Antigravity's sandbox mounts, so the task's commit needed no way out. In a repo under the home folder, a task worktree's commit writes to the main checkout's `.git`, outside the workspace.
+  - The repo was under `/tmp`, which Antigravity's sandbox mounts, so the task's commit needed no way out. Tried under the home folder later the same day, under [A second look, from Gemini](#a-second-look-from-gemini).
   - From Claude Code, both launches ran outside its sandbox: each CLI needs the network and its own sign-in and session files.
   - A run long enough to go to the background in Antigravity, and a follow-up to a finished run.
 - **What it changes:**
@@ -255,6 +255,27 @@ Proposed by the owner on 2026-12-13, after reading Antigravity's FAQ: the orches
   - It takes the place of the decision that every Antigravity subagent inherits the session's model, under "Steps 3 and 4": `agy -p --model` takes any model.
   - Each run's JSON has its tokens, so the usage table left out of Antigravity's first version comes with the launcher.
 - **Open, waiting on the owner,** each with Claude's recommendation:
-  1. **Where the launcher is used.** Recommended: for every task in Antigravity, and in Claude Code for the tasks it gives to `agy`. Claude Code keeps its own subagents for the tasks it gives to Claude: that path passed every trial of phases 5 to 8, the owner sees those subagents and they can ask. The other way is the launcher for every task in both tools, one path to keep, and a rewrite and a new trial of the path that works.
+  1. **Where the launcher is used.** Recommended: for every task in Antigravity, and in Claude Code for the tasks it gives to `agy`. Claude Code keeps its own subagents for the tasks it gives to Claude: that path passed every trial of phases 5 to 8, the owner sees those subagents and they can ask. The other ways:
+     - The launcher for every task in both tools, one path to keep, and a rewrite and a new trial of the path that works.
+     - In Antigravity, swarm workers for its own tasks and the launcher only to reach Claude, from the second look below. Recommended as a second step, not the first: every design needs the launcher to cross tools, the launcher's path can be tried whole from `agy -p`, and what swarm adds, workers the owner sees and can answer, shows only with the owner at an interactive session.
   2. **What a task's `model` and `effort` tags mean.** Recommended: they stay as they are, the planner's guess at how much the task needs, in Claude's names, and the schema doesn't change. The orchestrator picks the tool, the model and the effort when it launches, and shows them with the waves, as it shows its picks today. A table in the skill says which of `agy`'s models stands for which tag. The other ways: a `tool` tag in the spec, or new tags that name no tool's models, which change the schema and every change written with it.
   3. **Which tool a task goes to.** Recommended: the orchestrator's own, unless the owner says otherwise when they OK the waves, such as the docs tasks to Gemini. Nothing chooses by quota in the first version.
+
+### A second look, from Gemini
+
+The owner asked Gemini, in `agy`, about the proposal and the three recommendations, and passed its answer on on 2026-12-13. It agreed with the three, with two notes and one more way. Each was checked the same day, with six expected results written first: five passed, and the sixth didn't come up.
+
+- **The launcher is a script,** as meant: a Bun script in the skill, not shell commands the orchestrator writes each time. From Gemini's note, it also keeps each run's output in a log the owner can follow, tells a run that ended with no answer from one that finished, and prints one summary in the same shape for both tools.
+- **A commit from a task worktree under the home folder,** the case the first probes left out. Two runs of `agy -p --mode auto` on Gemini 4 Hydrogen (Low), in a throwaway repo under the home folder, with the task's worktree in the repo's `.claude/worktrees/`:
+  - As it is, the commit failed inside the sandbox, `fatal: not a git repository`, since the main checkout's `.git` isn't mounted. The model ran it again with `BypassSandbox`, `auto` mode let it through, and the run ended with `SUCCESS` in 23 seconds.
+  - It didn't stop without an answer, which was the worry. The run that did, in the trial of steps 1 and 2, had asked for a `read_file` that needs approval. No run stopped here, so telling a stopped run from its JSON is the result that didn't come up.
+  - With `--add-dir <main checkout>/.git`, the commit worked inside the sandbox at the first try, in 12 seconds. The launcher passes it.
+- **Antigravity's own way to a model per task is swarm,** which the first look missed.
+  - `invoke_subagent` and a custom agent's `model` take only a tier: `inherit`, `flash_lite`, `flash` or `pro` ([build plugins](https://antigravity.google/docs/build-plugins/)).
+  - A swarm worker takes any model in the model picker and can have a working copy of its own. Workers report on one board they all read, the coordinator usually adds a verifier and a monitor, and the CLI lists each worker and its pending approvals ([swarm](https://antigravity.google/docs/swarm/)).
+  - Probed in `agy -p`, with no `/swarm` typed: asked in a prompt, as a skill would ask, the model called `swarm` once, with `action: add`, `model: gemini-4-hydrogen-low` and `workspace: branch`, and added no other worker.
+  - The session was started in the change's worktree, and the worker's branch started at the change's last commit, not at the main checkout's. Its working copy was under `~/.gemini/antigravity-cli/worktrees/`, and its branch in the repo, where `merge.ts` can merge it.
+  - The worker's own transcript shows the model that was asked for. Its commit needed no way out of the sandbox, with the main checkout's `.git` added to the session.
+  - So Antigravity can give its own tasks to swarm workers, each on its model, when the session starts in the change's worktree: it has no tool to move there, as Claude Code's `EnterWorktree` does. A review stays off the board, with `invoke_subagent` or the launcher, since the reviewer mustn't read the implementer's reasoning.
+  - Not shown: a worker that stops to ask, which only an interactive session shows; removing a worker, which deletes its working copy; and a worker's tokens, which no JSON reports.
+- **The other two ways it listed** stay out: starting the session in the change's worktree to use `invoke_subagent` alone, which still gives only tiers, and moving the whole loop into a script, which drops the orchestrator's judgment between waves.
