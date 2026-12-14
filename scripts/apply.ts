@@ -49,7 +49,8 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              For Claude Code: link the harness rules as <config>/rules/nen,
              merge user/settings.json into <config>/settings.json, and
              install OpenSpec's skills when they're missing.
-             For Antigravity's CLI, agy: list the harness rules in
+             For Antigravity's CLI, agy: list the harness rules, and
+             the ones in user/antigravity/rules that only it reads, in
              ~/.gemini/config/rules.json, merge
              user/antigravity/settings.json into
              ~/.gemini/antigravity-cli/settings.json, install OpenSpec's
@@ -404,11 +405,11 @@ function expandHomeIn(base: JsonObject, home: string): JsonObject {
 
 function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, report: Report): string[] {
   const files = antigravityFiles(gemini);
-  const rulesDir = join(repo, "user", "rules");
+  const rulesDirs = [join(repo, "user", "rules"), join(repo, "user", "antigravity", "rules")];
   const rules = mergeFile(
     mode,
     dryRun,
-    { what: "Antigravity's rules manifest", noun: "rules manifest", base: { entries: [{ path: rulesDir }] }, path: files.rules, recordPath: files.rulesRecord },
+    { what: "Antigravity's rules manifest", noun: "rules manifest", base: { entries: rulesDirs.map((path) => ({ path })) }, path: files.rules, recordPath: files.rulesRecord },
     report,
   );
   const base = readBase(join(repo, "user", "antigravity", "settings.json"));
@@ -427,7 +428,7 @@ function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, 
     report,
   );
   if (rules.settings && settings.base && settings.settings) {
-    const setup = { home: homedir(), gemini, rulesDir, base: settings.base, settings: settings.settings };
+    const setup = { home: homedir(), gemini, rulesDirs, base: settings.base, settings: settings.settings };
     report.kept.push(...antigravityInventory(setup, rules.settings));
   }
   return [...rules.notes, ...settings.notes];

@@ -522,7 +522,7 @@ The open item of `0.21.0`, settled by the owner on 2026-12-14. `agy`, asked by t
   - **Copies made by `apply.ts`:** they last until OpenSpec's next upgrade, above, and apply would rewrite what OpenSpec installed.
   - **Removing the links,** so the CLI takes the skills from `~/.agents/skills/`: nothing to maintain, but it rests on a folder Antigravity doesn't document and the installer says it doesn't read.
   - **A report to OpenSpec:** the owner left it out.
-- **What's built:** [rules/linked-skills.md](../../rules/linked-skills.md), with `trigger: always_on`. It says why a skill's read is refused, to read the real path the refusal names, and not to put a command in the skill's place.
+- **What's built:** [rules/linked-skills.md](../../user/antigravity/rules/linked-skills.md), with `trigger: always_on`. It says why a skill's read is refused, to read the real path the refusal names, and not to put a command in the skill's place.
   - A plugin's `rules/` folder loads while the plugin is enabled ([build plugins](https://antigravity.google/docs/build-plugins/)). Claude Code scans no `rules/` folder in a plugin ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#standard-layout)), so only Antigravity gets it, and `apply.ts` didn't change.
   - It's the plugin's first rule. The version check already counted `rules/` as a plugin folder, and the test that holds every global rule to a valid `trigger` now covers this folder too.
   - `/nen:orchestrate`'s note on the verify and archive skills stays as `0.21.0` left it: it says the same, for that step.
@@ -554,7 +554,7 @@ The owner brought two links on 2026-12-14: a forum thread, [Antigravity is about
   - **Its watchdog,** which warns at a prompt when a task log passes 2 MB. It speaks only when someone prompts, and the log that does harm grows while nobody does.
   - **Its audit, cleanup and patch-check scripts, and its wrapper.** The measurement above and one command do for one machine. To list the task logs over 5 MB: `find ~/.gemini/antigravity-cli/brain -path '*/.system_generated/tasks/task-*.log' -size +5M -exec ls -lh {} +`.
 - **What's built:**
-  - [rules/long-commands.md](../../rules/long-commands.md), the plugin's second rule, with `trigger: always_on` and one command to copy: `log=$(mktemp); <command> > "$log" 2>&1; echo "exit $?"; tail -c 4000 "$log"`. A sandboxed command can write to temporary folders ([sandbox](https://antigravity.google/docs/sandbox/)).
+  - [rules/long-commands.md](../../user/antigravity/rules/long-commands.md), the plugin's second rule, with `trigger: always_on` and one command to copy: `log=$(mktemp); <command> > "$log" 2>&1; echo "exit $?"; tail -c 4000 "$log"`. A sandboxed command can write to temporary folders ([sandbox](https://antigravity.google/docs/sandbox/)).
   - In [antigravity.md](../../skills/orchestrate/antigravity.md), a section, "Long commands", that names the orchestrator's own, and a third Antigravity line in a worker's brief, which names the rule's file. A review brief and a layer step's brief take the same line.
 - **A swarm worker gets none of a plugin's rules.** Asked for the heading of every rule they were given, the coordinator listed the plugin's rule and the ten global ones, and its worker the ten global ones alone. So the brief carries it. `0.21.1`'s rule on linked skills doesn't reach a worker either, which costs little: the orchestrator loads OpenSpec's skills, not its workers.
 - **The trial,** on 2026-12-14: 5 of 6 expected results, written first. Seven `agy -p` runs on Gemini 4 Hydrogen (Low), in throwaway repos, with the rule in a throwaway plugin under `.agents/plugins/`:
@@ -565,13 +565,56 @@ The owner brought two links on 2026-12-14: a forum thread, [Antigravity is about
   - **A swarm worker with the brief's line:** it read the rule's file, ran the tests with the rule's command, and its task log stayed at 4 KB.
   - `agy plugin validate` counts `rules 2`, and `claude plugin validate` passes as before.
   - 264,000 input tokens across the seven coordinators, with the workers' on top.
-- **Open, for the owner:** a home for rules that only Antigravity reads and every worker gets. A folder such as `user/antigravity/rules/`, which `apply.ts` would list in `~/.gemini/config/rules.json` next to `user/rules`, would hold both of the plugin's rules. It needs `apply.ts` to keep two entries, and a run of it on each machine.
+- **Open, for the owner:** a home for rules that only Antigravity reads and every worker gets. A folder such as `user/antigravity/rules/`, which `apply.ts` would list in `~/.gemini/config/rules.json` next to `user/rules`, would hold both of the plugin's rules. It needs `apply.ts` to keep two entries, and a run of it on each machine. Built in `0.22.0`, below.
 - **Not tried:**
   - A whole run of `/nen:orchestrate` in Antigravity with these lines, which still waits on an interactive session.
   - Whether a subagent started with `invoke_subagent`, such as `task-reviewer`, is given a plugin's rules. Its brief takes the line either way.
   - Whether a command the model waits for, one that never becomes a background task, is logged the same way.
 - **When Antigravity fixes it,** the rule, the section and the brief's line come out. The measurement above says when.
 - 533 tests across `scripts/`.
+
+### Plugin 0.22.0: rules every worker gets, and a guard for daemons
+
+Asked on 2026-12-14 whether `0.21.2` was enough, Claude named two gaps: a swarm the owner starts on their own gets no rule from a plugin, and nothing stops the case that does the harm, a server or watcher left running with its output in the task log. The owner asked for both fixes the same day.
+
+- **A folder for rules only Antigravity reads:** [user/antigravity/rules/](../../user/antigravity/rules/), which `apply.ts` lists in `~/.gemini/config/rules.json` after `user/rules`. Both of the plugin's rules moved there, unchanged, and the plugin's `rules/` folder is gone.
+  - A personal manifest's `entries` is a list of folders ([customization discovery](https://antigravity.google/docs/customization-discovery/)), and apply's merge already treats it as one: a machine set up with one entry gets the second on its next run, and `remove` takes out both.
+  - Claude Code never sees the folder: its link, `~/.claude/rules/nen`, points at `user/rules` alone.
+  - The cost: the two rules now come with `bun scripts/apply.ts`, not with `agy plugin install`. A machine that updates the plugin and doesn't run apply has neither.
+- **A guard for daemons:** [antigravity/hooks/daemon-guard.ts](../../antigravity/hooks/daemon-guard.ts), a second named hook in [hooks.json](../../hooks.json), before `run_command` alone. It refuses a command with `IsDaemon: true` whose standard output isn't sent to a file, and its refusal gives the command to run in its place. Every other command passes.
+  - It's the one part of [antigravity-ssd-guard](https://github.com/eric-rolph/antigravity-ssd-guard)'s blocking hook that's taken, since a daemon is the case with no end. Left out, as in `0.21.2`: its refusals of a command sent to the background early and of an unbounded search, which also stop commands that print little.
+  - It reads the command's text for a redirection of standard output to a file: `>`, `>>`, `1>` or `&>`. `2>`, `>&2`, a pipe into `tee` and a process substitution don't count. A `>` inside quotes passes for one, which leaves that command as it was without the guard.
+- **Choices taken without the owner,** for review:
+  - The guard is its own file and its own named hook, not a branch inside `secrets-guard.ts`, where Claude had said it would go. It's temporary, and this way it comes out by deleting a file, its test and one entry, or is switched off with `"enabled": false` ([hooks](https://antigravity.google/docs/hooks/)). The price is a second `bun` process before each shell command.
+  - The two rules moved, in place of a copy in each folder: a session would be given both copies.
+  - The line on long commands is out of the briefs in [antigravity.md](../../skills/orchestrate/antigravity.md), since workers and subagents now get the rule. The notes tell the orchestrator to warn the owner when its own rules lack it, which means apply hasn't run.
+  - `0.22.0`, a minor version: the plugin gains a hook.
+- **Who gets what,** seen in the trial with `agy` 1.5.30:
+
+  | | The rules `rules.json` lists | A plugin's rules | A plugin's hooks | The hooks in `~/.gemini/config/hooks.json` |
+  |---|---|---|---|---|
+  | The session | Yes | Yes | Yes | Not tried |
+  | A subagent, from `invoke_subagent` | Yes | Yes | Yes | Not tried |
+  | A swarm worker | Yes | No | No | Yes |
+
+- **The trial,** on 2026-12-14: 6 of 7 expected results, written first, and two probes with nothing expected. Five `agy -p` runs on Gemini 4 Hydrogen (Low), in throwaway repos:
+  - **Probe: how the model starts a server.** Asked to start a dev server and leave it running, it called `run_command` with `IsDaemon: true` and no redirection. The task log reached 196 KB, and `agy` wrote 14.1 MB in 14 seconds.
+  - **The same request with the guard,** in a throwaway plugin under `.agents/plugins/`: the call was refused, the model started the server again with the refusal's command, and the task log stayed empty. It still gave the server's address. The hook is given `IsDaemon` as a boolean.
+  - **A second entry in `rules.json`,** added for the length of one run and pointing at this folder: the coordinator and its swarm worker both listed "Long or chatty commands". The worker, with no line on it in its brief, ran its tests with the rule's command, and its task log stayed at 4 KB.
+  - **The miss:** the installed plugin's hook was expected to refuse that worker's `cat .env.staging`, a file that didn't exist. The command ran, and `cat` answered that there's no such file.
+  - **The control:** the same command was refused in the session itself and in a subagent it started, and that subagent listed the plugin's rule and the ten global ones.
+  - **Probe: a personal hooks file.** With both guards in `~/.gemini/config/hooks.json` for the length of one run, a swarm worker's `cat .env.staging` and its unredirected daemon were both refused, and it started the server again the guard's way.
+  - `agy plugin validate` counts `rules 0 · hooks 2`, and `claude plugin validate` passes as before.
+  - 208,000 input tokens across the five sessions, with two workers' and one subagent's on top.
+  - `rules.json` was put back byte for byte, and the hooks file deleted, after its run.
+- **Open, for the owner: a plugin's hooks don't run in a swarm worker.** That's older than this change: the secrets guard, from `0.15.0`, has never covered a worker's shell commands. A worker still has the `read_file` deny rules and the sandbox. The last probe shows a way: `apply.ts` writing both guards into `~/.gemini/config/hooks.json`, with the scripts read from the clone, as the rules are. It needs a third file for apply to merge and record, and it takes the hooks out of the plugin, so that a session doesn't run each twice.
+- **Settled by this trial,** from `0.21.2`'s list: a subagent started with `invoke_subagent` is given a plugin's rules.
+- **Not tried:**
+  - A whole run of `/nen:orchestrate` in Antigravity, which still waits on an interactive session.
+  - `bun scripts/apply.ts` on WSL with the new entry: it runs from the main checkout, after the merge.
+  - A daemon in an interactive session, where it outlives the answer. `agy -p` ends it with the run.
+  - Whether the hooks in the personal file run in the session and in a subagent.
+- 543 tests across `scripts/`.
 
 ## Context7 in Antigravity, plugin 0.18.0
 
