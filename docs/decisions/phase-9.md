@@ -145,10 +145,10 @@ Step 3 is built, under [Step 3: the kit in both tools](#step-3-the-kit-in-both-t
   - A task's worktree is Antigravity's own, `Workspace: branch`, since the trial showed it starts from the session's `HEAD` and leaves a branch that `merge.ts` can merge.
 - **Decided by the owner on 2026-12-13, after the trial:**
   - **Which tools a machine uses** is chosen when nen is installed, not per repo: `claude`, `agy`, and others later. Built, under [The choice of tools](#the-choice-of-tools). The kit follows the same choice: a repo gets Antigravity's files when `agy` is among the machine's tools.
-  - **The model of each task.** Every subagent inherits the session's model, and the tasks' model and effort tags are ignored in Antigravity. The owner picks the session's model, and with the Orchestrator the main session gets the planner and the tasks ran on the executor in the trial. The first real run's transcripts, which hold each step's model and tokens, say whether a tier is worth setting per call.
+  - **The model of each task.** Reopened the same day by the owner's proposal, under [Step 4: launching each tool's CLI](#step-4-launching-each-tools-cli). Every subagent inherits the session's model, and the tasks' model and effort tags are ignored in Antigravity. The owner picks the session's model, and with the Orchestrator the main session gets the planner and the tasks ran on the executor in the trial. The first real run's transcripts, which hold each step's model and tokens, say whether a tier is worth setting per call.
   - **Not on `run_workflow` yet.** The orchestrator stops to ask the owner between waves, and a workflow can't ask: a call that needs approval is denied (the CLI's built-in `run-workflow` skill).
 - **What carries over as it is:** `plan.ts`, `merge.ts`, `worktree.ts`, the task guide's TDD rules, and the schema.
-- **Still to write for Antigravity:** how the orchestrator launches a task, with `invoke_subagent`; and the two agents, `task-reviewer` and `doc-writer`, in Antigravity's format at `agents/`.
+- **Still to write for Antigravity:** how the orchestrator launches a task, with `invoke_subagent` or, as the owner proposed later, with each tool's CLI; and the two agents, `task-reviewer` and `doc-writer`, in Antigravity's format at `agents/`.
 
 ## The choice of tools
 
@@ -176,7 +176,7 @@ Built on 2026-12-13, plugin `0.16.0`, on top of the choice of tools.
   - The line on installing a project's plugin belongs to `CLAUDE.md`, below the import.
 - **Rules,** as carried over: they stay in `.claude/rules/`, and `.agents/rules.json` lists that folder.
   - The script adds the manifest only when the repo has `.claude/rules/` or the run writes a rule there, and keeps the manifest's other entries.
-  - A rule it writes carries `trigger: glob` and `globs` next to `paths`. `globs` is one string of patterns separated by commas ([rules](https://antigravity.google/docs/rules/)), and the docs don't say whether a pattern may hold braces, so the script writes each one out: `src/**/*.{ts,tsx}` becomes `src/**/*.ts, src/**/*.tsx`.
+  - A rule it writes carries `trigger: glob` and `globs` next to `paths`, until `0.16.1`, under [Settled after step 3](#settled-after-step-3). `globs` is one string of patterns separated by commas ([rules](https://antigravity.google/docs/rules/)), and the docs don't say whether a pattern may hold braces, so the script writes each one out: `src/**/*.{ts,tsx}` becomes `src/**/*.ts, src/**/*.tsx`.
   - It reports each rule in `.claude/rules/` with no `trigger`, which Antigravity drops without a message, and the skill adds it with the owner.
 - **OpenSpec's init** is named with the machine's tools, `--tools claude,antigravity-cli` for both.
 - **One `SKILL.md`,** as the owner decided, with [claude-code.md](../../skills/kit/claude-code.md) and [antigravity.md](../../skills/kit/antigravity.md) for what differs. The skill reads its tool's notes before step 1.
@@ -213,10 +213,48 @@ On 2026-12-13, with every expected result written before its run. The plugin cam
   - Not tried: an interactive session, where the docs' "interacts with files" may behave differently ([rules](https://antigravity.google/docs/rules/)).
 - **Cost.** The Antigravity runs took 9 points of the weekly Gemini quota, from 94% to 85% left.
 
-### Open after step 3, waiting on the owner
+### Settled after step 3
 
-- **The trigger of a project rule in Antigravity.** The kit writes `trigger: glob`, as carried over, and in `agy -p` such a rule does nothing today. The options:
-  - `trigger: model_decision`, with a `description` that names the files, such as "Apply when reading or changing the frontend's files, `src/**/*.{ts,tsx}`". The model sees the description from the start and reads the rule when it fits. Seen working. Recommended.
-  - `trigger: always_on`. Always in context, out of the 20,000 tokens the always-on rules share.
-  - Leave `glob` and try it in an interactive session first.
-- **Reading the owner's config inside Antigravity's sandbox.** Allow rules for `read_file` on `~/.config/nen`, `~/.config/openspec` and `~/.local/share/openspec` in [user/antigravity/settings.json](../../user/antigravity/settings.json) would mount them read-only in the sandbox, so the script and OpenSpec's read commands work inside it ([sandbox](https://antigravity.google/docs/sandbox/)). Not added: a change to the permissions base is the owner's. Until then the notes' `BypassSandbox` covers it.
+The owner merged the choice of tools and the kit on 2026-12-13, pull requests #54 and #55, and left the two decisions the trial opened to Claude: "for decisions go with yours". The three choices under "Taken without the owner" stand with that.
+
+- **The trigger of a project rule in Antigravity is `model_decision`,** plugin `0.16.1`.
+  - A rule the kit writes carries `trigger: model_decision` and a `description` next to `paths`: what the rule is for, then "Apply when reading or changing files that match" and its globs. Antigravity gives the model each such rule's path and description from the start, and the model reads the rule when its task fits ([rules](https://antigravity.google/docs/rules/)).
+  - The globs are text for the model now, so braces stay as written.
+  - Over `always_on`, which would put every project rule in every session, out of the 20,000 tokens the always-on rules share.
+  - Tried on 2026-12-13, in a throwaway repo the script wrote. Asked for a banner with a red background, with no rule named, `agy -p` on Gemini 4 Carbon (Medium) read `.claude/rules/frontend.md` as its first step and took both colors from the theme's tokens.
+  - Claude Code loads the rule the same with the new keys. Three forms of one rule, with `paths` alone, with `trigger: model_decision` and `description`, and with `0.16.0`'s `trigger: glob` and `globs`, each arrived after a read of a matching file.
+  - That check first failed for all three forms, in a repo under the session's scratch folder, and passed in `$TMPDIR` outside it. A trial that depends on a project's rules runs outside the scratch folder.
+  - A rule that `0.16.0` wrote keeps `trigger: glob`. Only the trial's repos had one.
+- **Antigravity's sandbox: the kit's notes stay, and the base gets no rule.**
+  - The notes run the kit's script, `openspec` and git's writes outside the sandbox, which the second run confirmed.
+  - The allow rules would cover less than it seemed. With the sandbox on, `read_file` rules take absolute paths ([sandbox](https://antigravity.google/docs/sandbox/)), so the base would need each machine's home folder written in, and the writes to `.git` would still run outside.
+  - Open again in step 4, where the orchestrator runs many more commands. `agy --settings` takes settings for one session only (`agy --help`, 1.5.30), which gives a way to try a rule without changing the machine's file.
+
+## Step 4: launching each tool's CLI
+
+Proposed by the owner on 2026-12-13, after reading Antigravity's FAQ: the orchestrator gives a task to `agy -p` or `claude -p`, whichever it picks, with the model and effort it picks, in place of a tool's own subagents. Checked the same day. The design at the end is open.
+
+- **Allowed.**
+  - Antigravity's FAQ says it in so many words: "running the unmodified Antigravity CLI in headless mode (`agy -p`)—including calling it as a tool or subagent from another harness—is permitted". It rules out using the harness "as a raw model proxy for an external agent loop", and sharing or reselling an account ([FAQ](https://antigravity.google/docs/faq/)). A whole task handed to `agy -p` is the first case.
+  - Claude Code's docs have no line on another harness. They say nothing prevents "an end user from signing in to the unmodified Claude Code binary with their own Claude subscription", and they rule out a product that offers the claude.ai sign-in or routes its users' requests through a plan ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). `claude setup-token` makes a token "for CI and scripts" from a subscription ([CLI reference](https://code.claude.com/docs/en/cli-reference)). The owner running `claude -p` on their own machine, from a script or from `agy`, reads as the first case. That is a reading, not a quote.
+- **Flags,** from each one's `--help`, `claude` 2.1 and `agy` 1.5.30. Both take `-p`, `--model`, `--effort`, `--agent` and `--output-format json`. `claude` goes on with `--resume <session id>`, and `agy` with `--conversation <id>`. `agy` also takes `--add-dir`, `--sandbox` and `--settings`. `agy models` lists Gemini 4 Neon, Carbon and Hydrogen, each with its effort in the name, and Claude Opus 5.5 and Sonnet 5.5, which `agy usage` counts on a quota of their own.
+- **Probes,** five expected results written first, in a throwaway repo with a git worktree per task: four passed, and one in half.
+  - From a Claude Code session, `agy -p --model gemini-4-hydrogen-low --mode auto`, run in its task's worktree, added a function and its test, ran `bun test` and committed the two files, in 11 seconds. Its transcript shows the model that was asked for.
+  - Its JSON gives `status`, `response`, `conversation_id` and the tokens. The half that failed: it names no model, and gives no cost.
+  - `claude -p --model sonnet --effort low --permission-mode auto` did the same task in its own worktree, in 19 seconds for $0.18.
+  - Its JSON gives `result`, `session_id`, `total_cost_usd` and the tokens of each model.
+  - From an Antigravity session in `auto` mode, `run_command` ran `claude -p` and then `agy -p`, each with `BypassSandbox`, which `auto` mode let through, and read each one's JSON. `run_command` takes how long to wait before the command goes on in the background, and a timeout for its notification.
+- **Not shown by the probes:**
+  - The repo was under `/tmp`, which Antigravity's sandbox mounts, so the task's commit needed no way out. In a repo under the home folder, a task worktree's commit writes to the main checkout's `.git`, outside the workspace.
+  - From Claude Code, both launches ran outside its sandbox: each CLI needs the network and its own sign-in and session files.
+  - A run long enough to go to the background in Antigravity, and a follow-up to a finished run.
+- **What it changes:**
+  - The orchestrator makes each task's worktree, as `worktree.ts` does for the change's, where a tool's own subagents got one from the tool.
+  - A finished run's JSON takes the place of a subagent's notification, and a follow-up goes through `--resume` or `--conversation`.
+  - A launched run can't ask anything, so it runs in `auto` mode, under its own tool's permissions and sandbox, not the orchestrator's. The owner doesn't see it in the orchestrator's window.
+  - It takes the place of the decision that every Antigravity subagent inherits the session's model, under "Steps 3 and 4": `agy -p --model` takes any model.
+  - Each run's JSON has its tokens, so the usage table left out of Antigravity's first version comes with the launcher.
+- **Open, waiting on the owner,** each with Claude's recommendation:
+  1. **Where the launcher is used.** Recommended: for every task in Antigravity, and in Claude Code for the tasks it gives to `agy`. Claude Code keeps its own subagents for the tasks it gives to Claude: that path passed every trial of phases 5 to 8, the owner sees those subagents and they can ask. The other way is the launcher for every task in both tools, one path to keep, and a rewrite and a new trial of the path that works.
+  2. **What a task's `model` and `effort` tags mean.** Recommended: they stay as they are, the planner's guess at how much the task needs, in Claude's names, and the schema doesn't change. The orchestrator picks the tool, the model and the effort when it launches, and shows them with the waves, as it shows its picks today. A table in the skill says which of `agy`'s models stands for which tag. The other ways: a `tool` tag in the spec, or new tags that name no tool's models, which change the schema and every change written with it.
+  3. **Which tool a task goes to.** Recommended: the orchestrator's own, unless the owner says otherwise when they OK the waves, such as the docs tasks to Gemini. Nothing chooses by quota in the first version.
