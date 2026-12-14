@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatTable, sumSessions } from "../skills/orchestrate/usage.ts";
+import { formatTable, sumAgySessions, sumSessions } from "../skills/orchestrate/usage.ts";
 
 const USAGE = join(import.meta.dir, "..", "skills", "orchestrate", "usage.ts");
 
@@ -165,5 +165,192 @@ group("usage.ts command", () => {
     const result = run(temp(), "--help");
     expect(result.status).toBe(0);
     expect(result.out).toContain("--session");
+    expect(result.out).toContain("--tool");
+  });
+
+  test("rejects an unknown --tool", () => {
+    const result = run(temp(), "--tool", "codex", "--session", "s1");
+    expect(result.status).toBe(2);
+    expect(result.out).toContain("Unknown tool codex");
+  });
+});
+
+type AgyStep = {
+  step: number;
+  model: string;
+  input: number;
+  cacheRead: number;
+  output: number;
+  time?: string;
+  toolCalls?: { name: string; args: Record<string, unknown> }[];
+};
+
+function agyTranscript(steps: AgyStep[], generics: { step: number; content: string }[] = []): string {
+  const out: string[] = [JSON.stringify({ step_index: 0, type: "USER_INPUT", content: "go" })];
+  for (const s of steps) {
+    out.push(
+      JSON.stringify({
+        step_index: s.step,
+        type: "PLANNER_RESPONSE",
+        created_at: s.time ?? "2026-12-14T06:00:00Z",
+        model: s.model,
+        input_tokens: s.input,
+        cache_read_tokens: s.cacheRead,
+        output_tokens: s.output,
+        ...(s.toolCalls ? { tool_calls: s.toolCalls } : {}),
+      }),
+    );
+  }
+  for (const g of generics) {
+    out.push(JSON.stringify({ step_index: g.step, type: "GENERIC", content: g.content }));
+  }
+  return `${out.join("\n")}\n`;
+}
+
+function writeAgySession(brain: string, id: string, content: string, file = "transcript_full.jsonl"): void {
+  const logs = join(brain, id, ".system_generated", "logs");
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, file), content);
+}
+
+const CARBON = "gemini-4-carbon-medium";
+const HYDROGEN = "gemini-4-hydrogen-low";
+
+group("sumAgySessions", () => {
+  test("sums the orchestrator, swarm workers, and invoke_subagent children by model", () => {
+    const brain = temp();
+    writeAgySession(
+      brain,
+      "coord-1",
+      agyTranscript(
+        [
+          {
+            step: 1,
+            model: CARBON,
+            input: 1000,
+            cacheRead: 500,
+            output: 100,
+            time: "2026-12-14T06:00:00Z",
+            toolCalls: [
+              { name: "swarm", args: { action: "add", name: "task-1-1", model: HYDROGEN, workspace: "branch" } },
+              { name: "invoke_subagent", args: { Role: "Review task 1.1", TypeName: "task-reviewer", Model: "inherit" } },
+            ],
+          },
+          { step: 4, model: CARBON, input: 200, cacheRead: 1200, output: 50, time: "2026-12-14T06:05:00Z" },
+        ],
+        [
+          {
+            step: 2,
+            content: `Created At: 2026-12-14T01:00:01-05:00\nCompleted At: 2026-12-14T01:00:02-05:00\n${JSON.stringify({ status: "added", name: "task-1-1", model: HYDROGEN, conversation_id: "worker-1" })}`,
+          },
+          {
+            step: 3,
+            content: `Created At: 2026-12-14T01:00:03-05:00\nCreated the following subagent:\n{\n  "conversationId": "sub-1",\n  "logAbsoluteUri": "file:///tmp/sub-1"\n}`,
+          },
+        ],
+      ),
+    );
+    writeAgySession(
+      brain,
+      "worker-1",
+      agyTranscript([{ step: 1, model: HYDROGEN, input: 400, cacheRead: 100, output: 40, time: "2026-12-14T06:01:00Z" }]),
+    );
+    writeAgySession(
+      brain,
+      "sub-1",
+      agyTranscript([{ step: 1, model: CARBON, input: 300, cacheRead: 50, output: 30, time: "2026-12-14T06:02:00Z" }]),
+    );
+
+    const report = sumAgySessions(brain, ["coord-1"]);
+    expect(report.rows).toEqual([
+      { run: "Orchestrator", model: CARBON, requests: 2, input: 1200, cacheRead: 1700, cacheWrite: null, output: 150 },
+      { run: "task-1-1", model: HYDROGEN, requests: 1, input: 400, cacheRead: 100, cacheWrite: null, output: 40 },
+      { run: "Review task 1.1", model: CARBON, requests: 1, input: 300, cacheRead: 50, cacheWrite: null, output: 30 },
+    ]);
+    expect(report.totals).toEqual([
+      { run: "Total", model: CARBON, requests: 3, input: 1500, cacheRead: 1750, cacheWrite: null, output: 180 },
+      { run: "Total", model: HYDROGEN, requests: 1, input: 400, cacheRead: 100, cacheWrite: null, output: 40 },
+    ]);
+    const table = formatTable(report);
+    expect(table).toContain("| Run | Model | Requests | Input | Cache reads | Output |");
+    expect(table).not.toContain("Cache writes");
+    expect(table).toContain("| Orchestrator | gemini-4-carbon-medium | 2 | 1,200 | 1,700 | 150 |");
+  });
+
+  test("handles quoted tool_call args from compact transcript.jsonl and deduplicates repeated session IDs", () => {
+    const brain = temp();
+    writeAgySession(
+      brain,
+      "coord-compact",
+      agyTranscript(
+        [
+          {
+            step: 1,
+            model: CARBON,
+            input: 500,
+            cacheRead: 0,
+            output: 20,
+            toolCalls: [{ name: "invoke_subagent", args: { Role: '"Doc Writer"', TypeName: '"doc-writer"' } }],
+          },
+        ],
+        [{ step: 2, content: 'Created the following subagent:\n{"conversationId": "doc-1"}' }],
+      ),
+      "transcript.jsonl",
+    );
+    writeAgySession(
+      brain,
+      "doc-1",
+      agyTranscript([{ step: 1, model: HYDROGEN, input: 100, cacheRead: 25, output: 10, time: "2026-12-14T06:01:00Z" }]),
+    );
+    const report = sumAgySessions(brain, ["coord-compact", "coord-compact"]);
+    expect(report.rows.map((r) => [r.run, r.requests, r.input])).toEqual([
+      ["Orchestrator", 1, 500],
+      ["Doc Writer", 1, 100],
+    ]);
+  });
+
+  test("ignores manage_subagents list output and skips missing child transcripts", () => {
+    const brain = temp();
+    writeAgySession(
+      brain,
+      "coord-2",
+      agyTranscript(
+        [{ step: 1, model: CARBON, input: 100, cacheRead: 0, output: 10 }],
+        [
+          { step: 2, content: 'You have 1 active subagent(s):\n[{"role":"Swarm Worker (x)","conversationId":"nonexistent-1"}]' },
+          { step: 3, content: JSON.stringify({ status: "added", name: "never-started", conversation_id: "nonexistent-2" }) },
+        ],
+      ),
+    );
+    const report = sumAgySessions(brain, ["coord-2"]);
+    expect(report.rows).toHaveLength(1);
+    expect(report.totals[0].input).toBe(100);
+  });
+
+  test("fails loudly when a PLANNER_RESPONSE lacks token fields or the root session is missing", () => {
+    const brain = temp();
+    writeAgySession(brain, "bad", `${JSON.stringify({ step_index: 1, type: "PLANNER_RESPONSE", model: CARBON, input_tokens: 10 })}\n`);
+    expect(() => sumAgySessions(brain, ["bad"])).toThrow(/bad.*line 1.*cache_read_tokens.*output_tokens/);
+    expect(() => sumAgySessions(brain, ["missing"])).toThrow(/No transcript for session missing/);
+  });
+
+  test("counts NUL-byte lost lines in Antigravity transcripts", () => {
+    const brain = temp();
+    writeAgySession(
+      brain,
+      "nul-s",
+      `${"\u0000".repeat(200)}\n${agyTranscript([{ step: 1, model: CARBON, input: 50, cacheRead: 10, output: 5 }])}`,
+    );
+    const report = sumAgySessions(brain, ["nul-s"]);
+    expect(report.lost).toBe(1);
+    expect(formatTable(report)).toContain("1 line lost");
+  });
+
+  test("CLI runs with --tool agy and --brain", () => {
+    const brain = temp();
+    writeAgySession(brain, "cli-1", agyTranscript([{ step: 1, model: HYDROGEN, input: 1234, cacheRead: 5678, output: 90 }]));
+    const result = spawnSync("bun", [USAGE, "--tool", "agy", "--session", "cli-1", "--brain", brain], { encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("| Orchestrator | gemini-4-hydrogen-low | 1 | 1,234 | 5,678 | 90 |");
   });
 });
