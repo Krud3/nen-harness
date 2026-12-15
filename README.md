@@ -8,7 +8,7 @@ A personal setup for Claude Code, and from phase 9 for Google Antigravity's CLI,
 
 Themed after Hunter x Hunter: the harness is the nen, and each **hatsu** is a skill written for this setup.
 
-**Status:** phases 0 to 7 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. Phase 9 is in progress: the same repo is now a plugin for Antigravity too, with the global rules, a permissions base for its CLI, Context7 and the three hatsus, `/nen:orchestrate` from `0.19.0`. To install it there, see [Antigravity](#antigravity). From plugin `0.17.0`, `/nen:orchestrate` can give a task to the other tool's models through its command line.
+**Status:** phases 0 to 9 are done: the global rules and the settings base install with one command, the plugin installs from GitHub, the sandbox is on, and the base enables Context7. The plugin's hatsus are `/nen:kit`, which sets up a repo's common files, its stack variants and its architecture, `/nen:orchestrate`, which applies an OpenSpec change with subagents, and `/nen:humanizador`. A new machine is checked and set up with one command. From phase 9, the same repo is a plugin for Antigravity too, with the global rules, a permissions base for its CLI, Context7 and the three hatsus, `/nen:orchestrate` from `0.19.0`. To install it there, see [Antigravity](#antigravity). From plugin `0.17.0`, `/nen:orchestrate` can give a task to the other tool's models through its command line.
 
 ## Scope
 
@@ -250,8 +250,8 @@ The decisions behind each part are in [phase 4's decisions](docs/decisions/phase
 | 5 | Hatsus and MCP | The existing personal skills worth keeping become hatsus, and the base enables Context7's plugin | Done |
 | 6 | New machine | On a new Linux machine, one command audits what's there, shows the diff and merges | Done |
 | 7 | Lessons from piti's FSD migration | The orchestrator picks its subagents' models and efforts, works from any base branch and waits for CI, small fixes follow OpenSpec's own light path, and the FSD template keeps business code out of shared | Done |
-| 8 | Lessons from piti's adjuntar-facturas run | The six items the owner kept from the orchestrator's feedback on that run are built | In progress |
-| 9 | Antigravity | The rules, the permissions and the hatsus work in Antigravity's CLI from the same repo | In progress |
+| 8 | Lessons from piti's adjuntar-facturas run | The six items the owner kept from the orchestrator's feedback on that run are built | Done |
+| 9 | Antigravity | The rules, the permissions and the hatsus work in Antigravity's CLI from the same repo | Done |
 
 - Phases 1 to 4 are what a new project needs.
 - New hatsus come from work that keeps repeating, not from guessing in advance.
