@@ -15,6 +15,7 @@ Read this before step 1 when orchestrating in Antigravity's CLI (`agy`). Antigra
 In `auto` mode Antigravity's sandbox hides `~/.config` and keeps paths outside the workspace (including the main checkout's `.git` when your session runs in a worktree) read-only ([sandbox](https://antigravity.google/docs/sandbox/)). Run these commands with `BypassSandbox: true` from the start:
 
 - `worktree.ts`, `merge.ts`, `launch.ts`, `usage.ts` (reads `~/.gemini/antigravity-cli/brain/`), and `git` commands in a worktree (since a worktree's `.git` file points to `<main>/.git/worktrees/<name>`).
+- `plan.ts untested` and `plan.ts scope`, which run git on the worktree. `plan.ts check` and `plan.ts ready` only read `tasks.md` and the specs, and run inside the sandbox.
 - Every `openspec` command (reads `~/.config/openspec/`).
 - `agy models` (writes/reads under `~/.gemini/antigravity-cli/` and needs network).
 - `gh` commands (need network and auth).

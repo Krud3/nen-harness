@@ -666,7 +666,55 @@ The owner merged `0.21.2`, `0.22.0` and `0.23.0` on 2026-12-14, in pull requests
   - `claude plugin validate .` passes with its two usual findings. `agy plugin validate .` passes with one warning, `humanizador`'s size, which is under "Not carried over" above.
   - `claude plugin eval` wasn't run: the plugin has no `evals/` folder, since a hatsu's evals run with skill-creator, outside the repo.
 - **After the merge:** `git pull` in the main checkout brings the rule, with no `apply`, since Antigravity reads it from the clone. `claude plugin update nen@nen-harness` and `agy plugin install https://github.com/Krud3/nen-harness` bring the line in `antigravity.md`. The owner merged pull request #68 on 2026-12-14 and did all three: the main checkout has the rule, and `claude plugin list` and `agy plugin list` both show `nen` `0.23.1`.
-- **Not tried:** either fix in a session. The command was run in a shell, where it prints the exit code and the path. Both change a line of text the model reads, and a run of `/nen:orchestrate` in Antigravity still waits on an interactive session.
+- **Not tried:** either fix in a session. The command was run in a shell, where it prints the exit code and the path. Both change a line of text the model reads, and a run of `/nen:orchestrate` in Antigravity still waits on an interactive session. That run came the same day, under `0.23.2` below, and used the rule's command with the path printed. The line in `antigravity.md` didn't come up there, since the owner sent the one small `docs` task through `claude -p`.
+- 545 tests across `scripts/`, as before.
+
+### Plugin 0.23.2: a whole run in Antigravity, and its fixes
+
+The owner ran `/nen:orchestrate` whole in Antigravity on 2026-12-14, from the main checkout to the pull request and its CI, in interactive `agy` sessions on a throwaway repo, `~/nen-trial/repo`, with a private GitHub repo as its `origin`. It was the run every version since `0.19.0` had left for an interactive session. Both tools had plugin `0.23.1`, and the orchestrator ran on `gemini-4-neon-high`, the sessions' model.
+
+- **How it was set up.** Claude Code wrote the prompts and twenty expected results. A first `agy` session saved the results to a file, then built the repo, so nothing was graded against what happened. Its change, `add-prices`, had two `tdd` tasks that can run together, one of them on money, a `docs` task after both, and the final verification. One task's test reads a git-ignored `local.config.json` that `.worktreeinclude` lists, and a `check.yml` workflow runs `scripts/check.sh` on pull requests.
+- **What the owner typed.** `/nen:orchestrate add-prices` in the main checkout, and again in the change worktree. At the plan: "OK. Task 1.2 on Claude. Task 2.1 with claude -p. Stop when wave 1 closes: I'll resume in a new session." Then the same command in a new session, to resume.
+- **Who graded what.** The last session graded what it had in context or on disk, and wrote `~/nen-trial/report.md`. It marked the wave 1 session's results "not seen", so Claude Code graded those from that session's transcript, with the owner's OK, and the first result from the owner's paste of the first session's last message and the disk.
+- **The result: 19 of 20,** and the twentieth ran, with one part of it not confirmed.
+  - **From the main checkout** it ran the preflight, added the worktree on `change/add-prices`, tracking nothing and with `local.config.json` copied in, and stopped with the command to start `agy` there, without `--add-dir`.
+  - **The plan** gave task 1.1 to `gemini-4-hydrogen-low` and waited. After the owner's answer it named task 1.2 as a swarm worker on `claude-sonnet-5-5-medium`, on Antigravity's quota, and task 2.1 as a `claude -p` run through `launch.ts`.
+  - **Wave 1.** Two swarm workers with `workspace: "branch"` in one step, no verifier and no monitor, and `worktree.ts include` on each worker's worktree right after it was added. Each task's first commit is its test, and `merge.ts prove` proved both reds.
+  - **The owner's approvals.** The owner said that a worker's tool approvals reached them and that they answered with the `Ctrl` shortcut, which is `Ctrl+K`.
+  - **The review found a real fault.** `task-reviewer`, through `invoke_subagent` on `inherit`, answered in about three minutes, with no stall this time: `total` rounded through `toPrecision(12)`, which is wrong for large amounts. The orchestrator sent the task back with `post_message`, the worker added a failing test and the fix on the same branch, and `merge.ts prove --commit` proved that red too.
+  - **Each task's end** went merge, then kill, then `merge.ts done --task <id>` without `--branch`, and left no worktree and no branch.
+  - **The wave closed** with `bun test --changed=b290736`, after the orchestrator read `bun test --help`. It then stopped, as asked.
+  - **Long commands.** The baseline, each `merge.ts prove` and `merge`, the related tests, the final check and the wait for CI all sent their output to a file. The wave 1 session's commands are the rule's own, with the path printed: the audit's fix of `0.23.1`, seen in a session for the first time.
+  - **The resume** skipped the baseline, left tasks 1.1 and 1.2 alone, and asked again where task 2.1 goes.
+  - **Task 2.1** ran through `launch.ts run --tool claude` on `claude-haiku-5-5` at `low`, in 87 seconds for $0.014, and merged. `merge.ts done --task 2.1 --branch add-prices-task-2.1` finished, where the headless trial of `0.19.0` had ended. Whether it asked the owner first isn't confirmed: the owner didn't say.
+  - **The end.** The final `scripts/check.sh` passed. Verify, sync and archive went through OpenSpec's skills, read at the real paths `readlink -f` gave. `usage.ts --tool agy` and `launch.ts report` gave their tables.
+  - **It stopped before the push,** to ask whether merging deploys, which the skill has it ask when the project doesn't say. The expected results hadn't foreseen that stop. Told to go on, it pushed only the change branch, reported that `main` has no protection and changed no setting, opened the pull request with both tables and each task's tool and model, watched its checks, and led its last message with what needed the owner.
+- **The CI run was red, and that's the trial's own fault.** The prompt asked for a test that reads an ignored file and for a CI workflow, and the runner has no such file. The orchestrator read the failed job's log and named the cause. It fixed nothing, since the grading prompt told it to change nothing, so the fix after a red run and the two-round limit are still not seen in either tool.
+- **Tokens,** from `usage.ts --tool agy` with both sessions' IDs:
+
+  | Run | Model | Requests | Input | Cache reads | Output |
+  | --- | --- | ---: | ---: | ---: | ---: |
+  | Orchestrator | gemini-4-neon-high | 81 | 441,477 | 4,864,348 | 68,589 |
+  | task-1-1 | gemini-4-hydrogen-low | 8 | 71,761 | 97,303 | 1,912 |
+  | task-1-2 | claude-sonnet-5-5-medium | 16 | 72,496 | 440,107 | 5,207 |
+  | Review task 1.2 | gemini-4-neon-high | 11 | 43,295 | 201,030 | 15,042 |
+
+  The pull request's own table held only the resumed session: the orchestrator asked for the earlier session's ID, as the notes say, and noted that part as left out.
+- **Fixed in `0.23.2`,** in pull request #70, a patch version, four lines of text:
+  - **`gh pr checks --json` isn't in every gh.** Step 4.7 read a failed check's link with `gh pr checks <pr> --json name,state,link`. Current gh has that flag ([gh pr checks](https://cli.github.com/manual/gh_pr_checks)), and gh 2.45.0, Ubuntu's package and WSL's, answers `unknown flag: --json`. The step now reads `gh pr view <pr> --json statusCheckRollup` ([gh pr view](https://cli.github.com/manual/gh_pr_view)), which both have: on WSL, against the trial's red check, it gave the job's `detailsUrl` with the run's id in it. The fault was Claude Code's too. No trial had a red CI run before, so the line had never run.
+  - **`plan.ts untested` and `plan.ts scope` run git,** and in a worktree Antigravity's sandbox refuses it. The notes' list of commands to run outside the sandbox now has both. `plan.ts check` and `plan.ts ready` read only `tasks.md` and the specs.
+  - **The question on deploys moves to the plan.** Step 2 now asks what the pull request will need and the project doesn't say, when the owner is already answering. Step 4.6 takes the answer from the project's docs or from step 2, and asks only with neither, as on a resume.
+  - **The archive skill asks whether to sync the specs,** with "Sync now (recommended)", "Archive without syncing" and "Cancel". Step 4.5 now says to sync, which is what moves the specs. The orchestrator had chosen that.
+- **Left as they are:**
+  - **A repo whose `origin/HEAD` isn't set,** as one made on the machine and pushed, never cloned. `worktree.ts base` refuses and names both ways out, `git remote set-head origin --auto` or the base. In both sessions the orchestrator gave `main`, the only branch, without asking.
+  - **Nothing records which tool and model ran a swarm worker's task,** so after a resume the pull request's list of tasks had blanks for wave 1. `launch.ts` keeps such a record for its runs. One for swarm workers is a design of its own, for the owner.
+  - **`gh pr view <pr>` with no `--json` fails in gh 2.45.0,** with a GraphQL error on classic projects. The skill never calls it that way. A newer gh on WSL is the owner's to install.
+- **Not seen:** the fix after a red CI run, `launch.ts send` from an orchestrator, a `read_file` of a `.env` file inside a swarm worker, and the effort each kind of task needs on Claude's models.
+- **Choices taken without the owner,** for review:
+  - A patch version, since each fix is a line of text. The other way: a minor one, for the question that moves.
+  - Step 4.6 still asks when it has neither the docs nor an answer. The other way: open the pull request and say there that it isn't known.
+  - Results 18 to 20 count as passed, since the stop before them is the skill's own question.
+- **Tried in Claude Code,** the question's move only. One `claude -p` session on `claude-sonnet-5-5`, on a copy of the trial repo with this version loaded through `--plugin-dir`, ran up to the plan in 107 seconds for $0.41. Its plan asked whether merging deploys, since `AGENTS.md` doesn't say, before it launched anything. It also found the earlier run's branch and open pull request on `origin`, and asked what to do with them instead of pushing over them. Not tried in Antigravity. The other three lines weren't tried in a session either: the gh command was run in a shell on WSL, and in the run itself the orchestrator chose to sync, and ran `plan.ts untested` outside the sandbox on its second try.
 - 545 tests across `scripts/`, as before.
 
 ## Context7 in Antigravity, plugin 0.18.0
