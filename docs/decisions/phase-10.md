@@ -74,3 +74,31 @@ Built on 2026-12-28:
   - `claude plugin validate .` and `agy plugin validate .`: both passed with 5 skills (`start`, `finish`, `kit`, `orchestrate`, `humanizador`) and 2 agents (`doc-writer`, `task-reviewer`), no new warnings (`skills/start/SKILL.md` is 4,626 bytes; `skills/finish/SKILL.md` is 8,610 bytes).
   - Throwaway repo trial on a non-default `integration` base branch: `worktree.ts add` + `meta` + method-agnostic commit + wiki update + `lib/wiki.ts check` + `scripts/check.sh` all passed while leaving an untracked scratch file untouched.
   - Not run yet: paid LLM trigger evals on `/nen:start` and `/nen:finish` descriptions (left for the owner's call).
+
+## Block 3: `/nen:plan`, `.nen/changes/` and OpenSpec removal (plugin `0.27.0`)
+
+Built on 2026-12-29:
+
+- **Planner in `lib/`:** replaced `skills/orchestrate/plan.ts` with [lib/plan.ts](../../lib/plan.ts) reading `.nen/changes/<change>/plan.md` and `tasks.md`; exports `parsePlanMeta` (`Backlog:`/`Base:`), `parseTasks`, and `readPlanScenarios` (accepting both `#### Scenario: <name>` / `#### <name>` and `- **<name>:** ...` bullets under `## Scenarios` / `## Escenarios` while skipping fenced code blocks, with plain scenario names and no `capability ›` prefix; excludes `.nen/` from `testFiles`). Updated [skills/orchestrate/merge.ts](../../skills/orchestrate/merge.ts), [skills/orchestrate/start-agy.ts](../../skills/orchestrate/start-agy.ts), and tests (`plan.test.ts`, `merge.test.ts`, `start-agy.test.ts`, `launch.test.ts`).
+- **New `/nen:plan` hatsu:** added [skills/plan/](../../skills/plan/) (`SKILL.md`, `claude-code.md`, `antigravity.md`, `templates/plan.md`, `templates/tasks.md`) to turn session context, `docs/wiki/` and `.claude/rules/architecture-*.md` into `.nen/changes/<change>/plan.md` + `tasks.md` validated by `lib/plan.ts check`.
+- **Decoupled `/nen:orchestrate`, agents and kit:** rewrote [skills/orchestrate/SKILL.md](../../skills/orchestrate/SKILL.md) (13,247 bytes), [antigravity.md](../../skills/orchestrate/antigravity.md), [claude-code.md](../../skills/orchestrate/claude-code.md), [task-guide.md](../../skills/orchestrate/task-guide.md) and [other-tool.md](../../skills/orchestrate/other-tool.md) to operate on `.nen/changes/<change>/` and delegate Step 4 closing to `/nen:finish`; updated [agents/task-reviewer.md](../../agents/task-reviewer.md), [agents/claude/task-reviewer.md](../../agents/claude/task-reviewer.md), [agents/doc-writer.md](../../agents/doc-writer.md) and [agents/claude/doc-writer.md](../../agents/claude/doc-writer.md) (removing the legacy OpenSpec docs layer section); updated [skills/kit/SKILL.md](../../skills/kit/SKILL.md) architecture-migration steps to point to `/nen:plan`.
+- **Full OpenSpec retirement:**
+  - Deleted `user/openspec/`, `scripts/schema-build.ts` and `scripts/schema-build.test.ts`.
+  - Removed `Node`, `OpenSpec`, `openspecReady` and OpenSpec skill filtering from [scripts/machine.ts](../../scripts/machine.ts), [scripts/fake-tools.ts](../../scripts/fake-tools.ts) and [scripts/machine.test.ts](../../scripts/machine.test.ts).
+  - Removed schema building, profile checking and OpenSpec global skill setup from [scripts/apply.ts](../../scripts/apply.ts) and [scripts/apply.test.ts](../../scripts/apply.test.ts) (and extended `apply.test.ts`'s 24,000-byte skill body check to cover `kit`, `start`, `finish`, `plan`, `orchestrate`).
+  - Removed all 7 `openspec` allow rules from [user/settings.json](../../user/settings.json) and [user/antigravity/settings.json](../../user/antigravity/settings.json).
+  - Kept and reworded [user/antigravity/rules/linked-skills.md](../../user/antigravity/rules/linked-skills.md) for general linked skill installers (e.g., `npx skills add`), updated [user/antigravity/rules/orchestrate-launcher.md](../../user/antigravity/rules/orchestrate-launcher.md) for `.nen/changes/` and `/nen:plan`, and generalized [user/rules/subagents.md](../../user/rules/subagents.md).
+- **One-time WSL cleanup (run by owner after merging Block 3):**
+  - `bun scripts/apply.ts` automatically removes the 7 `openspec` permission rules from both settings files via `settings-merge.ts`.
+  - Leftover OpenSpec schemas and global skills are cleaned once by hand:
+    ```bash
+    rm -rf ~/.local/share/openspec/schemas/tdd-orchestrated* ~/.claude/skills/openspec-* ~/.gemini/config/skills/openspec-*
+    # Optional if OpenSpec is no longer needed globally:
+    npm uninstall -g @fission-ai/openspec
+    ```
+- **Verification:**
+  - `bun test scripts/`: 496 tests passing across 16 files (including agent-parity and 24,000-byte skill-body assertions in `scripts/apply.test.ts`).
+  - `claude plugin validate .` and `agy plugin validate .`: both passed with 6 skills (`finish`, `humanizador`, `kit`, `orchestrate`, `plan`, `start`), 2 agents (`doc-writer`, `task-reviewer`), 1 MCP server, and no new warnings (`skills/plan/SKILL.md`: 7,662 bytes; `skills/orchestrate/SKILL.md`: 13,247 bytes).
+  - Grep audit confirmed zero stray OpenSpec references outside the intentional `openspec/` migration reminder in `/nen:kit` and historical roadmap entries.
+  - End-to-end throwaway repo trial: `.nen/changes/export-csv/` (`Backlog: BILL-142`, `Base: main`, both bullet and `####` scenarios) → `lib/worktree.ts add` + `meta` → `lib/plan.ts check` + `ready` → task red/green commits → `merge.ts prove` + `merge` (verifying `Task: 1.1` and `Refs: BILL-142` footers) + `done` → `lib/plan.ts untested` → `docs/wiki/` update + `lib/wiki.ts check` → remove `.nen/changes/export-csv/` → `scripts/check.sh` passed cleanly.
+  - Not run yet: paid LLM trigger evals on `/nen:plan` and updated `/nen:orchestrate` descriptions (left for the owner's call).

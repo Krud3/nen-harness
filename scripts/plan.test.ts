@@ -10,14 +10,15 @@ import {
   findUntested,
   isTestPath,
   nextLaunch,
+  parsePlanMeta,
   parseTasks,
   pathsOverlap,
-  readScenarios,
+  readPlanScenarios,
   taskScope,
   type Task,
-} from "../skills/orchestrate/plan.ts";
+} from "../lib/plan.ts";
 
-const PLAN = join(import.meta.dir, "..", "skills", "orchestrate", "plan.ts");
+const PLAN = join(import.meta.dir, "..", "lib", "plan.ts");
 
 const made: string[] = [];
 afterAll(() => {
@@ -80,7 +81,7 @@ group("parseTasks", () => {
   test("reads ids, descriptions, groups, done boxes and tags", () => {
     const { tasks, messages } = parsed({
       Setup: [{ id: "1.1", done: true, description: "Add the dependency", tags: { type: "integration", touches: "package.json, bun.lock", after: "—", verify: "bun install works" } }],
-      Accounts: [tdd("2.1", "accounts/**, config/settings.py", "1.1", "user-accounts › Create an account; user-accounts › Superuser created from the console", { agent: "backend", resources: "local database" })],
+      Accounts: [tdd("2.1", "accounts/**, config/settings.py", "1.1", "Create an account; Superuser created from the console", { agent: "backend", resources: "local database" })],
     });
     expect(messages).toEqual([]);
     expect(tasks[0]).toMatchObject({ id: "1.1", done: true, description: "Add the dependency", group: "1. Setup", type: "integration", touches: ["package.json", "bun.lock"], after: [] });
@@ -96,18 +97,18 @@ group("parseTasks", () => {
       touches: ["accounts/**", "config/settings.py"],
       resources: ["local database"],
       after: ["1.1"],
-      scenarios: ["user-accounts › Create an account", "user-accounts › Superuser created from the console"],
+      scenarios: ["Create an account", "Superuser created from the console"],
     });
   });
 
   test("takes - as well as — for none", () => {
-    const { tasks, messages } = parsed({ Work: [tdd("1.1", "a.ts", "-", "c › s")] });
+    const { tasks, messages } = parsed({ Work: [tdd("1.1", "a.ts", "-", "Login works")] });
     expect(messages).toEqual([]);
     expect(tasks[0].after).toEqual([]);
   });
 
   test("normalizes touched paths", () => {
-    expect(parsed({ Work: [tdd("1.1", "./src/, lib/a.ts", "—", "c › s")] }).tasks[0].touches).toEqual(["src", "lib/a.ts"]);
+    expect(parsed({ Work: [tdd("1.1", "./src/, lib/a.ts", "—", "Login works")] }).tasks[0].touches).toEqual(["src", "lib/a.ts"]);
   });
 
   test("needs a known type", () => {
@@ -116,15 +117,15 @@ group("parseTasks", () => {
   });
 
   test("takes test tasks, run by a subagent, with scenarios and touches that are all test files", () => {
-    expect(one({ type: "test", model: "sonnet", effort: "low", agent: "backend", touches: "supabase/functions/tests/**, src/a.test.ts", after: "—", scenarios: "c › s" })).toEqual([]);
+    expect(one({ type: "test", model: "sonnet", effort: "low", agent: "backend", touches: "supabase/functions/tests/**, src/a.test.ts", after: "—", scenarios: "Login works" })).toEqual([]);
     expect(one({ type: "test", touches: "src/a.test.ts", after: "—" })[0]).toContain("is a test task, so it needs scenarios");
-    const outside = one({ type: "test", touches: "src/a.test.ts, src/a.ts, config.json", after: "—", scenarios: "c › s" });
+    const outside = one({ type: "test", touches: "src/a.test.ts, src/a.ts, config.json", after: "—", scenarios: "Login works" });
     expect(outside).toEqual(['1.1 is a test task, so it touches only test files; "src/a.ts" and "config.json" aren\'t.']);
   });
 
   test("takes model and effort as optional suggestions on tasks a subagent runs, with known values", () => {
     expect(one({ type: "infra", touches: "a", after: "—", verify: "x" })).toEqual([]);
-    expect(one({ type: "tdd", model: "haiku", touches: "a", after: "—", scenarios: "c › s" })).toEqual([]);
+    expect(one({ type: "tdd", model: "haiku", touches: "a", after: "—", scenarios: "Login works" })).toEqual([]);
     expect(one({ type: "docs", model: "gpt", effort: "huge", touches: "a", after: "—", verify: "x" }).join("\n")).toMatch(/model "gpt"[\s\S]*effort "huge"/);
   });
 
@@ -135,19 +136,18 @@ group("parseTasks", () => {
   });
 
   test("needs touches except on user tasks, and only integration tasks touch nothing", () => {
-    expect(one({ type: "tdd", model: "haiku", effort: "low", after: "—", scenarios: "c › s" })[0]).toContain("needs touches");
-    expect(one({ type: "tdd", model: "haiku", effort: "low", touches: "—", after: "—", scenarios: "c › s" })[0]).toContain("only an integration task");
+    expect(one({ type: "tdd", model: "haiku", effort: "low", after: "—", scenarios: "Login works" })[0]).toContain("needs touches");
+    expect(one({ type: "tdd", model: "haiku", effort: "low", touches: "—", after: "—", scenarios: "Login works" })[0]).toContain("only an integration task");
     expect(one({ type: "user", after: "—", verify: "the key works" })).toEqual([]);
     expect(one({ type: "integration", touches: "—", after: "—", verify: "x" })).toEqual([]);
   });
 
   test("needs after", () => {
-    expect(one({ type: "tdd", model: "haiku", effort: "low", touches: "a", scenarios: "c › s" })[0]).toContain("needs after");
+    expect(one({ type: "tdd", model: "haiku", effort: "low", touches: "a", scenarios: "Login works" })[0]).toContain("needs after");
   });
 
-  test("needs scenarios on tdd tasks, written capability › scenario", () => {
+  test("needs scenarios on tdd tasks", () => {
     expect(one({ type: "tdd", model: "haiku", effort: "low", touches: "a", after: "—" })[0]).toContain("needs scenarios");
-    expect(one({ type: "tdd", model: "haiku", effort: "low", touches: "a", after: "—", scenarios: "c > s" })[0]).toContain('cites "c > s"');
   });
 
   test("needs verify on infra, docs, integration and user tasks", () => {
@@ -171,14 +171,14 @@ group("parseTasks", () => {
       "  - effort: low",
       "  - touches: a",
       "  - after: —",
-      "  - scenarios: c › s",
+      "  - scenarios: Login works",
     ].join("\n");
     const messages = parseTasks(text).problems.map((problem) => `${problem.line} ${problem.message}`);
     expect(messages).toEqual([
       '4 has the tag "type" twice.',
       '5 has an unknown tag "owner". Tags: type, model, effort, agent, touches, resources, after, scenarios, verify.',
       '6 has a line under it that isn\'t a tag: "some note". Write tags as "- name: value".',
-      "7 has a checkbox under it. OpenSpec counts every checkbox as a task: write tags as plain bullets.",
+      "7 has a checkbox under it: write tags as plain bullets.",
     ]);
   });
 
@@ -190,38 +190,41 @@ group("parseTasks", () => {
   });
 });
 
-group("readScenarios", () => {
-  test("reads added and modified scenarios of delta specs, by capability path", () => {
-    const specs = writeFiles(temp("specs-"), {
-      "user-auth/spec.md": [
-        "## ADDED Requirements",
-        "### Requirement: Login",
-        "#### Scenario: Valid  credentials",
-        "#### Scenario: Wrong password",
-        "## MODIFIED Requirements",
-        "### Requirement: Logout",
+group("parsePlanMeta and readPlanScenarios", () => {
+  test("reads Backlog and Base headers before the first heading", () => {
+    expect(parsePlanMeta("Backlog: BILL-42\nBase: integration\n\n# Export\n")).toEqual({ backlog: "BILL-42", base: "integration" });
+    expect(parsePlanMeta("Base: integration\nBacklog: BILL-42\n# Export\n")).toEqual({ backlog: "BILL-42", base: "integration" });
+    expect(parsePlanMeta("# Export\nBacklog: BILL-42\n")).toEqual({});
+  });
+
+  test("reads both heading and bold-bullet scenarios under ## Scenarios or ## Escenarios, skipping code fences", () => {
+    const planDir = writeFiles(temp("plan-md-"), {
+      "en.md": [
+        "# Export",
+        "## Design",
+        "- **Not a scenario:** lives in Design",
+        "## Scenarios",
+        "- **Valid  credentials:** returns token",
+        "- **Wrong password**: returns 401",
         "#### Scenario: Logout clears the session",
-        "## REMOVED Requirements",
-        "### Requirement: Remember me",
-        "#### Scenario: Cookie lasts a month",
+        "#### Invoice numbered",
+        "```markdown",
+        "- **Inside fence:** ignored",
+        "#### Ignored heading",
+        "```",
+        "## Notes",
+        "- **After section:** ignored",
       ].join("\n"),
-      "billing/invoices/spec.md": "## ADDED Requirements\n#### Scenario: Invoice numbered\n",
+      "es.md": "# Facturas\n\n## Escenarios\n\n- **Exporta CSV:** descarga filas\n",
     });
-    expect([...readScenarios(specs, true)].sort()).toEqual([
-      "billing/invoices › Invoice numbered",
-      "user-auth › Logout clears the session",
-      "user-auth › Valid credentials",
-      "user-auth › Wrong password",
+    expect([...readPlanScenarios(join(planDir, "en.md"))].sort()).toEqual([
+      "Invoice numbered",
+      "Logout clears the session",
+      "Valid credentials",
+      "Wrong password",
     ]);
-  });
-
-  test("reads every scenario of a main spec", () => {
-    const specs = writeFiles(temp("specs-"), { "user-auth/spec.md": "## Requirements\n#### Scenario: Valid credentials\n" });
-    expect([...readScenarios(specs, false)]).toEqual(["user-auth › Valid credentials"]);
-  });
-
-  test("finds nothing when there are no specs", () => {
-    expect(readScenarios(join(temp("specs-"), "missing"), true).size).toBe(0);
+    expect([...readPlanScenarios(join(planDir, "es.md"))]).toEqual(["Exporta CSV"]);
+    expect(readPlanScenarios(join(planDir, "missing.md")).size).toBe(0);
   });
 });
 
@@ -304,21 +307,21 @@ group("nextLaunch", () => {
   });
 });
 
-function check(groups: Record<string, TaskSpec[]>, change: string[] = ["c › s"], main: string[] = [], max = 3) {
+function check(groups: Record<string, TaskSpec[]>, change: string[] = ["s"], max = 3) {
   const { tasks, problems } = parseTasks(tasksMd(groups));
-  return checkChange(tasks, problems, new Set(change), new Set(main), max);
+  return checkChange(tasks, problems, new Set(change), max);
 }
 
 group("checkChange", () => {
   test("accepts a sound plan and lays out its waves", () => {
     const result = check(
       {
-        Base: [tdd("1.1", "core/**", "—", "c › a")],
-        Features: [tdd("2.1", "feature-a/**", "1.1", "c › b"), tdd("2.2", "feature-b/**", "1.1", "c › c", { model: "opus", effort: "xhigh" })],
+        Base: [tdd("1.1", "core/**", "—", "a")],
+        Features: [tdd("2.1", "feature-a/**", "1.1", "b"), tdd("2.2", "feature-b/**", "1.1", "c", { model: "opus", effort: "xhigh" })],
         Docs: [{ id: "3.1", tags: { type: "docs", model: "haiku", effort: "low", touches: "docs/guide.md", after: "2.1, 2.2", verify: "the guide covers it" } }],
         Verification: [final("4.1", "3.1")],
       },
-      ["c › a", "c › b", "c › c"],
+      ["a", "b", "c"],
     );
     expect(result.problems).toEqual([]);
     expect(result.uncovered).toEqual([]);
@@ -332,19 +335,30 @@ group("checkChange", () => {
     ]);
   });
 
+  test("accepts a refactor or infra plan with no scenarios", () => {
+    const result = check(
+      {
+        Work: [{ id: "1.1", tags: { type: "infra", touches: "scripts/**", after: "—", verify: "script runs" } }, final("1.2", "1.1")],
+      },
+      [],
+    );
+    expect(result.problems).toEqual([]);
+    expect(result.uncovered).toEqual([]);
+  });
+
   test("splits a wave at the subagent limit", () => {
-    const result = check({ Work: [tdd("1.1", "a", "—", "c › s"), tdd("1.2", "b", "—", "c › s"), tdd("1.3", "c", "—", "c › s"), final("1.4", "1.1, 1.2, 1.3")] }, ["c › s"], [], 2);
+    const result = check({ Work: [tdd("1.1", "a", "—", "s"), tdd("1.2", "b", "—", "s"), tdd("1.3", "c", "—", "s"), final("1.4", "1.1, 1.2, 1.3")] }, ["s"], 2);
     expect(result.waves).toEqual([["1.1", "1.2"], ["1.3"], ["1.4"]]);
   });
 
   test("leaves done tasks out of the waves and the suggestions", () => {
-    const result = check({ Work: [{ ...tdd("1.1", "a", "—", "c › s"), done: true }, tdd("1.2", "b", "1.1", "c › s"), final("1.3", "1.2")] });
+    const result = check({ Work: [{ ...tdd("1.1", "a", "—", "s"), done: true }, tdd("1.2", "b", "1.1", "s"), final("1.3", "1.2")] });
     expect(result.waves).toEqual([["1.2"], ["1.3"]]);
     expect(result.suggested.map((item) => item.id)).toEqual(["1.2"]);
   });
 
   test("lists the suggestions a task has, and flags a suggested fable, xhigh or max", () => {
-    const bare = { type: "tdd", touches: "a", after: "—", scenarios: "c › s" };
+    const bare = { type: "tdd", touches: "a", after: "—", scenarios: "s" };
     const result = check({
       Work: [
         { id: "1.1", tags: bare },
@@ -361,7 +375,7 @@ group("checkChange", () => {
   });
 
   test("reports unknown, self and circular dependencies", () => {
-    const result = check({ Work: [tdd("1.1", "a", "1.2", "c › s"), tdd("1.2", "b", "1.1, 9.9", "c › s"), tdd("1.3", "c", "1.3", "c › s"), final("1.4", "1.1, 1.2, 1.3")] });
+    const result = check({ Work: [tdd("1.1", "a", "1.2", "s"), tdd("1.2", "b", "1.1, 9.9", "s"), tdd("1.3", "c", "1.3", "s"), final("1.4", "1.1, 1.2, 1.3")] });
     const messages = result.problems.map((problem) => `${problem.task} ${problem.message}`);
     expect(messages).toContain("1.2 is after 9.9, which isn't a task.");
     expect(messages).toContain("1.3 is after itself.");
@@ -370,30 +384,30 @@ group("checkChange", () => {
   });
 
   test("needs the last task to be the final verification, after every other task", () => {
-    expect(check({ Work: [tdd("1.1", "a", "—", "c › s")] }).problems[0].message).toContain("must be the integration task");
-    const late = check({ Work: [tdd("1.1", "a", "—", "c › s"), tdd("1.2", "b", "—", "c › s"), final("1.3", "1.1")] });
+    expect(check({ Work: [tdd("1.1", "a", "—", "s")] }).problems[0].message).toContain("must be the integration task");
+    const late = check({ Work: [tdd("1.1", "a", "—", "s"), tdd("1.2", "b", "—", "s"), final("1.3", "1.1")] });
     expect(late.problems.map((problem) => problem.message)).toEqual(["is the final verification, so it must come after every task; it isn't after 1.2."]);
   });
 
   test("counts tasks reached through others as before the final verification", () => {
-    expect(check({ Work: [tdd("1.1", "a", "—", "c › s"), tdd("1.2", "b", "1.1", "c › s"), final("1.3", "1.2")] }).problems).toEqual([]);
+    expect(check({ Work: [tdd("1.1", "a", "—", "s"), tdd("1.2", "b", "1.1", "s"), final("1.3", "1.2")] }).problems).toEqual([]);
   });
 
   test("keeps the full check for the final verification", () => {
-    const result = check({ Work: [{ id: "1.1", tags: { type: "infra", model: "haiku", effort: "low", touches: "a", after: "—", verify: "scripts/check.sh passes", scenarios: "c › s" } }, final("1.2", "1.1")] });
+    const result = check({ Work: [{ id: "1.1", tags: { type: "infra", model: "haiku", effort: "low", touches: "a", after: "—", verify: "scripts/check.sh passes", scenarios: "s" } }, final("1.2", "1.1")] });
     expect(result.problems.map((problem) => problem.message)).toEqual(["runs scripts/check.sh, which only the final verification runs; verify only what it touches."]);
   });
 
-  test("reports scenarios no spec has, and accepts ones from the main specs", () => {
-    const result = check({ Work: [tdd("1.1", "a", "—", "c › s; c › typo; main › old"), final("1.2", "1.1")] }, ["c › s"], ["main › old"]);
+  test("reports scenarios plan.md doesn't list", () => {
+    const result = check({ Work: [tdd("1.1", "a", "—", "s; typo"), final("1.2", "1.1")] }, ["s"]);
     expect(result.problems.filter((problem) => problem.task === "1.1").map((problem) => problem.message)).toEqual([
-      'cites "c › typo", which no spec has. Check the capability folder and the scenario\'s exact name.',
+      'cites "typo", which plan.md doesn\'t list under ## Scenarios. Check the scenario\'s exact name.',
     ]);
   });
 
   test("lists the change's scenarios no task covers", () => {
-    const result = check({ Work: [tdd("1.1", "a", "—", "c › s"), final("1.2", "1.1")] }, ["c › s", "c › missing", "a › first"]);
-    expect(result.uncovered).toEqual(["a › first", "c › missing"]);
+    const result = check({ Work: [tdd("1.1", "a", "—", "s"), final("1.2", "1.1")] }, ["s", "missing", "first"]);
+    expect(result.uncovered).toEqual(["first", "missing"]);
   });
 
   test("needs at least one task", () => {
@@ -436,38 +450,38 @@ group("findUntested", () => {
   }
 
   const tasks = [
-    task("1.1", { scenarios: ["auth › Valid credentials", "auth › Wrong password"] }),
-    task("1.2", { scenarios: ["auth › Locked account"] }),
-    task("1.3", { type: "infra", scenarios: ["deploy › Image builds"] }),
+    task("1.1", { scenarios: ["Valid credentials", "Wrong password"] }),
+    task("1.2", { scenarios: ["Locked account"] }),
+    task("1.3", { type: "infra", scenarios: ["Image builds"] }),
   ];
 
   test("finds scenarios named in test files, tracked or not, ignoring case", () => {
     const root = project({ "src/auth.test.ts": 'test("valid CREDENTIALS log in", () => {});' }, { "src/lock.test.ts": 'test("Locked account", () => {});' });
-    expect(findUntested(root, tasks)).toEqual({ files: 2, untested: [{ task: "1.1", scenario: "auth › Wrong password" }] });
+    expect(findUntested(root, tasks)).toEqual({ files: 2, untested: [{ task: "1.1", scenario: "Wrong password" }] });
   });
 
-  test("ignores the specs, source files and ignored files", () => {
+  test("ignores .nen/, source files and ignored files", () => {
     const root = project(
       {
-        "openspec/changes/x/tests/a.test.ts": "Wrong password",
+        ".nen/changes/x/tests/a.test.ts": "Wrong password",
         "src/auth.ts": "Wrong password",
         ".gitignore": "build/\n",
         "src/auth.test.ts": "Valid credentials Locked account",
       },
       { "build/b.test.ts": "Wrong password" },
     );
-    expect(findUntested(root, tasks).untested).toEqual([{ task: "1.1", scenario: "auth › Wrong password" }]);
+    expect(findUntested(root, tasks).untested).toEqual([{ task: "1.1", scenario: "Wrong password" }]);
   });
 
   test("checks only the tasks asked for, and not infra tasks", () => {
     const root = project({ "src/x.test.ts": "" });
-    expect(findUntested(root, tasks, ["1.2", "1.3"]).untested).toEqual([{ task: "1.2", scenario: "auth › Locked account" }]);
+    expect(findUntested(root, tasks, ["1.2", "1.3"]).untested).toEqual([{ task: "1.2", scenario: "Locked account" }]);
   });
 
   test("checks test tasks like tdd tasks", () => {
     const root = project({ "tests/mcp.test.ts": 'test("Lists receipts", () => {});' });
-    const tested = [task("2.1", { type: "test", scenarios: ["mcp › Lists receipts", "mcp › Reads a receipt"] })];
-    expect(findUntested(root, tested).untested).toEqual([{ task: "2.1", scenario: "mcp › Reads a receipt" }]);
+    const tested = [task("2.1", { type: "test", scenarios: ["Lists receipts", "Reads a receipt"] })];
+    expect(findUntested(root, tested).untested).toEqual([{ task: "2.1", scenario: "Reads a receipt" }]);
   });
 });
 
@@ -541,10 +555,10 @@ group("taskScope", () => {
 });
 
 group("plan.ts command", () => {
-  function change(groups: Record<string, TaskSpec[]>, spec = "## ADDED Requirements\n#### Scenario: s\n"): string {
+  function change(groups: Record<string, TaskSpec[]>, plan = "# Demo\n\n## Scenarios\n\n- **s:** works\n"): string {
     const root = writeFiles(temp("plan-cli-"), {
-      "openspec/changes/demo/tasks.md": tasksMd(groups),
-      "openspec/changes/demo/specs/c/spec.md": spec,
+      ".nen/changes/demo/tasks.md": tasksMd(groups),
+      ".nen/changes/demo/plan.md": plan,
     });
     git(root, "init", "-q");
     return root;
@@ -554,7 +568,7 @@ group("plan.ts command", () => {
     return spawnSync("bun", [PLAN, ...args, "--root", root], { encoding: "utf8" });
   }
 
-  const sound = { Work: [tdd("1.1", "a", "—", "c › s"), tdd("1.2", "b", "—", "c › s"), final("1.3", "1.1, 1.2")] };
+  const sound = { Work: [tdd("1.1", "a", "—", "s"), tdd("1.2", "b", "—", "s"), final("1.3", "1.1, 1.2")] };
 
   test("check passes a sound plan and prints its waves", () => {
     const result = run(change(sound), "check", "demo");
@@ -564,7 +578,7 @@ group("plan.ts command", () => {
   });
 
   test("check prints a task without suggestions by its type, and the suggestions that need the owner's OK", () => {
-    const bare = { type: "tdd", touches: "a", after: "—", scenarios: "c › s" };
+    const bare = { type: "tdd", touches: "a", after: "—", scenarios: "s" };
     const result = run(change({ Work: [{ id: "1.1", tags: bare }, { id: "1.2", tags: { ...bare, touches: "b", effort: "xhigh" } }, final("1.3", "1.1, 1.2")] }), "check", "demo");
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("1.1 [tdd] Task 1.1");
@@ -573,10 +587,10 @@ group("plan.ts command", () => {
   });
 
   test("check fails with the problems and the uncovered scenarios", () => {
-    const result = run(change({ Work: [tdd("1.1", "a", "—", "c › other")] }, "## ADDED Requirements\n#### Scenario: s\n#### Scenario: other\n#### Scenario: third\n"), "check", "demo");
+    const result = run(change({ Work: [tdd("1.1", "a", "—", "other")] }, "# Demo\n\n## Scenarios\n\n- **s:** a\n- **other:** b\n- **third:** c\n"), "check", "demo");
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("must be the integration task");
-    expect(result.stdout).toContain("Scenarios no task covers:\n  c › s\n  c › third");
+    expect(result.stdout).toContain("Scenarios no task covers:\n  s\n  third");
   });
 
   test("check --json gives the tasks, waves and suggestions", () => {
@@ -596,7 +610,7 @@ group("plan.ts command", () => {
   });
 
   test("ready refuses a plan with problems", () => {
-    const result = run(change({ Work: [tdd("1.1", "a", "—", "c › s")] }), "ready", "demo");
+    const result = run(change({ Work: [tdd("1.1", "a", "—", "s")] }), "ready", "demo");
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("run check");
   });

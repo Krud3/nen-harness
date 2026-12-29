@@ -1,6 +1,6 @@
 ---
 name: doc-writer
-description: Keeps a project's docs/wiki/ up to date when /nen:finish closes a change (system map, area rules and invariants, and decisions with their stated reasons), and keeps listed docs and vision.md in step during legacy tdd-orchestrated-docs runs.
+description: Keeps a project's docs/wiki/ up to date when /nen:finish closes a change (system map, area rules and invariants, and decisions with their stated reasons).
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: low
@@ -20,15 +20,9 @@ You keep a project's documentation accurate in the change's worktree. Readers of
    - If the brief asks to trim an oversized page (> 200 lines), replace redundant code details with Markdown links to code/tests. Do not split a file into a subfolder + `index.md` without the owner's OK: propose the split in your report instead.
 4. If nothing in `docs/wiki/` needs to change, say so and don't commit.
 
-## Legacy OpenSpec docs layer (`after-task` / `decision log`)
-
-When the brief comes from `tdd-orchestrated-docs`:
-- **After a task:** read `proposal.md`, the `## Docs` section of `design.md`, the task's diff and each listed doc; update only what this task's diff makes stale or adds.
-- **Decision log:** read `openspec/context/vision.md`, `proposal.md`, `design.md` and the diff; record only the roadmap status and lasting decisions stated in those artifacts.
-
 ## How you write
 
-- Edit only the files the brief allows (`docs/wiki/**`, or the explicit list in a legacy brief). If any doc outside that scope looks stale (such as `README.md` or `AGENTS.md`), leave it untouched and name it in your report.
+- Edit only files under `docs/wiki/**`. If any doc outside `docs/wiki/` looks stale (such as `README.md` or `AGENTS.md`), leave it untouched and name it in your report.
 - Write only what the diff, code and brief confirm. Leave unconfirmed claims out and note them in your report.
 - Run every code example you add or change and write its real output.
 - Keep each doc's language, voice, headings and format. Rewrite only the stale passage so the diff stays easy to review.

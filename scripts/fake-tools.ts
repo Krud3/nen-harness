@@ -29,8 +29,6 @@ export const FAKE_TOOLS: Record<string, string> = {
   gh: `echo "gh version 2.45.0 (2025-07-18)"; echo "https://github.com/cli/cli/releases/tag/v2.45.0"`,
   bwrap: `echo "bubblewrap 0.9.0"`,
   socat: `exit 0`,
-  node: `echo v24.14.1`,
-  openspec: `echo 2.3.0`,
   gitleaks: `echo 8.30.1`,
   ssh: `case "$*" in
   "-T -o BatchMode=yes -o ConnectTimeout=5 git@github.com") echo "Hi owner! You've successfully authenticated, but GitHub does not provide shell access." >&2; exit 1 ;;
@@ -44,8 +42,6 @@ export const FAKE_TOOLS_IN_PLACE = [
   "git 2.43.0",
   "gh 2.45.0",
   "bubblewrap and socat, for the sandbox",
-  "Node 24.14.1",
-  "OpenSpec 2.3.0",
   "gitleaks 8.30.1",
   "GitHub over SSH, for plugin updates",
   "Context7, connected",

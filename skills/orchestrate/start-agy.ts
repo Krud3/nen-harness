@@ -2,16 +2,17 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parsePlanMeta, type PlanMeta } from "../../lib/plan.ts";
 import { addWorktree, checkBase, defaultBranch, ensureBasePushed, ensureWorktreeOf, mainCheckout, Refusal } from "../../lib/worktree.ts";
 
 const USAGE = `Usage: nen-orchestrate <change> [max-workers] [--base <branch>] [-- <agy flags>...]
 
-  Create or reuse the change worktree .claude/worktrees/<change> for an
-  OpenSpec change and launch an interactive Antigravity CLI session inside it
-  with /nen:orchestrate <change>.
+  Create or reuse the change worktree .claude/worktrees/<change> for a planned
+  change under .nen/changes/<change> and launch an interactive Antigravity CLI
+  session inside it with /nen:orchestrate <change>.
 
-  Reads Backlog: and Base: from openspec/changes/<change>/proposal.md unless
-  --base overrides the base branch. Extra flags after -- are passed to agy.
+  Reads Backlog: and Base: from .nen/changes/<change>/plan.md unless --base
+  overrides the base branch. Extra flags after -- are passed to agy.
 
 Options:
   --base <branch>  Base branch to branch from and verify on the main checkout.`;
@@ -26,29 +27,7 @@ type Options = {
   agyArgs: string[];
 };
 
-export type ProposalMeta = { backlog?: string; base?: string };
-
-export function parseProposalMeta(text: string): ProposalMeta {
-  const meta: ProposalMeta = {};
-  const lines = text.split(/\r?\n/);
-  for (let index = 0; index < Math.min(lines.length, 6); index += 1) {
-    const line = lines[index]!.trim();
-    if (line === "") continue;
-    if (line.startsWith("#")) break;
-    const backlog = /^Backlog:\s*(\S+)\s*$/.exec(line);
-    if (backlog && meta.backlog === undefined) {
-      meta.backlog = backlog[1];
-      continue;
-    }
-    const base = /^Base:\s*(\S+)\s*$/.exec(line);
-    if (base && meta.base === undefined) {
-      meta.base = base[1];
-      continue;
-    }
-    break;
-  }
-  return meta;
-}
+export { parsePlanMeta, type PlanMeta };
 
 export function parseArgs(argv: string[]): Options | "help" | string {
   const sepIndex = argv.indexOf("--");
@@ -87,9 +66,9 @@ export function parseArgs(argv: string[]): Options | "help" | string {
   return { change, maxWorkers, base, agyArgs };
 }
 
-function readProposal(paths: string[]): ProposalMeta {
+function readPlan(paths: string[]): PlanMeta {
   for (const path of paths) {
-    if (existsSync(path)) return parseProposalMeta(readFileSync(path, "utf8"));
+    if (existsSync(path)) return parsePlanMeta(readFileSync(path, "utf8"));
   }
   return {};
 }
@@ -98,13 +77,13 @@ function start(options: Options): number {
   const main = mainCheckout(process.cwd());
   const worktree = join(main, ".claude", "worktrees", options.change);
   const worktreeExists = existsSync(worktree);
-  const mainChangeDir = join(main, "openspec", "changes", options.change);
+  const mainChangeDir = join(main, ".nen", "changes", options.change);
 
   if (!worktreeExists && !existsSync(mainChangeDir)) {
-    throw new Refusal(`openspec/changes/${options.change} wasn't found in ${main}. Check the change name or the branch it was planned on.`);
+    throw new Refusal(`.nen/changes/${options.change} wasn't found in ${main}. Plan it with /nen:plan or check the change name.`);
   }
 
-  const meta = readProposal([join(worktree, "openspec", "changes", options.change, "proposal.md"), join(mainChangeDir, "proposal.md")]);
+  const meta = readPlan([join(worktree, ".nen", "changes", options.change, "plan.md"), join(mainChangeDir, "plan.md")]);
   const base = options.base ?? meta.base ?? defaultBranch(main);
   const baseStatus = checkBase(main, base);
   if (!baseStatus.ok) {

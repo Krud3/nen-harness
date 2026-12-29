@@ -8,7 +8,7 @@ import { agyOutcome, claudeOutcome, readEvents, spentSince } from "../skills/orc
 const LAUNCH = join(import.meta.dir, "..", "skills", "orchestrate", "launch.ts");
 const IDENTITY = ["-c", "user.email=t@example.invalid", "-c", "user.name=t"];
 const SYSTEM_PATH = "/usr/bin:/bin";
-const BRIEF = "Task 1.1 of the OpenSpec change add-export.\nIt's a brief with \"quotes\" and $signs.\n";
+const BRIEF = "Task 1.1 of the planned change add-export.\nIt's a brief with \"quotes\" and $signs.\n";
 
 const FAKE_TOOL = `#!/bin/bash
 name=$(basename "$0")
@@ -96,7 +96,7 @@ function machine(tools: string[] = ["claude", "agy"]): Machine {
   write(main, { ".env": "SECRET=local\n" });
   const change = join(main, ".claude", "worktrees", "add-export");
   git(main, "worktree", "add", "-q", "-b", "add-export", change, "main");
-  commit(change, { "openspec/changes/add-export/tasks.md": "- [ ] 1.1 Export\n" }, "docs: plan the change");
+  commit(change, { ".nen/changes/add-export/tasks.md": "- [ ] 1.1 Export\n" }, "docs: plan the change");
 
   const at = { main, change, home: join(dir, "home"), bin: join(dir, "bin"), fake: join(dir, "fake") };
   for (const tool of tools) write(at.bin, { [tool]: FAKE_TOOL });

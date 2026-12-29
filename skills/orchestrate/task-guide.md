@@ -1,11 +1,11 @@
 # Task guide
 
-You were given one task of an OpenSpec change. You work alone, in your own worktree, branched from the change's latest commit, and you don't see the orchestrator's conversation: everything you need is in the change's artifacts, the task's brief and this guide. Your last message is the only thing the orchestrator receives.
+You were given one task of a planned change. You work alone, in your own worktree, branched from the change's latest commit, and you don't see the orchestrator's conversation: everything you need is in `.nen/changes/<change>/`, the task's brief and this guide. Your last message is the only thing the orchestrator receives.
 
 ## Before you change anything
 
-1. Read the change, in `openspec/changes/<change>/`: `proposal.md`, `design.md`, the specs of your task's scenarios, and `tasks.md`. `tasks.md` is context only: never edit it.
-2. Read the project's instructions, `AGENTS.md` or `CLAUDE.md`, the rules in `.claude/rules/` that apply to your files, and `openspec/config.yaml`.
+1. Read the change, in `.nen/changes/<change>/`: `plan.md` and `tasks.md`. `tasks.md` is context only: never edit it.
+2. Read the project's instructions, `AGENTS.md` or `CLAUDE.md`, and the rules in `.claude/rules/` that apply to your files.
 3. Read the code you'll change and the code around it.
 4. Your scope is the task's `touches`. Change nothing outside it. If finishing needs another file, don't touch it: say so in your report.
 5. Your worktree is a fresh checkout, with the ignored files `.worktreeinclude` lists copied in. Install the dependencies the way the project's instructions say, if your tests need them, such as `bun install --frozen-lockfile`. Don't add or remove dependencies unless that's exactly your task.
@@ -38,7 +38,7 @@ Rules:
 - Never edit a test just to make it pass. If a test was wrong, fix it, show the red again, and say so in your report.
 - Every commit after the test commit leaves the tests in your `touches` passing, the older ones too, so the reviewer, and a later `git bisect`, can stop at any of them. When your change rightly changes what an older test expects, such as a new field in a result it compares, update that test in the same commit.
 - Leave no test skipped or disabled.
-- Cover your scenarios, no more: what the specs don't ask for isn't built.
+- Cover your scenarios, no more: what `plan.md` doesn't ask for isn't built.
 
 ## A test task
 

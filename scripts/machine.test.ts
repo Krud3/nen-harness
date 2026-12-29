@@ -26,7 +26,6 @@ const check = (tools: Record<string, string | undefined>, env: Record<string, st
   checkMachine({ PATH: bin(tools), HOME: temp("machine-home-"), ...env });
 
 const GITLEAKS = "install the release binary as https://github.com/Krud3/nen-harness#gitleaks says";
-const NODE = "install a newer one from https://nodejs.org or with your version manager";
 
 group("checkMachine", () => {
   test("a machine with every tool, recent enough, has them all in place", () => {
@@ -43,8 +42,6 @@ group("checkMachine", () => {
       "git: missing. Install it: sudo apt-get install git",
       "gh: missing. Install it as https://github.com/cli/cli/blob/trunk/docs/install_linux.md says",
       "bubblewrap and socat: missing bubblewrap and socat. The sandbox needs both: sudo apt-get install bubblewrap socat",
-      `Node: missing. OpenSpec needs 22.20.0 or later: ${NODE}`,
-      "OpenSpec: missing. Install it: npm install -g @fission-ai/openspec@latest",
       `gitleaks: missing. The kit's pre-commit hook needs it: ${GITLEAKS}`,
       "GitHub over SSH: ssh is missing. Install it: sudo apt-get install openssh-client. Or set CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1 in your shell profile, so plugin updates use HTTPS",
     ]);
@@ -54,14 +51,10 @@ group("checkMachine", () => {
     const { todo } = check({
       ...FAKE_TOOLS,
       claude: fakeClaude("2.1.300"),
-      node: "echo v22.19.0",
-      openspec: "echo 2.0.1",
       gitleaks: "echo 8.16.0",
     });
     expect(todo).toEqual([
       "Claude Code 2.1.300 is older than 2.1.315, which the settings base needs. Update it: claude update",
-      `Node 22.19.0 is older than 22.20.0, which OpenSpec needs: ${NODE}`,
-      "OpenSpec 2.0.1 is older than 2.1.0, which the kit needs. Update it: npm install -g @fission-ai/openspec@latest",
       `gitleaks 8.16.0 is older than 8.19.0, which the kit's pre-commit hook needs: ${GITLEAKS}`,
     ]);
   });
@@ -87,16 +80,9 @@ group("checkMachine", () => {
   });
 
   test("a tool that fails to run is left to the owner, with no version read from its error", () => {
-    const result = check({ ...FAKE_TOOLS, openspec: `echo "Error: OpenSpec needs a newer Node" >&2; echo "Node.js v18.19.1" >&2; exit 1` });
-    expect(result.present).not.toContain("OpenSpec 18.19.1");
-    expect(result.todo).toEqual(['OpenSpec: "openspec --version" failed: Error: OpenSpec needs a newer Node']);
-    expect(result.openspecReady).toBe(false);
-  });
-
-  test("OpenSpec is ready only when it runs and is recent enough", () => {
-    expect(check(FAKE_TOOLS).openspecReady).toBe(true);
-    expect(check({ ...FAKE_TOOLS, openspec: "echo 2.0.1" }).openspecReady).toBe(false);
-    expect(check({ ...FAKE_TOOLS, openspec: undefined }).openspecReady).toBe(false);
+    const result = check({ ...FAKE_TOOLS, gitleaks: `echo "Error: missing glibc" >&2; echo "glibc 2.38.0" >&2; exit 1` });
+    expect(result.present).not.toContain("gitleaks 2.38.0");
+    expect(result.todo).toEqual(['gitleaks: "gitleaks version" failed: Error: missing glibc']);
   });
 
   test("a warning on stderr doesn't hide claude's output", () => {
@@ -199,9 +185,8 @@ group("inventory", () => {
     ]);
   });
 
-  test("leaves out OpenSpec's skills, the ones synced from claude.ai and hidden folders", () => {
+  test("leaves out nested synced folders and hidden folders", () => {
     const at = setup();
-    write(join(at.config, "skills", "openspec-propose", "SKILL.md"), "---\nname: openspec-propose\n---\n");
     write(join(at.config, "skills", "synced", "account", "pdf", "SKILL.md"), "---\nname: pdf\n---\n");
     write(join(at.config, "skills", ".trash", "old", "SKILL.md"), "---\nname: old\n---\n");
     expect(takeStock(at)).toEqual([]);
@@ -286,10 +271,9 @@ group("checkMachine without Claude Code among the machine's tools", () => {
   test("checks only what every tool needs", () => {
     const result = checkMachine({ PATH: bin(FAKE_TOOLS), HOME: temp("machine-home-") }, { claude: false });
     expect(result).toEqual({
-      present: [`Bun ${Bun.version}`, "git 2.43.0", "gh 2.45.0", "Node 24.14.1", "OpenSpec 2.3.0", "gitleaks 8.30.1"],
+      present: [`Bun ${Bun.version}`, "git 2.43.0", "gh 2.45.0", "gitleaks 8.30.1"],
       todo: [],
       servers: [],
-      openspecReady: true,
     });
   });
 

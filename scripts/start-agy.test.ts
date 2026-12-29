@@ -70,7 +70,7 @@ writeFileSync(${JSON.stringify(log)}, JSON.stringify({ cwd: process.cwd(), args:
 
   if (proposal) {
     if (proposal.branch) git(main, "switch", "-q", proposal.branch);
-    const files = { [`openspec/changes/${proposal.change}/proposal.md`]: proposal.content };
+    const files = { [`.nen/changes/${proposal.change}/plan.md`]: proposal.content };
     if (proposal.committed) {
       commit(main, files, `docs(${proposal.change}): plan`);
       git(main, "push", "-q");
@@ -103,7 +103,7 @@ group("start-agy.ts", () => {
     });
   });
 
-  test("reads Backlog and Base from proposal.md, passes max workers and extra agy flags", () => {
+  test("reads Backlog and Base from plan.md, passes max workers and extra agy flags", () => {
     const at = fixture({
       change: "add-billing",
       content: "Backlog: PROJ-42\nBase: integration\n\n# Add billing\n",
@@ -121,7 +121,7 @@ group("start-agy.ts", () => {
     });
   });
 
-  test("supports --base override and tells the orchestrator when proposal.md doesn't name it", () => {
+  test("supports --base override and tells the orchestrator when plan.md doesn't name it", () => {
     const at = fixture({ change: "add-billing", content: "# Add billing\n", branch: "integration" });
     const result = run(at, at.main, ["add-billing", "--base", "integration"]);
     expect(result.stderr).toBe("");
@@ -173,7 +173,7 @@ group("start-agy.ts", () => {
     const at = fixture();
     const result = run(at, at.main, ["missing-change"]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("openspec/changes/missing-change");
+    expect(result.stderr).toContain(".nen/changes/missing-change");
     expect(existsSync(at.log)).toBe(false);
   });
 

@@ -1,13 +1,6 @@
 {
   "permissions": {
     "allow": [
-      "command(openspec list)",
-      "command(openspec status)",
-      "command(openspec instructions)",
-      "command(openspec validate)",
-      "command(openspec show)",
-      "command(openspec schemas)",
-      "command(openspec templates)",
       "command(python3 -m json.tool)",
       "command(gh issue view)",
       "command(gh issue list)",
