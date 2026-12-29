@@ -40,19 +40,19 @@ const TASKS = `# Tasks
   - type: tdd
   - touches: src/a*
   - after: —
-  - scenarios: c › a
+  - scenarios: a
 
 - [ ] 1.2 Make b
   - type: tdd
   - touches: src/b*
   - after: —
-  - scenarios: c › b
+  - scenarios: b
 
 - [ ] 1.3 Test a and b together
   - type: test
   - touches: tests/**
   - after: 1.1, 1.2
-  - scenarios: c › a
+  - scenarios: a
 
 - [ ] 1.4 Document a
   - type: docs
@@ -77,8 +77,8 @@ function change(backlog = true): Fixture {
   mkdirSync(root);
   writeFiles(root, {
     "README.md": "base\n",
-    "openspec/changes/demo/proposal.md": `${backlog ? "Backlog: NEN-7\n" : ""}## Why\n\nDemo.\n`,
-    "openspec/changes/demo/tasks.md": TASKS,
+    ".nen/changes/demo/plan.md": `${backlog ? "Backlog: NEN-7\n" : ""}# Demo\n`,
+    ".nen/changes/demo/tasks.md": TASKS,
   });
   git(root, "init", "-q", "-b", CHANGE);
   git(root, "config", "user.email", "t@example.invalid");
@@ -135,9 +135,10 @@ group("markTasks", () => {
 });
 
 group("backlogId", () => {
-  test("reads the ID from the proposal's first line, and nothing from elsewhere", () => {
-    expect(backlogId("Backlog: NEN-7\n## Why\n")).toBe("NEN-7");
-    expect(backlogId("## Why\n\nBacklog: NEN-7\n")).toBeNull();
+  test("reads the ID from the plan's header, and nothing from elsewhere", () => {
+    expect(backlogId("Backlog: NEN-7\n# Demo\n")).toBe("NEN-7");
+    expect(backlogId("Base: integration\nBacklog: NEN-7\n# Demo\n")).toBe("NEN-7");
+    expect(backlogId("# Demo\n\nBacklog: NEN-7\n")).toBeNull();
   });
 });
 
@@ -336,12 +337,12 @@ group("done", () => {
     git(fixture.root, "add", "README.md");
     const result = run(fixture, "done", "demo", "--task", "1.1,1.2", "--branch", "task-a,task-b");
     expect(result.status).toBe(0);
-    const tasks = readFileSync(join(fixture.root, "openspec/changes/demo/tasks.md"), "utf8");
+    const tasks = readFileSync(join(fixture.root, ".nen/changes/demo/tasks.md"), "utf8");
     expect(tasks).toContain("- [x] 1.1 Make a");
     expect(tasks).toContain("- [x] 1.2 Make b");
     expect(tasks).toContain("- [ ] 1.3 Test a and b together");
     expect(git(fixture.root, "log", "-1", "--format=%B")).toBe("chore(demo): mark tasks 1.1, 1.2 done\n\nTask: 1.1\nTask: 1.2\nRefs: NEN-7");
-    expect(git(fixture.root, "show", "--name-only", "--format=", "HEAD")).toBe("openspec/changes/demo/tasks.md");
+    expect(git(fixture.root, "show", "--name-only", "--format=", "HEAD")).toBe(".nen/changes/demo/tasks.md");
     expect(git(fixture.root, "diff", "--cached", "--name-only")).toBe("README.md");
     expect(existsSync(a)).toBe(false);
     expect(existsSync(b)).toBe(false);
@@ -365,7 +366,7 @@ group("done", () => {
     expect(result.out).toContain(a);
     expect(existsSync(join(a, "notes.txt"))).toBe(true);
     expect(branchExists(fixture, "task-a")).toBe(true);
-    expect(readFileSync(join(fixture.root, "openspec/changes/demo/tasks.md"), "utf8")).toContain("- [x] 1.1 Make a");
+    expect(readFileSync(join(fixture.root, ".nen/changes/demo/tasks.md"), "utf8")).toContain("- [x] 1.1 Make a");
   });
 
   test("keeps the worktree and branch of a task that isn't merged", () => {
@@ -384,7 +385,7 @@ group("done", () => {
     const result = run(fixture, "done", "demo", "--task", "9.9");
     expect(result.status).toBe(2);
     expect(head(fixture)).toBe(before);
-    expect(readFileSync(join(fixture.root, "openspec/changes/demo/tasks.md"), "utf8")).toBe(TASKS);
+    expect(readFileSync(join(fixture.root, ".nen/changes/demo/tasks.md"), "utf8")).toBe(TASKS);
   });
 
   test("makes no commit when every task named is already marked", () => {

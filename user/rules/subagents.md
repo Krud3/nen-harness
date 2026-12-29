@@ -6,7 +6,7 @@ description: Claude Code only. How to pick each subagent's model and effort ther
 # Subagents
 
 - Each subagent's model and effort come from its task, not from this session's. Choose them
-  yourself: a task's tags, such as an OpenSpec task's, are a suggestion, and an agent's
+  yourself: a task's tags, such as a planned task's, are a suggestion, and an agent's
   definition sets them when it has them. Pass them on the Agent call, but leave out what the
   definition should set: a per-call value overrides it. A fork can't change either.
 

@@ -6,13 +6,6 @@
   },
   "permissions": {
     "allow": [
-      "Bash(openspec list *)",
-      "Bash(openspec status *)",
-      "Bash(openspec instructions *)",
-      "Bash(openspec validate *)",
-      "Bash(openspec show *)",
-      "Bash(openspec schemas *)",
-      "Bash(openspec templates *)",
       "Bash(python3 -m json.tool)",
       "Bash(gh issue view *)",
       "Bash(gh issue list *)",

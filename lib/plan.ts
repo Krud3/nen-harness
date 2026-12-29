@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 
 export const TYPES = ["tdd", "test", "infra", "docs", "integration", "user"] as const;
@@ -9,9 +9,10 @@ export const DEFAULT_MAX = 3;
 
 const USAGE = `Usage: bun plan.ts <check|ready|untested|scope> <change> [options]
 
-  check     Check the change's tasks.md: every tag, every dependency, and that
-            every scenario in the change's specs is covered by a task. Print
-            the waves, with the model and effort each task suggests.
+  check     Check .nen/changes/<change>/tasks.md against plan.md: every tag,
+            every dependency, and that every scenario in plan.md is covered by
+            a task. Print the waves, with the model and effort each task
+            suggests.
   ready     Print the tasks that can start now, given the ones running.
   untested  Print the scenarios of tdd and test tasks that no test names yet.
   scope     Check a task's branch against the change: the files it changed
@@ -19,7 +20,7 @@ const USAGE = `Usage: bun plan.ts <check|ready|untested|scope> <change> [options
             commit is the test commit. Run it from the change's worktree.
 
 Options:
-  --root <dir>     The project root, with openspec/ in it. Default: the current folder.
+  --root <dir>     The project root, with .nen/changes/ in it. Default: current folder.
   --max <n>        At most this many subagent tasks at a time. Default: ${DEFAULT_MAX}.
   --running <ids>  For ready: the tasks running now, separated by commas.
   --task <ids>     For untested: only these tasks, separated by commas.
@@ -57,6 +58,7 @@ export type Task = {
 };
 
 export type Problem = { line: number; task?: string; message: string };
+export type PlanMeta = { backlog?: string; base?: string };
 
 type Draft = { task: Task; tags: Map<string, { value: string; line: number }> };
 
@@ -65,9 +67,39 @@ const TASK = /^- \[([ xX])\]\s+(.*)$/;
 const TASK_ID = /^(\d+(?:\.\d+)+)\s+(.+)$/;
 const NESTED_BOX = /^\s+[-*] \[[ xX]\]/;
 const TAG = /^\s+- ([A-Za-z][A-Za-z_-]*):\s*(.*)$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const SCENARIOS_SECTION = /^##\s+(?:scenarios|escenarios)\b/i;
+const HEADING_SCENARIO = /^####\s+(?:Scenario:\s*)?(.+?)\s*$/i;
+const BULLET_SCENARIO = /^-\s+\*\*([^*]+?):?\*\*(?:\s*:|\s|$)/;
 
 export function isSubagentTask(task: Task): boolean {
   return task.type !== undefined && SUBAGENT_TYPES.includes(task.type);
+}
+
+export function normalizeScenario(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+export function parsePlanMeta(text: string): PlanMeta {
+  const meta: PlanMeta = {};
+  const lines = text.split(/\r?\n/);
+  for (let index = 0; index < Math.min(lines.length, 6); index += 1) {
+    const line = lines[index]!.trim();
+    if (line === "") continue;
+    if (line.startsWith("#")) break;
+    const backlog = /^Backlog:\s*(\S.*?)\s*$/.exec(line);
+    if (backlog && meta.backlog === undefined) {
+      meta.backlog = backlog[1];
+      continue;
+    }
+    const base = /^Base:\s*(\S+)\s*$/.exec(line);
+    if (base && meta.base === undefined) {
+      meta.base = base[1];
+      continue;
+    }
+    break;
+  }
+  return meta;
 }
 
 function splitList(value: string, separator: string): string[] {
@@ -75,10 +107,6 @@ function splitList(value: string, separator: string): string[] {
     .split(separator)
     .map((item) => item.trim())
     .filter((item) => item !== "");
-}
-
-export function scenarioKey(capability: string, name: string): string {
-  return `${capability.trim()} › ${name.trim().replace(/\s+/g, " ")}`;
 }
 
 function readTags(draft: Draft, problems: Problem[]): Task {
@@ -138,15 +166,11 @@ function readTags(draft: Draft, problems: Problem[]): Task {
 
   const scenarios = tag("scenarios");
   if (scenarios === undefined || scenarios.value === "") {
-    if (task.type !== undefined && TESTED_TYPES.includes(task.type)) problem(`is a ${task.type} task, so it needs scenarios: capability › scenario name, separated by ;.`);
+    if (task.type !== undefined && TESTED_TYPES.includes(task.type)) problem(`is a ${task.type} task, so it needs scenarios: scenario names from plan.md, separated by ;.`);
   } else {
     for (const item of splitList(scenarios.value, ";")) {
-      const parts = item.split("›");
-      if (parts.length !== 2 || parts[0].trim() === "" || parts[1].trim() === "") {
-        problem(`cites "${item}"; write each scenario as capability › scenario name.`, scenarios.line);
-      } else {
-        task.scenarios.push(scenarioKey(parts[0], parts[1]));
-      }
+      const clean = normalizeScenario(item);
+      if (clean !== "") task.scenarios.push(clean);
     }
   }
 
@@ -190,7 +214,7 @@ export function parseTasks(text: string): { tasks: Task[]; problems: Problem[] }
       return;
     }
     if (NESTED_BOX.test(content)) {
-      problems.push({ line, task: current?.task.id, message: "has a checkbox under it. OpenSpec counts every checkbox as a task: write tags as plain bullets." });
+      problems.push({ line, task: current?.task.id, message: "has a checkbox under it: write tags as plain bullets." });
       return;
     }
     if (!/^\s/.test(content)) {
@@ -219,26 +243,48 @@ export function parseTasks(text: string): { tasks: Task[]; problems: Problem[] }
 
 export type Scenarios = Set<string>;
 
-export function readScenarios(specsDir: string, deltas: boolean): Scenarios {
+export function readPlanScenarios(planPath: string): Scenarios {
   const found: Scenarios = new Set();
-  if (!existsSync(specsDir)) return found;
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.name === "spec.md") {
-        const capability = relative(specsDir, dir);
-        let counted = true;
-        for (const line of readFileSync(path, "utf8").split("\n")) {
-          const section = /^##\s+(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements/i.exec(line);
-          if (section && deltas) counted = ["ADDED", "MODIFIED"].includes(section[1].toUpperCase());
-          const scenario = /^####\s+Scenario:\s*(.+?)\s*$/.exec(line);
-          if (scenario && counted) found.add(scenarioKey(capability, scenario[1]));
-        }
+  if (!existsSync(planPath)) return found;
+  let inSection = false;
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+
+  for (const rawLine of readFileSync(planPath, "utf8").split(/\r?\n/)) {
+    const fence = FENCE.exec(rawLine);
+    if (fence) {
+      const marker = fence[1]!;
+      if (fenceChar === null) {
+        fenceChar = marker[0]!;
+        fenceLen = marker.length;
+        continue;
+      }
+      if (marker[0] === fenceChar && marker.length >= fenceLen && rawLine.slice(fence[0].length).trim() === "") {
+        fenceChar = null;
+        fenceLen = 0;
+        continue;
       }
     }
-  };
-  walk(specsDir);
+    if (fenceChar !== null) continue;
+
+    if (/^##\s+/.test(rawLine)) {
+      inSection = SCENARIOS_SECTION.test(rawLine);
+      continue;
+    }
+    if (!inSection) continue;
+
+    const heading = HEADING_SCENARIO.exec(rawLine);
+    if (heading) {
+      const name = normalizeScenario(heading[1]!);
+      if (name !== "") found.add(name);
+      continue;
+    }
+    const bullet = BULLET_SCENARIO.exec(rawLine);
+    if (bullet) {
+      const name = normalizeScenario(bullet[1]!.replace(/:+$/, ""));
+      if (name !== "") found.add(name);
+    }
+  }
   return found;
 }
 
@@ -374,7 +420,7 @@ function ancestors(task: Task, byId: Map<string, Task>): Set<string> {
   return seen;
 }
 
-export function checkChange(tasks: Task[], parseProblems: Problem[], changeScenarios: Scenarios, mainScenarios: Scenarios, max: number): Check {
+export function checkChange(tasks: Task[], parseProblems: Problem[], changeScenarios: Scenarios, max: number): Check {
   const problems = [...parseProblems, ...dependencyProblems(tasks)];
   const byId = new Map(tasks.map((task) => [task.id, task]));
 
@@ -398,8 +444,8 @@ export function checkChange(tasks: Task[], parseProblems: Problem[], changeScena
   for (const task of tasks) {
     for (const scenario of task.scenarios) {
       cited.add(scenario);
-      if (!changeScenarios.has(scenario) && !mainScenarios.has(scenario)) {
-        problems.push({ line: task.line, task: task.id, message: `cites "${scenario}", which no spec has. Check the capability folder and the scenario's exact name.` });
+      if (!changeScenarios.has(scenario)) {
+        problems.push({ line: task.line, task: task.id, message: `cites "${scenario}", which plan.md doesn't list under ## Scenarios. Check the scenario's exact name.` });
       }
     }
   }
@@ -443,7 +489,7 @@ export function testFiles(root: string): string[] {
   if (result.status !== 0) throw new Error(`git ls-files failed in ${root}: ${result.stderr.trim()}`);
   return result.stdout
     .split("\0")
-    .filter((path) => path !== "" && !path.startsWith("openspec/") && isTestPath(path))
+    .filter((path) => path !== "" && !path.startsWith(".nen/") && isTestPath(path))
     .filter((path) => {
       const full = join(root, path);
       return existsSync(full) && statSync(full).isFile() && statSync(full).size <= 1_000_000;
@@ -460,7 +506,7 @@ export function findUntested(root: string, tasks: Task[], only: string[] = []): 
   for (const task of tasks) {
     if (task.type === undefined || !TESTED_TYPES.includes(task.type) || (only.length > 0 && !only.includes(task.id))) continue;
     for (const scenario of task.scenarios) {
-      const name = scenario.slice(scenario.indexOf("›") + 1).trim().toLowerCase();
+      const name = scenario.trim().toLowerCase();
       if (!texts.some((text) => text.includes(name))) untested.push({ task: task.id, scenario });
     }
   }
@@ -558,10 +604,10 @@ function main(): number {
     console.error(`${args}\n\n${USAGE}`);
     return 2;
   }
-  const changeDir = join(args.root, "openspec", "changes", args.change);
+  const changeDir = join(args.root, ".nen", "changes", args.change);
   const tasksPath = join(changeDir, "tasks.md");
   if (!existsSync(tasksPath)) {
-    console.error(`There's no ${relative(process.cwd(), tasksPath) || tasksPath}. Create the change's tasks first.`);
+    console.error(`There's no ${relative(process.cwd(), tasksPath) || tasksPath}. Create the change's tasks with /nen:plan first.`);
     return 1;
   }
   const { tasks, problems } = parseTasks(readFileSync(tasksPath, "utf8"));
@@ -614,7 +660,7 @@ function main(): number {
     return untested.length === 0 ? 0 : 1;
   }
 
-  const check = checkChange(tasks, problems, readScenarios(join(changeDir, "specs"), true), readScenarios(join(args.root, "openspec", "specs"), false), args.max);
+  const check = checkChange(tasks, problems, readPlanScenarios(join(changeDir, "plan.md")), args.max);
   const blocked = check.problems.length > 0 || check.uncovered.length > 0 || check.stuck.length > 0;
 
   if (args.command === "ready") {

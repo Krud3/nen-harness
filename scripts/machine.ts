@@ -4,7 +4,7 @@ import { isObject, type Json, type JsonObject } from "./settings-merge.ts";
 
 export type Env = Record<string, string | undefined>;
 export type McpServer = { name: string; target: string; status: string };
-export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[]; openspecReady: boolean };
+export type MachineReport = { present: string[]; todo: string[]; servers: McpServer[] };
 export type AntigravityReport = { present: string[]; todo: string[]; kept: string[] };
 export type AntigravitySetup = {
   home: string;
@@ -34,9 +34,7 @@ type Tool = {
   minimum?: { version: string; neededBy: string; update: string };
 };
 
-const NODE_FIX = "install a newer one from https://nodejs.org or with your version manager";
 const GITLEAKS_FIX = "install the release binary as https://github.com/Krud3/nen-harness#gitleaks says";
-const OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest";
 const HTTPS_FALLBACK = "set CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1 in your shell profile, so plugin updates use HTTPS";
 const SSH_PROBE = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "git@github.com"];
 const GITHUB_FINGERPRINTS = "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints";
@@ -65,23 +63,7 @@ const TOOLS_AFTER_BUN: Tool[] = [
   { name: "gh", command: "gh", args: ["--version"], install: "Install it as https://github.com/cli/cli/blob/trunk/docs/install_linux.md says" },
 ];
 
-const OPENSPEC: Tool = {
-  name: "OpenSpec",
-  command: "openspec",
-  args: ["--version"],
-  install: `Install it: ${OPENSPEC_INSTALL}`,
-  minimum: { version: "2.1.0", neededBy: "the kit", update: `. Update it: ${OPENSPEC_INSTALL}` },
-};
-
 const TOOLS_AFTER_SANDBOX: Tool[] = [
-  {
-    name: "Node",
-    command: "node",
-    args: ["--version"],
-    install: `OpenSpec needs 22.20.0 or later: ${NODE_FIX}`,
-    minimum: { version: "22.20.0", neededBy: "OpenSpec", update: `: ${NODE_FIX}` },
-  },
-  OPENSPEC,
   {
     name: "gitleaks",
     command: "gitleaks",
@@ -215,7 +197,6 @@ export function checkMachine(env: Env, uses: { claude: boolean } = { claude: tru
     present: findings.filter((finding) => finding.ok).map((finding) => finding.line),
     todo: findings.filter((finding) => !finding.ok).map((finding) => finding.line),
     servers: typeof servers === "string" ? [] : servers,
-    openspecReady: afterSandbox[TOOLS_AFTER_SANDBOX.indexOf(OPENSPEC)]!.ok,
   };
 }
 
@@ -244,7 +225,7 @@ function personalLines(at: Setup, show: (path: string) => string): string[] {
   const skillsDir = join(at.config, "skills");
   for (const entry of entries(skillsDir).sort((a, b) => a.name.localeCompare(b.name))) {
     const path = join(skillsDir, entry.name);
-    if (entry.name.startsWith("openspec") || !existsSync(join(path, "SKILL.md"))) continue;
+    if (!existsSync(join(path, "SKILL.md"))) continue;
     const clash = at.nen.skills.includes(entry.name);
     lines.push(clash ? `! ${show(path)}, a personal skill: nen has /nen:${entry.name} too, and both load. Keep one` : `${show(path)}, a personal skill`);
   }

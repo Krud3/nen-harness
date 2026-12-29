@@ -4,19 +4,17 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
-  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import {
   antigravityDenyCovers,
@@ -32,7 +30,6 @@ import {
   type JsonObject,
 } from "./settings-merge.ts";
 import { antigravityInventory, checkAntigravity, checkMachine, homeRelative, inventory } from "./machine.ts";
-import { COMBINATIONS_FILE, dataDir, openspecSource, syncSchemas } from "./schema-build.ts";
 import { choiceFile, defaultTools, parseTools, readChoice, saveChoice, TOOL_NAMES, TOOLS, type Tool } from "./tools.ts";
 
 const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--tools <list>]
@@ -41,14 +38,9 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              each one missing, then set the harness up for the tools this
              machine uses and report it, with what the machine has of its
              own (the default).
-             For both tools: build each OpenSpec schema in
-             user/openspec/schemas, and each combination of a schema and
-             layers that user/openspec/combinations.yaml lists, into
-             <data>/openspec/schemas, from the installed OpenSpec's own
-             schema, and create <cache>/nen/heavy.lock.
+             For both tools: create <cache>/nen/heavy.lock.
              For Claude Code: link the harness rules as <config>/rules/nen,
-             merge user/settings.json into <config>/settings.json, and
-             install OpenSpec's skills when they're missing.
+             and merge user/settings.json into <config>/settings.json.
              For Antigravity's CLI, agy: link the start and orchestrate
              launchers as ~/.local/bin/nen-start and
              ~/.local/bin/nen-orchestrate, list the harness rules, and
@@ -57,19 +49,16 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              user/antigravity/hooks.json into ~/.gemini/config/hooks.json,
              with each hook's script at its path in this repo, merge
              user/antigravity/settings.json into
-             ~/.gemini/antigravity-cli/settings.json, install OpenSpec's
-             skills when they're missing, and say whether Antigravity has
-             the nen plugin.
+             ~/.gemini/antigravity-cli/settings.json, and say whether
+             Antigravity has the nen plugin.
   prune      Do what apply does, then take every rule that isn't in the base
              out of permissions.allow, ask and deny, in the settings of each
              tool this machine uses. Only the backup brings them back.
   remove     For every tool: delete the rules link and the Antigravity
              launcher links, only if they point to this repo, take out what
              apply added to the settings and to Antigravity's rules manifest
-             and hooks file, only where it still holds apply's
-             value, and delete the schemas apply built, unless they changed
-             since, and the saved choice of tools. OpenSpec's skills and the
-             lock stay.
+             and hooks file, only where it still holds apply's value, and
+             remove the saved choice of tools. The heavy lock stays.
   --dry-run  Print what would happen and change nothing.
   --tools    The tools this machine uses, separated by commas: claude, agy.
              The choice is saved in <config home>/nen/tools.json, and later
@@ -79,12 +68,10 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              where agy is installed, without saving.
 
 <config> is $CLAUDE_CONFIG_DIR when it is set, otherwise ~/.claude.
-<data> is $XDG_DATA_HOME when it is set, otherwise ~/.local/share.
 <cache> is $XDG_CACHE_HOME when it is set, otherwise ~/.cache.
 <config home> is $XDG_CONFIG_HOME when it is set, otherwise ~/.config.
 Run it from your own terminal: inside Claude Code's sandbox the SSH key is
-hidden and the network is filtered, so the GitHub and Context7 checks fail.
-Run apply again after upgrading OpenSpec, to rebuild the schemas from it.`;
+hidden and the network is filtered, so the GitHub and Context7 checks fail.`;
 
 const RECORD_FILE = "nen-harness.applied.json";
 const HOOKS_RECORD_FILE = "nen-harness.applied.hooks.json";
@@ -484,115 +471,6 @@ function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, 
   return [...rules.notes, ...hooks.notes, ...settings.notes];
 }
 
-function buildSchemas(mode: Mode, dryRun: boolean, repo: string, report: Report): void {
-  const outcomes = syncSchemas(mode === "remove" ? "remove" : "apply", {
-    overlaysDir: join(repo, "user", "openspec", "schemas"),
-    layersDir: join(repo, "user", "openspec", "layers"),
-    combinationsFile: join(repo, "user", "openspec", COMBINATIONS_FILE),
-    dataDir: dataDir(),
-    dryRun,
-    source: openspecSource(),
-  });
-  for (const outcome of outcomes) {
-    const target = tilde(outcome.target);
-    switch (outcome.status) {
-      case "built":
-        report.add.push(`${target}, from ${outcome.from}`);
-        break;
-      case "updated":
-        report.change.push(`${target}, rebuilt from ${outcome.from}`);
-        break;
-      case "current":
-        report.present.push(target);
-        break;
-      case "removed":
-        if (mode === "remove") report.remove.push(target);
-        else report.change.push(`${target}, removed: no longer in the harness`);
-        break;
-      case "absent":
-        report.nothing.push(target);
-        break;
-      case "skipped":
-        report.todo.push(`${target}: needs OpenSpec. Run this again once it's installed.`);
-        break;
-      case "failed":
-        stop(outcome.message);
-        break;
-    }
-  }
-}
-
-type SkillsTarget = { dir: string; tool: string };
-
-const CORE_WORKFLOWS = ["propose", "explore", "apply", "update", "sync", "archive"];
-const HATSU_WORKFLOWS = ["verify", "archive"];
-
-function openspecConfig(openspec: string, key: string): string | undefined {
-  const result = Bun.spawnSync([openspec, "config", "get", key], { stdin: "ignore" });
-  if (result.exitCode !== 0) return undefined;
-  return result.stdout.toString().trim().split("\n").at(-1)?.trim();
-}
-
-function checkProfile(openspec: string, where: string, report: Report): void {
-  const profile = openspecConfig(openspec, "profile");
-  if (profile === undefined) return;
-  let workflows = CORE_WORKFLOWS;
-  if (profile !== "core") {
-    try {
-      const parsed: Json = JSON.parse(openspecConfig(openspec, "workflows") ?? "[]");
-      workflows = Array.isArray(parsed) ? parsed.filter((workflow): workflow is string => typeof workflow === "string") : [];
-    } catch {
-      workflows = [];
-    }
-  }
-  const missing = HATSU_WORKFLOWS.filter((workflow) => !workflows.includes(workflow)).join(" and ");
-  if (missing === "") return;
-  report.todo.push(
-    `${where}: OpenSpec's ${profile} profile has no ${missing}, which /nen:orchestrate runs. Run openspec config profile, add ${missing}, then openspec update`,
-  );
-}
-
-function openSpecSkills(mode: Mode, dryRun: boolean, targets: SkillsTarget[], openspecReady: boolean, report: Report): void {
-  const openspec = Bun.which("openspec");
-  let profileChecked = false;
-  for (const { dir, tool } of targets) {
-    const where = tilde(dir);
-    const found = existsSync(dir) ? readdirSync(dir).filter((name) => name.startsWith("openspec")) : [];
-    if (mode === "remove") {
-      if (found.length > 0) report.kept.push(`${where}: ${found.length} of OpenSpec's skills, which projects that use OpenSpec still need`);
-      continue;
-    }
-    if (found.length > 0) report.present.push(`${where}: ${found.length} of OpenSpec's skills`);
-    if (openspec === null || !openspecReady) {
-      if (found.length === 0) {
-        report.todo.push(
-          openspec === null
-            ? `${where}: OpenSpec's skills need OpenSpec. Run this again once it's installed.`
-            : `${where}: OpenSpec's skills need OpenSpec 2.1 or later. Run this again once it's updated.`,
-        );
-      }
-      continue;
-    }
-    if (found.length === 0 && (dryRun || runOpenSpecInit(openspec, tool))) {
-      report.add.push(`${where}: OpenSpec's skills, from openspec init --scope global --tools ${tool}`);
-    }
-    if (!profileChecked) checkProfile(openspec, where, report);
-    profileChecked = true;
-  }
-}
-
-function runOpenSpecInit(openspec: string, tool: string): boolean {
-  const folder = mkdtempSync(join(tmpdir(), "nen-openspec-"));
-  try {
-    const result = Bun.spawnSync([openspec, "init", "--scope", "global", "--tools", tool, "--no-animation", folder], { cwd: folder, stdin: "ignore" });
-    if (result.exitCode === 0) return true;
-    stop(`openspec init --scope global --tools ${tool} failed:\n${result.stdout.toString()}${result.stderr.toString()}`);
-    return false;
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-}
-
 function heavyLock(mode: Mode, dryRun: boolean, report: Report): void {
   const cache = process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
   const lock = join(cache, "nen", "heavy.lock");
@@ -723,12 +601,6 @@ function main(): void {
       if (linkRules("remove", args.dryRun, repo, config, scratch)) mergeSettings("remove", args.dryRun, repo, config, scratch);
     });
   }
-  buildSchemas(args.mode, args.dryRun, repo, report);
-  const skills: SkillsTarget[] = [
-    ...(claudeOn ? [{ dir: join(config, "skills"), tool: "claude" }] : []),
-    ...(agyOn ? [{ dir: join(gemini, "config", "skills"), tool: "antigravity-cli" }] : []),
-  ];
-  openSpecSkills(args.mode, args.dryRun, skills, tools?.openspecReady ?? false, report);
   heavyLock(args.mode, args.dryRun, report);
   if (claudeOn && tools && merged.base && merged.settings) {
     const setup = { home: homedir(), config, managedDir: MANAGED_DIR, base: merged.base, settings: merged.settings, nen: nenNames(repo) };

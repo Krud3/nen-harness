@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { parseTasks, taskScope, type Scope, type Task } from "./plan.ts";
+import { parsePlanMeta, parseTasks, taskScope, type Scope, type Task } from "../../lib/plan.ts";
 
 const USAGE = `Usage: bun merge.ts <prove|merge|done> <change> [options]
 
@@ -55,9 +55,8 @@ export function markTasks(text: string, ids: string[]): { text: string; marked: 
   return { text: lines.join("\n"), marked, already, missing: ids.filter((id) => !found.has(id)) };
 }
 
-export function backlogId(proposal: string): string | null {
-  const first = proposal.split("\n", 1)[0];
-  return /^Backlog:\s*(\S.*?)\s*$/.exec(first)?.[1] ?? null;
+export function backlogId(plan: string): string | null {
+  return parsePlanMeta(plan).backlog ?? null;
 }
 
 function git(root: string, args: string[]) {
@@ -71,7 +70,7 @@ function gitOut(root: string, args: string[]): string {
 }
 
 function changeDir(options: Options): string {
-  return join(options.root, "openspec", "changes", options.change);
+  return join(options.root, ".nen", "changes", options.change);
 }
 
 function tasksPath(options: Options): string {
@@ -91,8 +90,8 @@ function findTask(options: Options): Task {
 }
 
 function footers(options: Options, ids: string[]): string {
-  const proposal = join(changeDir(options), "proposal.md");
-  const backlog = existsSync(proposal) ? backlogId(readFileSync(proposal, "utf8")) : null;
+  const plan = join(changeDir(options), "plan.md");
+  const backlog = existsSync(plan) ? backlogId(readFileSync(plan, "utf8")) : null;
   return [...ids.map((id) => `Task: ${id}`), ...(backlog ? [`Refs: ${backlog}`] : [])].join("\n");
 }
 
@@ -255,7 +254,7 @@ function done(options: Options): number {
     if (branch === current) throw new Error(`${branch} is the change branch: done removes only task branches.`);
     if (git(options.root, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`]).status !== 0) throw new Error(`There's no branch ${branch}.`);
   }
-  const relativePath = `openspec/changes/${options.change}/tasks.md`;
+  const relativePath = `.nen/changes/${options.change}/tasks.md`;
   if (result.marked.length > 0) {
     writeFileSync(path, result.text);
     const ids = result.marked;

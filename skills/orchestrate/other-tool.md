@@ -14,7 +14,7 @@ Only when the owner asks, when they OK the waves or later: "the docs tasks on Ge
 
 ## Launch
 
-In step 3, for a task that goes to the other tool, run `launch.ts run` in place of the Agent tool, with the path `SKILL.md` gives for the script:
+In step 3.4, for a task that goes to the other tool, run `launch.ts run` in place of the Agent tool, with the path `SKILL.md` gives for the script:
 
 ```
 bun "<launch.ts>" run <change> --root <change worktree> --task <id> --tool <agy|claude> [--model <name>] [--effort <level>] [--minutes <n>] <<'BRIEF'
@@ -33,7 +33,7 @@ BRIEF
 
 The script prints the run's state, its branch and how many commits it left, its tokens, and the run's last message, which is the task's report.
 
-- **Exit 0, finished.** Go on with step 5 as for a subagent: the report, `merge.ts prove`, the review, `merge.ts merge`, with `--branch <change>-task-<id>`. "Finished" says the run ended with an answer, not that the task is done: a report can still say blocked, and a run with no commits did nothing.
+- **Exit 0, finished.** Go on with step 3.5 as for a subagent: the report, `merge.ts prove`, the review, `merge.ts merge`, with `--branch <change>-task-<id>`. "Finished" says the run ended with an answer, not that the task is done: a report can still say blocked, and a run with no commits did nothing.
 - **Exit 1, stopped or timed out.** Read the line that says why, and the lines it printed from the tool's errors. A run can't ask anyone: what a subagent would have asked comes back as its last message, as a tool call nobody could approve, which the script lists, or as a run that ended with no answer. Answer it with `launch.ts send`, which goes on with the same conversation in the same worktree, or treat it as a failed task, under "When something fails".
 - **Exit 2.** Nothing was launched: a usage error, a git error, or a refusal that says what to do.
 - **Sending a task back,** after a proof that stops or a review's findings: `launch.ts send <change> --root <change worktree> --task <id>`, with the message on standard input, in place of `SendMessage`. It keeps the run's model and effort unless you give others, which is also how a second try gets a stronger pick.
