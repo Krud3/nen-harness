@@ -3,7 +3,7 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSyn
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { machineChoice, TOOL_NAMES, TOOLS, type Tool } from "../../scripts/tools.ts";
-import { attachWorktree, git, gitOut, mainCheckout, Refusal } from "./worktree.ts";
+import { attachWorktree, git, gitOut, mainCheckout, Refusal } from "../../lib/worktree.ts";
 
 const USAGE = `Usage: bun launch.ts <run|send|report> <change> [options]
 

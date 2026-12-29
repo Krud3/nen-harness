@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { addWorktree, checkBase, defaultBranch, git, gitOut, mainCheckout, Refusal } from "./worktree.ts";
+import { addWorktree, checkBase, defaultBranch, ensureBasePushed, ensureWorktreeOf, mainCheckout, Refusal } from "../../lib/worktree.ts";
 
 const USAGE = `Usage: nen-orchestrate <change> [max-workers] [--base <branch>] [-- <agy flags>...]
 
@@ -94,27 +94,6 @@ function readProposal(paths: string[]): ProposalMeta {
   return {};
 }
 
-function ensureWorktreeOf(worktree: string, main: string): string {
-  const inside = git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--abbrev-ref", "HEAD"]);
-  const [common, branch] = inside.status === 0 ? inside.stdout.trim().split("\n") : [];
-  if (common !== join(main, ".git") || branch === undefined) {
-    throw new Refusal(`${worktree} already exists but isn't a worktree of ${main}.`);
-  }
-  return branch;
-}
-
-function ensureBasePushed(main: string, base: string): void {
-  const fetch = git(main, ["fetch", "--quiet", "origin", base]);
-  if (fetch.status !== 0) {
-    if (/couldn't find remote ref/.test(fetch.stderr)) throw new Refusal(`origin has no branch ${base}.`);
-    throw new Refusal(`git fetch origin ${base} failed: ${fetch.stderr.trim()}`);
-  }
-  const ahead = Number(gitOut(main, ["rev-list", "--count", `origin/${base}..${base}`]));
-  if (ahead > 0) {
-    throw new Refusal(`${base} has ${ahead} local commit${ahead === 1 ? "" : "s"} not on origin/${base}: push ${base} first so the worktree starts from the latest base.`);
-  }
-}
-
 function start(options: Options): number {
   const main = mainCheckout(process.cwd());
   const worktree = join(main, ".claude", "worktrees", options.change);
@@ -143,7 +122,7 @@ function start(options: Options): number {
   } else {
     ensureBasePushed(main, base);
     const branch = meta.backlog ? `change/${meta.backlog}-${options.change}` : `change/${options.change}`;
-    const added = addWorktree(main, options.change, branch, base);
+    const added = addWorktree(main, options.change, branch, base, meta.backlog);
     console.log(`Added ${added.path}, on ${added.branch} from origin/${added.base} at ${added.start.slice(0, 7)}.`);
     if (added.copied.length > 0) console.log(`Copied from the main checkout: ${added.copied.join(", ")}`);
   }

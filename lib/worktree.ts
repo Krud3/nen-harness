@@ -3,18 +3,19 @@ import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
-const USAGE = `Usage: bun worktree.ts <base|add|include|baseref> [options]
+const USAGE = `Usage: bun worktree.ts <base|add|include|baseref|meta> [options]
 
   base [<base>]
       Check that the main checkout is on the base branch. Works from the main
       checkout or any of its worktrees.
-  add <name> --branch <branch> [--base <base>]
+  add <name> --branch <branch> [--base <base>] [--backlog <id>]
       Fetch the base from origin, then add a worktree at
       <main checkout>/.claude/worktrees/<name> on a new branch that starts at
-      origin/<base> and tracks nothing, and copy into it, from the main
-      checkout, the ignored files .worktreeinclude lists. Run it outside the
-      sandbox: git worktree add writes to .git/worktrees, and the fetch may
-      need ssh.
+      origin/<base> and tracks nothing, record branch.<branch>.nen-base (and
+      nen-backlog when given) in local git config, and copy into it, from the
+      main checkout, the ignored files .worktreeinclude lists. Run it outside
+      the sandbox: git worktree add writes to .git/worktrees and .git/config,
+      and the fetch may need ssh.
   include [<path>]
       Copy into the worktree at <path>, the current one by default, the
       ignored files .worktreeinclude lists, from the main checkout, leaving
@@ -26,6 +27,9 @@ const USAGE = `Usage: bun worktree.ts <base|add|include|baseref> [options]
       .claude/settings.json, then the user's settings.json, in
       $CLAUDE_CONFIG_DIR or ~/.claude. It reads only that key and prints
       nothing else from those files. Exits 0 when it's "head".
+  meta [--branch <branch>]
+      Read the local nen metadata (nen-base, nen-backlog) for the current
+      branch, or the branch named, along with origin's default branch.
 
 The base defaults to origin's default branch.
 
@@ -58,6 +62,27 @@ export function defaultBranch(main: string): string {
   return result.stdout.trim().replace(/^origin\//, "");
 }
 
+export function ensureWorktreeOf(worktree: string, main: string): string {
+  const inside = git(worktree, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--abbrev-ref", "HEAD"]);
+  const [common, branch] = inside.status === 0 ? inside.stdout.trim().split("\n") : [];
+  if (common !== join(main, ".git") || branch === undefined) {
+    throw new Refusal(`${worktree} already exists but isn't a worktree of ${main}.`);
+  }
+  return branch;
+}
+
+export function ensureBasePushed(main: string, base: string): void {
+  const fetch = git(main, ["fetch", "--quiet", "origin", base]);
+  if (fetch.status !== 0) {
+    if (/couldn't find remote ref/.test(fetch.stderr)) throw new Refusal(`origin has no branch ${base}.`);
+    throw new Refusal(`git fetch origin ${base} failed: ${fetch.stderr.trim()}`);
+  }
+  const ahead = Number(gitOut(main, ["rev-list", "--count", `origin/${base}..${base}`]));
+  if (ahead > 0) {
+    throw new Refusal(`${base} has ${ahead} local commit${ahead === 1 ? "" : "s"} not on origin/${base}: push ${base} first so the worktree starts from the latest base.`);
+  }
+}
+
 export type BaseCheck = { ok: boolean; main: string; branch: string; base: string };
 
 export function checkBase(cwd: string, base?: string): BaseCheck {
@@ -65,6 +90,33 @@ export function checkBase(cwd: string, base?: string): BaseCheck {
   const wanted = base ?? defaultBranch(main);
   const branch = gitOut(main, ["branch", "--show-current"]);
   return { ok: branch === wanted, main, branch, base: wanted };
+}
+
+export type BranchMeta = { branch: string; base: string | null; backlog: string | null; defaultBase: string | null };
+
+function gitConfigGet(cwd: string, key: string): string | null {
+  const result = git(cwd, ["config", "--get", key]);
+  if (result.status !== 0) return null;
+  const value = result.stdout.trim();
+  return value === "" ? null : value;
+}
+
+export function readBranchMeta(cwd: string, branch?: string): BranchMeta {
+  const main = mainCheckout(cwd);
+  const resolved = branch ?? gitOut(cwd, ["branch", "--show-current"]);
+  if (resolved === "") throw new Refusal("This checkout is on a detached HEAD: pass --branch or check out a branch first.");
+  let defaultBase: string | null = null;
+  try {
+    defaultBase = defaultBranch(main);
+  } catch {
+    defaultBase = null;
+  }
+  return {
+    branch: resolved,
+    base: gitConfigGet(main, `branch.${resolved}.nen-base`),
+    backlog: gitConfigGet(main, `branch.${resolved}.nen-backlog`),
+    defaultBase,
+  };
 }
 
 function worktreeIncludes(main: string): string[] {
@@ -148,9 +200,9 @@ export function includeInto(cwd: string, target?: string): Included {
   return { path, ...copyIncludes(main, path) };
 }
 
-export type Added = { path: string; branch: string; base: string; start: string; copied: string[] };
+export type Added = { path: string; branch: string; base: string; backlog?: string; start: string; copied: string[] };
 
-export function addWorktree(cwd: string, name: string, branch: string, base?: string): Added {
+export function addWorktree(cwd: string, name: string, branch: string, base?: string, backlog?: string): Added {
   const main = mainCheckout(cwd);
   const wanted = base ?? defaultBranch(main);
   const path = join(main, ".claude", "worktrees", name);
@@ -164,32 +216,36 @@ export function addWorktree(cwd: string, name: string, branch: string, base?: st
   }
   const start = gitOut(main, ["rev-parse", "--verify", `refs/remotes/origin/${wanted}^{commit}`]);
   const copied = attachWorktree(main, path, branch, `origin/${wanted}`);
-  return { path, branch, base: wanted, start, copied };
+  gitOut(main, ["config", `branch.${branch}.nen-base`, wanted]);
+  if (backlog !== undefined && backlog !== "") gitOut(main, ["config", `branch.${branch}.nen-backlog`, backlog]);
+  return { path, branch, base: wanted, ...(backlog ? { backlog } : {}), start, copied };
 }
 
-type Options = { command: "base" | "add" | "include" | "baseref"; positional: string[]; branch?: string; base?: string; json: boolean };
+type Options = { command: "base" | "add" | "include" | "baseref" | "meta"; positional: string[]; branch?: string; base?: string; backlog?: string; json: boolean };
 
 function parseArgs(argv: string[]): Options | "help" | string {
   const positional: string[] = [];
   let branch: string | undefined;
   let base: string | undefined;
+  let backlog: string | undefined;
   let json = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--help" || arg === "-h") return "help";
     if (arg === "--json") json = true;
-    else if (arg === "--branch" || arg === "--base") {
+    else if (arg === "--branch" || arg === "--base" || arg === "--backlog") {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith("--")) return `${arg} needs a value.`;
       index += 1;
       if (arg === "--branch") branch = value;
-      else base = value;
+      else if (arg === "--base") base = value;
+      else backlog = value;
     } else if (arg.startsWith("--")) return `Unknown option ${arg}.`;
     else positional.push(arg);
   }
   const [command, ...rest] = positional;
   if (command === "base") {
-    if (rest.length > 1 || branch !== undefined || (rest.length === 1 && base !== undefined)) return "base takes at most one branch.";
+    if (rest.length > 1 || branch !== undefined || backlog !== undefined || (rest.length === 1 && base !== undefined)) return "base takes at most one branch.";
     return { command, positional: [], base: rest[0] ?? base, json };
   }
   if (command === "add") {
@@ -198,17 +254,21 @@ function parseArgs(argv: string[]): Options | "help" | string {
     if (!NAME.test(name) || name === "." || name === "..") return `"${name}" isn't a folder name: use letters, digits, dots, dashes and underscores.`;
     if (branch === undefined) return "add needs --branch.";
     if (spawnSync("git", ["check-ref-format", "--branch", branch]).status !== 0) return `"${branch}" isn't a valid branch name.`;
-    return { command, positional: [name], branch, base, json };
+    return { command, positional: [name], branch, base, backlog, json };
   }
   if (command === "include") {
-    if (rest.length > 1 || branch !== undefined || base !== undefined) return "include takes at most one path.";
+    if (rest.length > 1 || branch !== undefined || base !== undefined || backlog !== undefined) return "include takes at most one path.";
     return { command, positional: rest, json };
   }
   if (command === "baseref") {
-    if (rest.length > 0 || branch !== undefined || base !== undefined) return "baseref takes no arguments.";
+    if (rest.length > 0 || branch !== undefined || base !== undefined || backlog !== undefined) return "baseref takes no arguments.";
     return { command, positional: [], json };
   }
-  return "Give a command: base, add, include or baseref.";
+  if (command === "meta") {
+    if (rest.length > 0 || base !== undefined || backlog !== undefined) return "meta takes only --branch and --json.";
+    return { command, positional: [], branch, json };
+  }
+  return "Give a command: base, add, include, baseref or meta.";
 }
 
 function main(): number {
@@ -243,6 +303,16 @@ function main(): number {
       }
       return check.ok ? 0 : 1;
     }
+    if (args.command === "meta") {
+      const meta = readBranchMeta(process.cwd(), args.branch);
+      if (args.json) console.log(JSON.stringify(meta));
+      else {
+        console.log(`Branch: ${meta.branch}`);
+        console.log(`Base: ${meta.base ?? `(unset; default ${meta.defaultBase ?? "unknown"})`}`);
+        if (meta.backlog !== null) console.log(`Backlog: ${meta.backlog}`);
+      }
+      return 0;
+    }
     if (args.command === "include") {
       const included = includeInto(process.cwd(), args.positional[0]);
       if (args.json) console.log(JSON.stringify(included));
@@ -253,7 +323,7 @@ function main(): number {
       }
       return 0;
     }
-    const added = addWorktree(process.cwd(), args.positional[0], args.branch!, args.base);
+    const added = addWorktree(process.cwd(), args.positional[0], args.branch!, args.base, args.backlog);
     if (args.json) console.log(JSON.stringify(added));
     else {
       console.log(`Added ${added.path}, on ${added.branch} from origin/${added.base} at ${added.start.slice(0, 7)}, tracking nothing.`);
