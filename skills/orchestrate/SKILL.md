@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the start and the end, opens a pull request into the change's base branch, and waits for its CI, fixing what fails. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
+description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a combination named tdd-orchestrated-something, as the orchestrator of subagents - it plans the waves of tasks with the user, gives each task to a subagent in its own git worktree with TDD, proves each red, reviews the delicate tasks, merges them into the change branch, runs scripts/check.sh at the end, opens a pull request into the change's base branch, and waits for its CI, fixing what fails. Use it whenever `openspec instructions apply` says to invoke nen:orchestrate, and whenever the user asks to apply, implement, continue or resume an OpenSpec change in a repo whose openspec/config.yaml, or the change's .openspec.yaml, says schema tdd-orchestrated, even if they only say /opsx:apply or "implement the change". Prefer it over openspec-apply-change for those changes. Don't use it to plan a change (proposal, specs, design or tasks), to verify or archive one, or for changes on other schemas such as spec-driven.
 argument-hint: "<change> [max subagents]"
 allowed-tools:
   - Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
@@ -42,7 +42,7 @@ This hatsu runs in Claude Code and in Antigravity's CLI, with the same flow. Eac
 
 ## Fixed rules
 
-- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs twice per change, at the start and the end. In between, each task runs only its own tests, and each wave its tasks' tests and the ones related to the files it changed, because the suite grows with every change and running it per task makes each change slower than the last.
+- Only you edit `tasks.md`, merge into the change branch, and run `scripts/check.sh`: tasks run in parallel, and one writer keeps them from colliding. The full check runs once per change, at the end (and at the start only when the owner asks for a baseline), since the change starts from `origin/<base>`, which already passed CI, and adds only its OpenSpec artifacts. In between, each task runs only its own tests, and each wave its tasks' tests and the ones related to the files it changed, because the suite grows with every change and running it per task makes each change slower than the last.
 - At most the agreed number of tasks at once, since the machine is shared with the owner's editor, Docker and other sessions. Read `free -h` before each launch, and launch fewer when the memory left looks short for that many test runs. Say so when you do.
 - Push only the change branch, and never merge into its base or the default branch: the owner's merge of the pull request is their review, and in many projects it deploys.
 - Never run anything against production. A step there is a `user` task: give the owner the exact commands.
@@ -66,7 +66,7 @@ This hatsu runs in Claude Code and in Antigravity's CLI, with the same flow. Eac
    - The worktree starts from origin's copy of the base. If the base has commits origin doesn't, ask the owner to push it first.
    - Each task's worktree is a copy of the change branch's last commit, so the change's artifacts must be committed there before any task starts. If the new worktree doesn't have `openspec/changes/<change>/`, copy it in from where it was planned, such as uncommitted files in the main checkout, and commit it, `docs(<change>): plan the change`. If the owner named a base the proposal doesn't have, add its `Base:` line in the same commit. Then tell the owner they can delete the uncommitted copies.
    - Move into the change worktree the way your tool's notes say.
-7. Run `scripts/check.sh` in the change worktree as the baseline. It must pass: if it doesn't, stop and report, since TDD doesn't start on a broken base.
+7. Skip running `scripts/check.sh` as a baseline unless the owner asks for one (for example, on an unverified base branch): `origin/<base>` already passed CI and the change branch adds only its OpenSpec artifacts. If you do run a baseline and it fails, stop and report, since TDD doesn't start on a broken base.
 
 ## 2. Plan
 
@@ -106,11 +106,11 @@ Repeat until only the final verification is left.
 7. Give the owner a short status: what merged, what's running, and what's waiting on them.
 
 **When something fails.**
-- A task comes back blocked or without green: relaunch it once with a stronger pick, usually one step up, effort first and then model, with the previous report in its brief. If it fails again, hold what depends on it, carry on with the rest, and ask the owner.
+- A task comes back blocked or without green: if a wave's first task fails on an existing test or a missing ignored file before writing implementation, check `.worktreeinclude` and test that single file on `origin/<base>` before blaming the pick. Otherwise relaunch it once with a stronger pick, usually one step up, effort first and then model, with the previous report in its brief. If it fails again, hold what depends on it, carry on with the rest, and ask the owner.
 - The implementation shows a problem in the design or the specs: stop, and propose updating the artifacts before going on.
 - A task isn't clear: ask. Don't guess.
 
-**Resume.** When the change worktree already exists, move into it (as your tool's notes say) and skip the baseline once some task is marked done.
+**Resume.** When the change worktree already exists, move into it (as your tool's notes say).
 - For each leftover task worktree in `git worktree list`: if its branch has the task's commits and `merge.ts prove` passes, or `plan.ts scope` for a task with no red to prove, carry on from the review.
 - Otherwise remove it and launch the task again.
 - A task already merged into the change but not marked done stopped before its `after-task` steps: run its tests and those steps, then `merge.ts done` for it.
@@ -120,7 +120,7 @@ Repeat until only the final verification is left.
 1. Run `plan.ts untested`. Each scenario it lists either gets its test, as a fix task, or the owner confirms that an `infra`, `integration` or `user` task's `verify` checks it.
 2. **`before-final`**: run the layers' `before-final` steps, if the schema has any, in the change worktree. They come before the final verification so that `scripts/check.sh` covers what they change.
 3. **The final verification**, the last task, runs `scripts/check.sh` in the change worktree.
-   - If it fails, find the task by the failing test, launch a fix worker, and run the full check again.
+   - If it fails on a test that looks unrelated to the change, check out `origin/<base>` detached in the change worktree, run that single test, and switch back to the change branch before blaming a task: if it already fails on the base, stop and report it to the owner instead of chasing it. Otherwise find the task by the failing test, launch a fix worker, and run the full check again.
    - The task is marked done only once the check passes.
 4. Run OpenSpec's verify skill, `openspec-verify-change`, on the change, and fix what it finds the way review findings are fixed. A fix that changes behavior starts with a failing test. A refactor that doesn't has no red, so `scope` reports that its first commit isn't a test commit: that's expected there. If any fix changed code, run `scripts/check.sh` again.
 5. Run OpenSpec's archive skill, `openspec-archive-change`, in the change worktree, so the change's specs move into `openspec/specs/` on the same branch, and commit. Where the skill asks whether to sync the specs, sync them: that's the move. OpenSpec's CLI itself points agents to the skill for archiving.

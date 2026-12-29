@@ -424,12 +424,15 @@ const AGY_HOOKS = { "nen-guard": { PreToolUse: [agyHook("bun ./user/antigravity/
 function withAntigravity(at: Machine = machine(), agy = fakeAgy()): Machine {
   write(join(at.repo, "user", "antigravity", "settings.json"), `${JSON.stringify(AGY_BASE, null, 2)}\n`);
   write(join(at.repo, "user", "antigravity", "hooks.json"), `${JSON.stringify(AGY_HOOKS, null, 2)}\n`);
+  write(join(at.repo, "skills", "orchestrate", "start-agy.ts"), "#!/usr/bin/env bun\n");
   write(join(at.repo, ".antigravity-plugin", "plugin.json"), `${JSON.stringify({ name: "nen", version: "0.1.0" })}\n`);
   writeTools(at.bin, { agy });
   return at;
 }
 
 const gemini = (at: Machine) => join(at.home, ".gemini");
+const launcherLink = (at: Machine) => join(at.home, ".local", "bin", "nen-orchestrate");
+const launcherTarget = (at: Machine) => join(at.repo, "skills", "orchestrate", "start-agy.ts");
 const rulesManifest = (at: Machine) => join(gemini(at), "config", "rules.json");
 const agySettings = (at: Machine) => join(gemini(at), "antigravity-cli", "settings.json");
 const hooksFile = (at: Machine) => join(gemini(at), "config", "hooks.json");
@@ -437,12 +440,17 @@ const appliedHook = (at: Machine) => agyHook(`bun ${JSON.stringify(join(at.repo,
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 const rulesEntries = (at: Machine) => [join(at.repo, "user", "rules"), join(at.repo, "user", "antigravity", "rules")].map((path) => ({ path }));
 const agyAdded = (at: Machine) => [
+  `~/.local/bin/nen-orchestrate -> ${launcherTarget(at)}`,
   ...rulesEntries(at).map((entry) => `~/.gemini/config/rules.json: entries: ${JSON.stringify(entry)}`),
   `~/.gemini/config/hooks.json: nen-guard.PreToolUse: ${JSON.stringify(appliedHook(at))}`,
   '~/.gemini/antigravity-cli/settings.json: permissions.allow: "command(gh pr view)"',
   '~/.gemini/antigravity-cli/settings.json: permissions.allow: "read_url(antigravity.google)"',
   `~/.gemini/antigravity-cli/settings.json: permissions.deny: "read_file(${at.home}/.ssh)"`,
   '~/.gemini/antigravity-cli/settings.json: permissions.deny: "command(gh pr merge)"',
+];
+const agyRemoved = (at: Machine) => [
+  "~/.local/bin/nen-orchestrate",
+  ...agyAdded(at).slice(1),
 ];
 
 group("apply with Antigravity", () => {
@@ -460,16 +468,19 @@ group("apply with Antigravity", () => {
     const { code, out } = run(at, ["--dry-run"]);
     expect(code).toBe(0);
     expect(out.split("\n").slice(0, 2)).toEqual(["Config folder: ~/.claude (dry run, nothing changes)", "Antigravity's folder: ~/.gemini"]);
-    expect(section(out, "Would add:").slice(-7)).toEqual(agyAdded(at));
+    expect(section(out, "Would add:").slice(-8)).toEqual(agyAdded(at));
     expect(section(out, "Already in place:")).toEqual([...FAKE_TOOLS_IN_PLACE, ...AGY_IN_PLACE]);
     expect(existsSync(gemini(at))).toBe(false);
+    expect(existsSync(launcherLink(at))).toBe(false);
   });
 
   test("lists the harness rules in the rules manifest and merges the permissions, with the home folder written out", () => {
     const at = withAntigravity();
     const { code, out } = run(at);
     expect(code).toBe(0);
-    expect(section(out, "Added:").slice(-7)).toEqual(agyAdded(at));
+    expect(section(out, "Added:").slice(-8)).toEqual(agyAdded(at));
+    expect(lstatSync(launcherLink(at)).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(launcherLink(at))).toBe(launcherTarget(at));
     expect(readJson(rulesManifest(at))).toEqual({ entries: rulesEntries(at) });
     expect(readJson(hooksFile(at))).toEqual({ "nen-guard": { PreToolUse: [appliedHook(at)] } });
     expect(readJson(agySettings(at))).toEqual({
@@ -505,7 +516,8 @@ group("apply with Antigravity", () => {
     const { code, out } = run(at);
     expect(code).toBe(0);
     expect(titles(out)).toEqual(["Already in place:"]);
-    expect(section(out, "Already in place:").slice(-3)).toEqual([
+    expect(section(out, "Already in place:").slice(-4)).toEqual([
+      `~/.local/bin/nen-orchestrate -> ${launcherTarget(at)}`,
       "~/.gemini/config/rules.json, matching the base",
       "~/.gemini/config/hooks.json, matching the base",
       "~/.gemini/antigravity-cli/settings.json, matching the base",
@@ -592,6 +604,16 @@ group("apply with Antigravity", () => {
     expect(settings.agentMode).toBe("auto");
   });
 
+  test("leaves an unrelated file at ~/.local/bin/nen-orchestrate untouched and stops Antigravity setup", () => {
+    const at = withAntigravity();
+    write(launcherLink(at), "#!/bin/sh\necho mine\n");
+    const { code, err } = run(at);
+    expect(code).toBe(1);
+    expect(err).toContain("is a real file or folder, not a link");
+    expect(readFileSync(launcherLink(at), "utf8")).toBe("#!/bin/sh\necho mine\n");
+    expect(existsSync(rulesManifest(at))).toBe(false);
+  });
+
   test("remove takes out only what apply added to Antigravity's files, even once agy is gone", () => {
     const at = withAntigravity();
     write(rulesManifest(at), `${JSON.stringify({ entries: [{ path: "/srv/team/rules" }] })}\n`);
@@ -601,7 +623,8 @@ group("apply with Antigravity", () => {
     const { code, out } = run(at, ["remove"]);
     expect(code).toBe(0);
     expect(out.split("\n")[1]).toBe("Antigravity's folder: ~/.gemini");
-    expect(section(out, "Removed:").slice(-7)).toEqual(agyAdded(at));
+    expect(section(out, "Removed:").slice(-8)).toEqual(agyRemoved(at));
+    expect(existsSync(launcherLink(at))).toBe(false);
     expect(readJson(rulesManifest(at))).toEqual({ entries: [{ path: "/srv/team/rules" }] });
     expect(readJson(agySettings(at))).toEqual({ agentMode: "auto" });
     expect(existsSync(join(gemini(at), "config", "nen-harness.applied.json"))).toBe(false);
@@ -612,7 +635,8 @@ group("apply with Antigravity", () => {
   test("remove with agy installed and nothing applied has nothing to remove there", () => {
     const at = withAntigravity();
     const { out } = run(at, ["remove", "--dry-run"]);
-    expect(section(out, "Nothing to remove:").slice(-3)).toEqual([
+    expect(section(out, "Nothing to remove:").slice(-4)).toEqual([
+      "~/.local/bin/nen-orchestrate",
       "~/.gemini/config/rules.json: apply added nothing",
       "~/.gemini/config/hooks.json: apply added nothing",
       "~/.gemini/antigravity-cli/settings.json: apply added nothing",
@@ -673,7 +697,8 @@ group("apply with a choice of tools", () => {
     run(at, ["--tools", "claude,agy"]);
     const { code, out } = run(at, ["--tools", "claude"]);
     expect(code).toBe(0);
-    expect(section(out, "Removed:")).toEqual(agyAdded(at));
+    expect(section(out, "Removed:")).toEqual(agyRemoved(at));
+    expect(existsSync(launcherLink(at))).toBe(false);
     expect(existsSync(join(gemini(at), "config", "nen-harness.applied.json"))).toBe(false);
     expect(existsSync(join(gemini(at), "config", "nen-harness.applied.hooks.json"))).toBe(false);
     expect(existsSync(join(gemini(at), "antigravity-cli", "nen-harness.applied.json"))).toBe(false);
@@ -712,6 +737,7 @@ group("apply with a choice of tools", () => {
     const at = machine();
     write(join(at.repo, "user", "antigravity", "settings.json"), `${JSON.stringify(AGY_BASE, null, 2)}\n`);
     write(join(at.repo, "user", "antigravity", "hooks.json"), `${JSON.stringify(AGY_HOOKS, null, 2)}\n`);
+    write(join(at.repo, "skills", "orchestrate", "start-agy.ts"), "#!/usr/bin/env bun\n");
     const { code, out } = run(at, ["--tools", "claude,agy"]);
     expect(code).toBe(0);
     expect(section(out, "For you to do:")).toContain("Antigravity CLI: missing. Install it: curl -fsSL https://antigravity.google/cli/install.sh | bash");

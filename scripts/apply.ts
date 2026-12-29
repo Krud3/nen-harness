@@ -49,7 +49,8 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              For Claude Code: link the harness rules as <config>/rules/nen,
              merge user/settings.json into <config>/settings.json, and
              install OpenSpec's skills when they're missing.
-             For Antigravity's CLI, agy: list the harness rules, and
+             For Antigravity's CLI, agy: link the orchestrate launcher as
+             ~/.local/bin/nen-orchestrate, list the harness rules, and
              the ones in user/antigravity/rules that only it reads, in
              ~/.gemini/config/rules.json, merge
              user/antigravity/hooks.json into ~/.gemini/config/hooks.json,
@@ -61,10 +62,10 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
   prune      Do what apply does, then take every rule that isn't in the base
              out of permissions.allow, ask and deny, in the settings of each
              tool this machine uses. Only the backup brings them back.
-  remove     For every tool: delete the rules link, only if it points to
-             this repo, take out what apply added to the settings and to
-             Antigravity's rules manifest and hooks file, only where it
-             still holds apply's
+  remove     For every tool: delete the rules link and the Antigravity
+             launcher link, only if they point to this repo, take out what
+             apply added to the settings and to Antigravity's rules manifest
+             and hooks file, only where it still holds apply's
              value, and delete the schemas apply built, unless they changed
              since, and the saved choice of tools. OpenSpec's skills and the
              lock stay.
@@ -385,9 +386,26 @@ const antigravityFiles = (gemini: string) => ({
   settingsRecord: join(gemini, "antigravity-cli", RECORD_FILE),
 });
 
-function antigravityApplied(gemini: string): boolean {
+const launcherPath = (home: string) => join(home, ".local", "bin", "nen-orchestrate");
+const launcherScript = (repo: string) => join(repo, "skills", "orchestrate", "start-agy.ts");
+
+function linkLauncher(mode: Mode, dryRun: boolean, repo: string, home: string, report: Report): boolean {
+  const script = launcherScript(repo);
+  if (!existsSync(script)) {
+    stop(`the orchestrate launcher ${script} is missing.`);
+    return false;
+  }
+  const linkPath = launcherPath(home);
+  const state = inspect(linkPath, script);
+  if (mode === "remove") return remove(state, linkPath, dryRun, report);
+  return apply(state, linkPath, script, dryRun, report);
+}
+
+function antigravityApplied(gemini: string, repo: string, home: string): boolean {
   const files = antigravityFiles(gemini);
-  return existsSync(files.rulesRecord) || existsSync(files.hooksRecord) || existsSync(files.settingsRecord);
+  const script = launcherScript(repo);
+  const hasLauncher = existsSync(script) && inspect(launcherPath(home), script).kind === "ours";
+  return existsSync(files.rulesRecord) || existsSync(files.hooksRecord) || existsSync(files.settingsRecord) || hasLauncher;
 }
 
 function antigravityPluginVersion(repo: string): string | undefined {
@@ -416,6 +434,7 @@ function scriptsAtIn(base: JsonObject, repo: string): JsonObject {
 }
 
 function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, report: Report): string[] {
+  if (!linkLauncher(mode, dryRun, repo, homedir(), report)) return [];
   const files = antigravityFiles(gemini);
   const rulesDirs = [join(repo, "user", "rules"), join(repo, "user", "antigravity", "rules")];
   const rules = mergeFile(
@@ -662,7 +681,7 @@ function main(): void {
   const removing = args.mode === "remove";
   const choice = removing ? undefined : chooseTools(args, file);
   if (choice === null) return;
-  const applied = antigravityApplied(gemini);
+  const applied = antigravityApplied(gemini, repo, homedir());
   const claudeOn = choice ? choice.tools.includes("claude") : true;
   const agyOn = choice ? choice.tools.includes("agy") : applied || Bun.which("agy") !== null;
 

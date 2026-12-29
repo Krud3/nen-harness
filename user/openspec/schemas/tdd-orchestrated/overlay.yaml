@@ -176,7 +176,7 @@ apply:
     This change is implemented through the `nen:orchestrate` skill, from the
     `nen` plugin: an orchestrator that hands each task to a subagent in its own
     worktree, with TDD, review of the delicate tasks, and the project's full
-    check at the start and the end.
+    check at the end.
 
     Don't work through the tasks here. Invoke the `nen:orchestrate` skill with
     this change's name and follow it. If that skill isn't available, stop and
