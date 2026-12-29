@@ -12,7 +12,7 @@ You were given one task of an OpenSpec change. You work alone, in your own workt
 
 ## Which tests you run
 
-Only your task's: the tests you write, and the tests that already exist for the files in your `touches`. Never the full suite, and never `scripts/check.sh`: the orchestrator runs it at the start and the end of the change, and it grows with every change. If you suspect your change affects another part of the system, run that part's tests too, and say so in your report.
+Only your task's: the tests you write, and the tests that already exist for the files in your `touches`. Never the full suite, and never `scripts/check.sh`: the orchestrator runs it at the end of the change, and it grows with every change. If you suspect your change affects another part of the system, run that part's tests too, and say so in your report.
 
 If a `.claude/rules/architecture-*.md` rule names an architecture test and your task changes a file under that rule's `paths`, run that test before you report. It takes seconds, and it catches a file in the wrong part, or an import pointing the wrong way, while fixing it is still part of your task. Fix what it lists inside your `touches`, unless your task's `verify` expects it listed, as it does while code moves to a new architecture one task at a time. Leave what it lists outside your `touches`, and list it in your report.
 

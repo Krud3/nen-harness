@@ -26,27 +26,27 @@ In `SKILL.md` step 3.5.2, `merge.ts prove` runs the task's tests inside the chan
 
 While a command runs in the background, Antigravity writes its whole output again each second that brings more ([issue 1641](https://github.com/google-antigravity/antigravity-cli/issues/1641)), so a test suite on stdout costs the disk many times its output. The machine's rule on long commands says how to run one: its output goes to a file outside the repo, and you read back only its end.
 
-- **Yours:** the baseline and the final `scripts/check.sh`, a wave's related tests, `merge.ts prove` and the wait for CI.
+- **Yours:** the final `scripts/check.sh` (and a baseline when asked), a wave's related tests, `merge.ts prove` and the wait for CI.
 - **A worker's and a subagent's:** `apply.ts` lists that rule with the machine's global ones, which every swarm worker and subagent is given, so no brief carries a line for it. If your own rules don't include one headed "Long or chatty commands", the machine hasn't run `bun scripts/apply.ts` since plugin `0.22.0`: say so to the owner before the first wave, since the workers won't have it either.
 
 ## Where the session starts (step 1 and Resume)
 
-Antigravity has no tool to change the session's workspace into another worktree, and `swarm` (`workspace: "branch"`) always branches from the session's own workspace `HEAD` (even if another worktree is passed via `--add-dir`). So the orchestrating `agy` session must run inside the change worktree `.claude/worktrees/<change>`.
+Antigravity has no tool to change the session's workspace into another worktree, and `swarm` (`workspace: "branch"`) always branches from the session's own workspace `HEAD` (even if another worktree is passed via `--add-dir`). So the orchestrating `agy` session must run inside the change worktree `.claude/worktrees/<change>`. The one-command launcher `nen-orchestrate <change>` (linked into `~/.local/bin/nen-orchestrate` from `start-agy.ts` by `bun scripts/apply.ts`) creates or reuses `.claude/worktrees/<change>` from the repo root and launches `agy -i "/nen:orchestrate <change>"` directly inside it.
 
 Check where your session started (`pwd` and `git rev-parse --show-toplevel` vs `worktree.ts base --json`, which prints `main`):
 
 - **If you are in the main checkout:**
   1. Run step 1.1 (`worktree.ts base`), 1.2 (`openspec status` / `instructions apply`), 1.3 (read context files), 1.4 (`scripts/check.sh` exists; skip `worktree.ts baseref`, which is Claude Code-only), 1.5 (`scripts/dev/clean.sh` and `up.sh`), and 1.6 (`worktree.ts add`, install deps, copy and commit uncommitted `openspec/changes/<change>/` in the new worktree if needed).
-  2. Then stop and give the owner the exact command to start `agy` in the change worktree and resume:
+  2. Then stop and give the owner the command to continue in the change worktree:
      ```bash
-     cd <change worktree> && agy
+     nen-orchestrate <change>
      ```
-     and run `/nen:orchestrate <change>` there. Don't pass `--add-dir <main>/.git`: it causes `swarm` (`workspace: "branch"`) to create an extra worktree and branch (`...-git`) per worker, while `BypassSandbox: true` handles git cleanly without it.
-- **If you are already in the change worktree** (after that handoff, on a resume, or because the owner started there directly):
+     (or `cd <change worktree> && agy -i "/nen:orchestrate <change>"` if `nen-orchestrate` isn't linked yet). Don't pass `--add-dir <main>/.git`: it causes `swarm` (`workspace: "branch"`) to create an extra worktree and branch (`...-git`) per worker, while `BypassSandbox: true` handles git cleanly without it.
+- **If you are already in the change worktree** (started via `nen-orchestrate`, after that handoff, on a resume, or started there directly):
   1. Run `worktree.ts base <base>` (it inspects the main checkout automatically).
-  2. Run `openspec status` and `openspec instructions apply` in the change worktree (if `openspec/changes/<change>/` isn't committed there yet, run them from `<main>`, copy the folder into the worktree, and commit it first).
-  3. Run `scripts/dev/clean.sh` and `scripts/dev/up.sh` from `<main>` if they exist: `(cd <main> && scripts/dev/clean.sh)` and `(cd <main> && scripts/dev/up.sh)`.
-  4. Skip `worktree.ts add` and `worktree.ts baseref`. Run the baseline `scripts/check.sh` (skip it on a resume once at least one task is marked done).
+  2. Run `openspec status` and `openspec instructions apply` in the change worktree (if `openspec/changes/<change>/` isn't committed there yet, run them from `<main>`, copy the folder into the worktree, add `Base:` if the prompt named a base the proposal lacks, and commit it first).
+  3. Install dependencies in the change worktree the way `AGENTS.md` says if they aren't installed yet (as on a fresh worktree created by `nen-orchestrate`), and run `scripts/dev/clean.sh` and `scripts/dev/up.sh` from `<main>` if they exist: `(cd <main> && scripts/dev/clean.sh)` and `(cd <main> && scripts/dev/up.sh)`.
+  4. Skip `worktree.ts add`, `worktree.ts baseref`, and the baseline `scripts/check.sh` (run a baseline only if the owner asks for one).
 - **At step 4.9 (Finish):** there is no `ExitWorktree`. Tell the owner the change worktree stays until the pull request merges.
 
 ## Plan and model picks (step 2)
