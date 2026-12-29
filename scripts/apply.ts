@@ -49,7 +49,8 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              For Claude Code: link the harness rules as <config>/rules/nen,
              merge user/settings.json into <config>/settings.json, and
              install OpenSpec's skills when they're missing.
-             For Antigravity's CLI, agy: link the orchestrate launcher as
+             For Antigravity's CLI, agy: link the start and orchestrate
+             launchers as ~/.local/bin/nen-start and
              ~/.local/bin/nen-orchestrate, list the harness rules, and
              the ones in user/antigravity/rules that only it reads, in
              ~/.gemini/config/rules.json, merge
@@ -63,7 +64,7 @@ const USAGE = `Usage: bun scripts/apply.ts [apply|prune|remove] [--dry-run] [--t
              out of permissions.allow, ask and deny, in the settings of each
              tool this machine uses. Only the backup brings them back.
   remove     For every tool: delete the rules link and the Antigravity
-             launcher link, only if they point to this repo, take out what
+             launcher links, only if they point to this repo, take out what
              apply added to the settings and to Antigravity's rules manifest
              and hooks file, only where it still holds apply's
              value, and delete the schemas apply built, unless they changed
@@ -386,25 +387,35 @@ const antigravityFiles = (gemini: string) => ({
   settingsRecord: join(gemini, "antigravity-cli", RECORD_FILE),
 });
 
-const launcherPath = (home: string) => join(home, ".local", "bin", "nen-orchestrate");
-const launcherScript = (repo: string) => join(repo, "skills", "orchestrate", "start-agy.ts");
+const LAUNCHERS = [
+  { bin: "nen-start", script: ["skills", "start", "start-agy.ts"], label: "start launcher" },
+  { bin: "nen-orchestrate", script: ["skills", "orchestrate", "start-agy.ts"], label: "orchestrate launcher" },
+] as const;
 
-function linkLauncher(mode: Mode, dryRun: boolean, repo: string, home: string, report: Report): boolean {
-  const script = launcherScript(repo);
-  if (!existsSync(script)) {
-    stop(`the orchestrate launcher ${script} is missing.`);
-    return false;
+const launcherPath = (home: string, bin: string) => join(home, ".local", "bin", bin);
+const launcherScript = (repo: string, parts: readonly string[]) => join(repo, ...parts);
+
+function linkLaunchers(mode: Mode, dryRun: boolean, repo: string, home: string, report: Report): boolean {
+  for (const launcher of LAUNCHERS) {
+    const script = launcherScript(repo, launcher.script);
+    if (!existsSync(script)) {
+      stop(`the ${launcher.label} ${script} is missing.`);
+      return false;
+    }
+    const linkPath = launcherPath(home, launcher.bin);
+    const state = inspect(linkPath, script);
+    const ok = mode === "remove" ? remove(state, linkPath, dryRun, report) : apply(state, linkPath, script, dryRun, report);
+    if (!ok) return false;
   }
-  const linkPath = launcherPath(home);
-  const state = inspect(linkPath, script);
-  if (mode === "remove") return remove(state, linkPath, dryRun, report);
-  return apply(state, linkPath, script, dryRun, report);
+  return true;
 }
 
 function antigravityApplied(gemini: string, repo: string, home: string): boolean {
   const files = antigravityFiles(gemini);
-  const script = launcherScript(repo);
-  const hasLauncher = existsSync(script) && inspect(launcherPath(home), script).kind === "ours";
+  const hasLauncher = LAUNCHERS.some((launcher) => {
+    const script = launcherScript(repo, launcher.script);
+    return existsSync(script) && inspect(launcherPath(home, launcher.bin), script).kind === "ours";
+  });
   return existsSync(files.rulesRecord) || existsSync(files.hooksRecord) || existsSync(files.settingsRecord) || hasLauncher;
 }
 
@@ -434,7 +445,7 @@ function scriptsAtIn(base: JsonObject, repo: string): JsonObject {
 }
 
 function antigravity(mode: Mode, dryRun: boolean, repo: string, gemini: string, report: Report): string[] {
-  if (!linkLauncher(mode, dryRun, repo, homedir(), report)) return [];
+  if (!linkLaunchers(mode, dryRun, repo, homedir(), report)) return [];
   const files = antigravityFiles(gemini);
   const rulesDirs = [join(repo, "user", "rules"), join(repo, "user", "antigravity", "rules")];
   const rules = mergeFile(

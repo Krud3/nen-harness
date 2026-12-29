@@ -3,9 +3,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatTable, sumAgySessions, sumSessions } from "../skills/orchestrate/usage.ts";
+import { formatTable, sumAgySessions, sumSessions } from "../lib/usage.ts";
 
-const USAGE = join(import.meta.dir, "..", "skills", "orchestrate", "usage.ts");
+const USAGE = join(import.meta.dir, "..", "lib", "usage.ts");
 
 const made: string[] = [];
 afterAll(() => {

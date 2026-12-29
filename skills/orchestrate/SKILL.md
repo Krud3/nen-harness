@@ -4,9 +4,9 @@ description: Applies an OpenSpec change whose schema is tdd-orchestrated, or a c
 argument-hint: "<change> [max subagents]"
 allowed-tools:
   - Bash(bun "${CLAUDE_SKILL_DIR}/plan.ts" *)
-  - Bash(bun "${CLAUDE_SKILL_DIR}/worktree.ts" *)
+  - Bash(bun "${CLAUDE_PLUGIN_ROOT}/lib/worktree.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/merge.ts" *)
-  - Bash(bun "${CLAUDE_SKILL_DIR}/usage.ts" *)
+  - Bash(bun "${CLAUDE_PLUGIN_ROOT}/lib/usage.ts" *)
   - Bash(bun "${CLAUDE_SKILL_DIR}/launch.ts" *)
 ---
 
@@ -29,7 +29,7 @@ This hatsu runs in Claude Code and in Antigravity's CLI, with the same flow. Eac
 - `scope --task <id> --branch <branch>`: whether a task's branch stayed inside its `touches`, and, in a `tdd` task, which commit is its test commit.
 - `untested`: the scenarios no test names yet.
 
-**Worktrees.** `bun "${CLAUDE_SKILL_DIR}/worktree.ts" <command>`, from the main checkout or any worktree of it:
+**Worktrees.** `bun "${CLAUDE_PLUGIN_ROOT}/lib/worktree.ts" <command>`, from the main checkout or any worktree of it:
 - `base [<base>]`: whether the main checkout is on the base branch, origin's default branch when none is given.
 - `add <name> --branch <branch> [--base <base>]`: fetches the base, adds a worktree at `.claude/worktrees/<name>` of the main checkout, always that absolute path, on a new branch from `origin/<base>` that tracks nothing, and copies in the ignored files `.worktreeinclude` lists. Run it outside the sandbox.
 

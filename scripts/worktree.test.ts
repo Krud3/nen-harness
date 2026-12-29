@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const WORKTREE = join(import.meta.dir, "..", "skills", "orchestrate", "worktree.ts");
+const WORKTREE = join(import.meta.dir, "..", "lib", "worktree.ts");
 const IDENTITY = ["-c", "user.email=t@example.invalid", "-c", "user.name=t"];
 
 const made: string[] = [];
@@ -140,6 +140,32 @@ group("worktree.ts add", () => {
   test("rejects a name that would leave .claude/worktrees", () => {
     const { main } = repo();
     for (const name of ["../escape", "a/b", ".."]) expect(run(main, "add", name, "--branch", "change/x", "--base", "main").status).toBe(2);
+  });
+
+  test("records nen-base and nen-backlog in local git config and reads them back with meta", () => {
+    const { main } = repo();
+    const added = run(main, "add", "demo", "--branch", "change/BILL-9-demo", "--base", "integration", "--backlog", "BILL-9", "--json");
+    expect(added.status).toBe(0);
+    expect(JSON.parse(added.stdout)).toMatchObject({ branch: "change/BILL-9-demo", base: "integration", backlog: "BILL-9" });
+
+    const worktree = join(main, ".claude", "worktrees", "demo");
+    const meta = run(worktree, "meta", "--json");
+    expect(meta.status).toBe(0);
+    expect(JSON.parse(meta.stdout)).toEqual({
+      branch: "change/BILL-9-demo",
+      base: "integration",
+      backlog: "BILL-9",
+      defaultBase: "main",
+    });
+
+    const plain = run(worktree, "meta");
+    expect(plain.status).toBe(0);
+    expect(plain.stdout).toContain("Base: integration");
+    expect(plain.stdout).toContain("Backlog: BILL-9");
+
+    const other = run(main, "meta", "--branch", "main", "--json");
+    expect(other.status).toBe(0);
+    expect(JSON.parse(other.stdout)).toEqual({ branch: "main", base: null, backlog: null, defaultBase: "main" });
   });
 });
 
