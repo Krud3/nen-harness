@@ -14,6 +14,7 @@ group("pluginFiles", () => {
         "skills/x/SKILL.md",
         "hooks/hooks.json",
         "bin/tool",
+        "lib/wiki.ts",
         ".mcp.json",
         "README.md",
         "docs/handoff.md",
@@ -23,7 +24,7 @@ group("pluginFiles", () => {
         "skillset/x.md",
         ".claude-plugin/marketplace.json",
       ]),
-    ).toEqual(["skills/x/SKILL.md", "hooks/hooks.json", "bin/tool", ".mcp.json", "scripts/settings-merge.ts"]);
+    ).toEqual(["skills/x/SKILL.md", "hooks/hooks.json", "bin/tool", "lib/wiki.ts", ".mcp.json", "scripts/settings-merge.ts"]);
   });
 
   test("keeps what Antigravity loads from the plugin too", () => {

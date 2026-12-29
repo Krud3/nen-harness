@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { applyBase, describe, isObject, type Json, type JsonObject } from "../../scripts/settings-merge.ts";
@@ -28,20 +28,15 @@ const USAGE = `Usage: bun kit.ts [--write] [--frontend <glob>... [--frontend-arc
 
 const TEMPLATES = join(import.meta.dir, "templates");
 const README = "https://github.com/Krud3/nen-harness";
-const OPENSPEC_MINIMUM = [2, 1, 0];
-const FLOW_SCHEMA = "tdd-orchestrated";
-const OPENSPEC_UPGRADE = "npm install -g @fission-ai/openspec@latest, which needs Node 22.20 or later";
-const OPENSPEC_LEGACY_PATHS = [".claude/commands/openspec/", "openspec/AGENTS.md"];
-const OPENSPEC_LEGACY_MARKED = ["CLAUDE.md", "AGENTS.md"];
-const OPENSPEC_LEGACY_MARKER = "OPENSPEC:START";
-const OPENSPEC_LEGACY_PROJECT = "openspec/project.md";
+const WIKI = "docs/wiki";
+const WIKI_INDEX = `${WIKI}/index.md`;
+const WIKI_DECISIONS = `${WIKI}/decisions.md`;
 const SETTINGS = ".claude/settings.json";
 const RULES = ".claude/rules";
 const RULES_MANIFEST = ".agents/rules.json";
 const SHARED_INSTRUCTIONS = "AGENTS.md";
 const CLAUDE_INSTRUCTIONS = ["CLAUDE.md", ".claude/CLAUDE.md"];
 const IMPORTS_SHARED = /^@(\.\.?\/)?AGENTS\.md[ \t]*$/m;
-const OPENSPEC_TOOL: Record<CodingTool, string> = { claude: "claude", agy: "antigravity-cli" };
 const HOOKS = ".githooks";
 const PLUGIN_ID = /^[^@\s]+@[^@\s]+$/;
 const DEV_SCRIPTS = [
@@ -61,7 +56,7 @@ export class KitError extends Error {}
 
 class UnreadableError extends Error {}
 
-export type Tools = { has: (tool: string) => boolean; openspecVersion: () => string | undefined; schemaBuilt: (name: string) => boolean };
+export type Tools = { has: (tool: string) => boolean };
 
 export type Item =
   | { kind: "add"; target: string; detail: string; write: () => void }
@@ -374,99 +369,40 @@ function hooksPathItems(root: string): Item[] {
   return [{ kind: "add", target: "core.hooksPath", detail: `git config core.hooksPath ${HOOKS}`, write }];
 }
 
-function versionAtLeast(version: string, minimum: number[]): boolean {
-  const match = /(\d+)\.(\d+)\.(\d+)/.exec(version);
-  if (!match) return false;
-  const parts = [Number(match[1]), Number(match[2]), Number(match[3])];
-  for (let index = 0; index < 3; index++) {
-    if (parts[index] !== minimum[index]) return parts[index] > minimum[index];
-  }
-  return true;
-}
-
 function toolItems(tools: Tools): Item[] {
-  const items: Item[] = [];
-  if (!tools.has("gitleaks")) {
-    items.push({
+  if (tools.has("gitleaks")) return [];
+  return [
+    {
       kind: "note",
       text: `gitleaks isn't installed, so the pre-commit hook will stop every commit: install it with the steps in ${README}#gitleaks.`,
-    });
-  }
-  if (!tools.has("openspec")) {
-    items.push({ kind: "note", text: `OpenSpec isn't installed: ${OPENSPEC_UPGRADE}.` });
-    return items;
-  }
-  const version = tools.openspecVersion();
-  if (version === undefined || !versionAtLeast(version, OPENSPEC_MINIMUM)) {
-    items.push({
-      kind: "note",
-      text: `OpenSpec is ${version ?? "of an unknown version"}, and the kit expects 2.1 or later: ${OPENSPEC_UPGRADE}.`,
-    });
-  }
-  if (!tools.schemaBuilt(FLOW_SCHEMA)) {
-    items.push({
-      kind: "note",
-      text: `The ${FLOW_SCHEMA} OpenSpec schema isn't built on this machine: run bun scripts/apply.ts from a nen-harness clone, as ${README}#global-rules-and-settings says.`,
-    });
-  }
-  return items;
+    },
+  ];
 }
 
-function legacyOpenSpecItems(root: string): Item[] {
-  const leftovers = OPENSPEC_LEGACY_PATHS.filter((path) => existsSync(join(root, path)));
-  const marked = OPENSPEC_LEGACY_MARKED.filter((path) => readText(root, path)?.includes(OPENSPEC_LEGACY_MARKER));
-  if (marked.length > 0) {
-    leftovers.push(`${marked.length === 1 ? "an OpenSpec block" : "OpenSpec blocks"} in ${marked.join(" and ")}`);
-  }
+function wikiItems(root: string): Item[] {
   const items: Item[] = [];
-  if (leftovers.length > 0) {
-    items.push({
-      kind: "note",
-      text: `OpenSpec before 1.0 left ${leftovers.join(", ")}. openspec init removes them without asking when it runs with --tools or outside a terminal, edits inside the blocks included: show them to the owner, and run it only with their OK.`,
-    });
-  }
-  if (existsSync(join(root, OPENSPEC_LEGACY_PROJECT))) {
-    items.push({
-      kind: "note",
-      text: `${OPENSPEC_LEGACY_PROJECT} is from OpenSpec before 1.0, and init leaves it: move what's useful into the context in openspec/config.yaml, then delete it.`,
-    });
-  }
-  return items;
-}
-
-function openspecItems(root: string, uses: CodingTool[]): Item[] {
-  const init = `openspec init --tools ${uses.map((tool) => OPENSPEC_TOOL[tool]).join(",")}`;
-  if (!existsSync(join(root, "openspec"))) {
-    return [
-      {
-        kind: "note",
-        text: `OpenSpec isn't set up here: run ${init}, or add --scope project for a repo shared with a team or CI.`,
-      },
-    ];
-  }
-  const items: Item[] = [];
-  const config = readText(root, "openspec/config.yaml");
-  if (config === undefined) {
-    items.push({ kind: "note", text: `openspec/config.yaml is missing: run ${init}.` });
+  const hasIndex = existsSync(join(root, WIKI_INDEX));
+  const hasDecisions = existsSync(join(root, WIKI_DECISIONS));
+  if (hasIndex && hasDecisions) {
+    items.push({ kind: "present", target: WIKI });
   } else {
-    if (!/^context:/m.test(config)) {
+    if (!hasIndex) {
       items.push({
         kind: "note",
-        text: "openspec/config.yaml has no context: point it at openspec/context/vision.md, the decision log.",
+        text: `${WIKI_INDEX} is missing: draft the wiki index with the owner, in the project's language, from the kit's wiki-index.template.md.`,
       });
     }
-    const schema = /^schema:\s*["']?([^\s"'#]+)/m.exec(config)?.[1] ?? "spec-driven";
-    if (schema !== FLOW_SCHEMA && !schema.startsWith(`${FLOW_SCHEMA}-`)) {
+    if (!hasDecisions) {
       items.push({
         kind: "note",
-        text: `openspec/config.yaml uses the ${schema} schema. The owner's flow is ${FLOW_SCHEMA}: a new repo sets schema: ${FLOW_SCHEMA}, or one of its combinations with layers, such as ${FLOW_SCHEMA}-docs. Moving a repo with work under way is a change of its own, the owner's call; each change keeps the schema it started with.`,
+        text: `${WIKI_DECISIONS} is missing: start the decision log with the owner, in the project's language, from the kit's wiki-decisions.template.md.`,
       });
     }
   }
-  if (!existsSync(join(root, "openspec/context/vision.md"))) {
+  if (existsSync(join(root, "openspec"))) {
     items.push({
       kind: "note",
-      text: "openspec/context/vision.md is missing: it holds the vision, the decisions with their reasons, and the roadmap.",
+      text: `openspec/ is still present: move lasting context and decisions into ${WIKI}/, then remove openspec/ once migrated.`,
     });
   }
   return items;
@@ -520,6 +456,9 @@ function instructionsItems(root: string, variants: Variants, uses: CodingTool[])
   }
   if (!text.includes("core.hooksPath")) {
     items.push({ kind: "note", text: `${file} doesn't say to run git config core.hooksPath ${HOOKS} after a fresh clone.` });
+  }
+  if (!text.includes(WIKI_INDEX)) {
+    items.push({ kind: "note", text: `${file} doesn't mention ${WIKI_INDEX}: point sessions at the wiki index.` });
   }
   if (variants.dev && !text.includes("scripts/dev/")) {
     items.push({
@@ -582,8 +521,7 @@ export function planKit(root: string, tools: Tools, variants: Variants = NO_VARI
     () => preCommitItems(root),
     () => hooksPathItems(root),
     () => toolItems(tools),
-    () => legacyOpenSpecItems(root),
-    () => openspecItems(root, uses),
+    () => wikiItems(root),
     () => instructionsItems(root, variants, uses),
   ].flatMap(reported);
 }
@@ -611,19 +549,6 @@ export function applyItems(items: Item[]): ApplyResult {
 function machineTools(): Tools {
   return {
     has: (tool) => Bun.which(tool) !== null,
-    openspecVersion: () => {
-      const result = spawnSync("openspec", ["--version"], { encoding: "utf8" });
-      return result.status === 0 ? result.stdout.trim().split("\n").pop() : undefined;
-    },
-    schemaBuilt: (name) => {
-      const result = spawnSync("openspec", ["schema", "which", name, "--json"], { cwd: tmpdir(), encoding: "utf8" });
-      if (result.status !== 0 || !result.stdout.includes("{")) return false;
-      try {
-        return JSON.parse(result.stdout.slice(result.stdout.indexOf("{"))).source === "user";
-      } catch {
-        return false;
-      }
-    },
   };
 }
 

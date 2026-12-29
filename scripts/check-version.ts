@@ -21,6 +21,7 @@ export const PLUGIN_FOLDERS = [
   "themes",
   "monitors",
   "bin",
+  "lib",
   "antigravity",
   "rules",
 ];
