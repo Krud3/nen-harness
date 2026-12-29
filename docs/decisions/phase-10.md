@@ -59,3 +59,18 @@ Built on 2026-12-28:
   - `claude plugin validate .` and `agy plugin validate .`: both passed with no new warnings (`lib/` accepted cleanly).
   - Local throwaway repo trial: `kit.ts --write` + wiki templates + `tests/wiki.test.ts` wired into `scripts/check.sh` passed cleanly, second dry run reported nothing left to add, `lib/wiki.ts check` warned on a 210-line page with exit 0 while `check.sh` stayed green, and planting a broken link failed `check.sh`.
   - Not run yet: paid LLM trigger evals on the updated `/nen:kit` description (left for the owner's call).
+
+## Block 2: Method-agnostic change lifecycle (plugin `0.26.0`)
+
+Built on 2026-12-28:
+
+- **Shared runtime scripts in `lib/`:** moved `worktree.ts` and `usage.ts` out of `skills/orchestrate/` into [lib/worktree.ts](../../lib/worktree.ts) and [lib/usage.ts](../../lib/usage.ts), updated `/nen:orchestrate` (`SKILL.md`, `claude-code.md`, `antigravity.md`, `launch.ts`, `start-agy.ts`) to use `${CLAUDE_PLUGIN_ROOT}/lib/` and `../../lib/`.
+- **Branch metadata in [lib/worktree.ts](../../lib/worktree.ts):** `add` accepts `--backlog <id>` and stores `branch.<branch>.nen-base` (and `nen-backlog` when given) in local git config; new `meta` subcommand reads them alongside `defaultBase`; exported `ensureWorktreeOf` and `ensureBasePushed` so both launchers share them.
+- **`/nen:start` and `/nen:finish`:** added [skills/start/](../../skills/start/) (`SKILL.md`, `claude-code.md`, `antigravity.md`, executable `start-agy.ts`) and [skills/finish/](../../skills/finish/) (`SKILL.md`, `claude-code.md`, `antigravity.md`), plus unit tests in [scripts/nen-start.test.ts](../../scripts/nen-start.test.ts).
+- **Antigravity launcher:** [scripts/apply.ts](../../scripts/apply.ts) now symlinks `~/.local/bin/nen-start` alongside `~/.local/bin/nen-orchestrate` (and cleans up both on `remove` or when dropping `agy`), and [user/antigravity/rules/orchestrate-launcher.md](../../user/antigravity/rules/orchestrate-launcher.md) recommends `nen-start` for method-agnostic starts from the main checkout.
+- **`doc-writer` updated for `docs/wiki/**`:** updated [agents/doc-writer.md](../../agents/doc-writer.md) and [agents/claude/doc-writer.md](../../agents/claude/doc-writer.md) so `/nen:finish` passes `git diff <merge-base>..HEAD` plus `Decisions from this session:` and `doc-writer` edits only `docs/wiki/**`, reports stale docs outside it, never invents reasons, and asks before splitting an oversized page into a folder + `index.md` (keeping legacy `tdd-orchestrated-docs` support until Block 3).
+- **Verification:**
+  - `bun test scripts/`: 566 tests passing across 17 files (including `scripts/nen-start.test.ts` and `meta`/`nen-base`/`nen-backlog` tests in `scripts/worktree.test.ts`).
+  - `claude plugin validate .` and `agy plugin validate .`: both passed with 5 skills (`start`, `finish`, `kit`, `orchestrate`, `humanizador`) and 2 agents (`doc-writer`, `task-reviewer`), no new warnings (`skills/start/SKILL.md` is 4,626 bytes; `skills/finish/SKILL.md` is 8,610 bytes).
+  - Throwaway repo trial on a non-default `integration` base branch: `worktree.ts add` + `meta` + method-agnostic commit + wiki update + `lib/wiki.ts check` + `scripts/check.sh` all passed while leaving an untracked scratch file untouched.
+  - Not run yet: paid LLM trigger evals on `/nen:start` and `/nen:finish` descriptions (left for the owner's call).
