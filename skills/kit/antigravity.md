@@ -5,9 +5,8 @@
   - `$ARGUMENTS` is what the owner typed after `/nen:kit`: a repo's path, or nothing for the current folder.
 
   So the dry run is `bun "<this skill's folder>/kit.ts"`, with the repo's path after it when the owner gave one. The script needs Bun on the `PATH`.
-- **The sandbox.** In `auto` mode Antigravity runs commands in its sandbox, where the owner's `~/.config` and anything else outside the workspace are hidden, and the repo's `.git` is read-only ([sandbox](https://antigravity.google/docs/sandbox/)). Three kinds of command here need what it hides. Run them with `BypassSandbox` from the start, since inside the sandbox two of them don't fail: they give a wrong answer.
-  - The kit's script. It reads the machine's choice of tools under `~/.config/nen/`, asks OpenSpec which schemas are built, and sets `core.hooksPath` in git's config. Inside the sandbox it falls back to the tools it finds and says the schema isn't built.
-  - Every `openspec` command. The owner's profile is in `~/.config/openspec/`, and without it `openspec init` installs the default profile's skills, which lack some the owner's flow uses, such as verify.
+- **The sandbox.** In `auto` mode Antigravity runs commands in its sandbox, where the owner's `~/.config` and anything else outside the workspace are hidden, and the repo's `.git` is read-only ([sandbox](https://antigravity.google/docs/sandbox/)). Two kinds of command here need what it hides. Run them with `BypassSandbox` from the start, since inside the sandbox the first doesn't fail: it gives a wrong answer.
+  - The kit's script. It reads the machine's choice of tools under `~/.config/nen/` and sets `core.hooksPath` in git's config. Inside the sandbox it falls back to the tools it finds.
   - `git add` and `git commit`, which write to `.git`.
 - **Approvals.** Antigravity's CLI has no permissions per project, so it asks before it runs the kit's script, `scripts/check.sh` or a dev script. That's expected. Don't add rules to the owner's settings to quiet it.
 - **When a command can't read or write a file,** show the owner the error and stop there, instead of reaching the file another way.

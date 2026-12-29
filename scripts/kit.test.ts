@@ -34,7 +34,7 @@ function repo(files: Record<string, string> = {}, remote = "git@github.com:someo
   return root;
 }
 
-const ready: Tools = { has: () => true, openspecVersion: () => "2.3.0", schemaBuilt: () => true };
+const ready: Tools = { has: () => true };
 
 function adds(items: Item[]): string[] {
   return items.flatMap((item) => (item.kind === "add" ? [item.target] : []));
@@ -103,7 +103,8 @@ group("a new repo", () => {
   test("is told about the parts that need judgment", () => {
     const text = notes(planKit(repo(), ready));
     expect(text).toContain("CLAUDE.md");
-    expect(text).toContain("openspec init");
+    expect(text).toContain("docs/wiki/index.md is missing");
+    expect(text).toContain("docs/wiki/decisions.md is missing");
   });
 });
 
@@ -243,92 +244,43 @@ group("CI workflow", () => {
 });
 
 group("tools and judgment calls", () => {
-  test("a missing gitleaks and an old OpenSpec are reported", () => {
-    const text = notes(planKit(repo(), { ...ready, has: (name) => name !== "gitleaks", openspecVersion: () => "1.3.0" }));
+  test("a missing gitleaks is reported", () => {
+    const text = notes(planKit(repo(), { has: (name) => name !== "gitleaks" }));
     expect(text).toContain("gitleaks isn't installed");
-    expect(text).toContain("2.1");
   });
 
-  test("a missing OpenSpec is reported", () => {
-    expect(notes(planKit(repo(), { ...ready, has: (name) => name !== "openspec", openspecVersion: () => undefined }))).toContain(
-      "OpenSpec isn't installed",
-    );
+  test("a missing wiki index or decision log is reported, and both in place mark docs/wiki present", () => {
+    const empty = notes(planKit(repo(), ready));
+    expect(empty).toContain("docs/wiki/index.md is missing");
+    expect(empty).toContain("docs/wiki/decisions.md is missing");
+
+    const onlyIndex = notes(planKit(repo({ "docs/wiki/index.md": "# Wiki\n" }), ready));
+    expect(onlyIndex).not.toContain("docs/wiki/index.md is missing");
+    expect(onlyIndex).toContain("docs/wiki/decisions.md is missing");
+
+    const complete = planKit(repo({ "docs/wiki/index.md": "# Wiki\n", "docs/wiki/decisions.md": "# Decisions\n" }), ready);
+    expect(complete).toContainEqual({ kind: "present", target: "docs/wiki" });
+    expect(notes(complete)).not.toContain("docs/wiki/index.md is missing");
+    expect(notes(complete)).not.toContain("docs/wiki/decisions.md is missing");
   });
 
-  test("an OpenSpec setup without context or vision is reported", () => {
-    const text = notes(planKit(repo({ "openspec/config.yaml": "schema: spec-driven\n" }), ready));
-    expect(text).toContain("context");
-    expect(text).toContain("openspec/context/vision.md");
-    expect(text).not.toContain("openspec init");
+  test("an existing openspec/ folder is reported as a migration reminder", () => {
+    const text = notes(planKit(repo({ "openspec/config.yaml": "schema: tdd-orchestrated\n" }), ready));
+    expect(text).toContain("openspec/ is still present");
+    expect(text).toContain("docs/wiki/");
   });
 
-  test("an OpenSpec setup on the flow's schema, with context and vision, needs nothing", () => {
-    const root = repo({
-      "openspec/config.yaml": "schema: tdd-orchestrated\ncontext: |\n  Vision: openspec/context/vision.md\n",
-      "openspec/context/vision.md": "# Vision\n",
-    });
-    expect(notes(planKit(root, ready))).not.toContain("OpenSpec");
-    expect(notes(planKit(root, ready))).not.toContain("schema");
-  });
-
-  test("a combination of the flow's schema with layers needs nothing", () => {
-    const root = repo({
-      "openspec/config.yaml": "schema: tdd-orchestrated-docs\ncontext: |\n  Vision: openspec/context/vision.md\n",
-      "openspec/context/vision.md": "# Vision\n",
-    });
-    expect(notes(planKit(root, ready))).not.toContain("schema");
-  });
-
-  test("an OpenSpec setup on another schema is reported, without moving it", () => {
-    for (const config of ["schema: spec-driven\n", "context: |\n  Vision: openspec/context/vision.md\n"]) {
-      const root = repo({ "openspec/config.yaml": config, "openspec/context/vision.md": "# Vision\n" });
-      const text = notes(planKit(root, ready));
-      expect(text).toContain("uses the spec-driven schema");
-      expect(text).toContain("a new repo sets schema: tdd-orchestrated");
-      expect(read(root, "openspec/config.yaml")).toBe(config);
-    }
-  });
-
-  test("a machine without the flow's schema built is told how to build it", () => {
-    const text = notes(planKit(repo(), { ...ready, schemaBuilt: () => false }));
-    expect(text).toContain("tdd-orchestrated OpenSpec schema isn't built on this machine");
-    expect(text).toContain("bun scripts/apply.ts");
-  });
-
-  test("leftovers from OpenSpec before 1.0 are reported, since init removes them without asking", () => {
-    const block = "<!-- OPENSPEC:START -->\nOpenSpec instructions\n<!-- OPENSPEC:END -->\n";
-    const root = repo({
-      "openspec/AGENTS.md": "# OpenSpec instructions\n",
-      "openspec/specs/auth/spec.md": "# Auth\n",
-      ".claude/commands/openspec/proposal.md": "Propose a change\n",
-      "CLAUDE.md": `# Project\n\n${block}`,
-      "AGENTS.md": block,
-    });
-    const text = notes(planKit(root, ready));
-    expect(text).toContain("before 1.0");
-    for (const leftover of [".claude/commands/openspec/", "openspec/AGENTS.md", "CLAUDE.md", "AGENTS.md"]) {
-      expect(text).toContain(leftover);
-    }
-    expect(text).toContain("without asking");
-  });
-
-  test("an openspec/project.md from before 1.0 is reported, to move into the context", () => {
-    const text = notes(planKit(repo({ "openspec/project.md": "# Project context\n" }), ready));
-    expect(text).toContain("openspec/project.md");
-    expect(text).toContain("context");
-  });
-
-  test("a CLAUDE.md that doesn't mention the check script or the hooks is reported", () => {
+  test("a CLAUDE.md that doesn't mention the check script, hooks or wiki index is reported", () => {
     const text = notes(planKit(repo({ "CLAUDE.md": "# Project\n" }), ready));
     expect(text).toContain("scripts/check.sh");
     expect(text).toContain("core.hooksPath");
-    expect(text).not.toContain("before 1.0");
+    expect(text).toContain("docs/wiki/index.md");
   });
 });
 
 group("the machine's tools", () => {
   const BOTH = ["claude", "agy"] as const;
-  const FILLED = "# Project\n\nscripts/check.sh\ngit config core.hooksPath .githooks\n";
+  const FILLED = "# Project\n\ndocs/wiki/index.md\nscripts/check.sh\ngit config core.hooksPath .githooks\n";
   const frontend: Variants = { ...NO_VARIANTS, frontend: ["src/**/*.{ts,tsx}", "app/**/*.tsx"] };
   const plan = (root: string, uses: readonly ("claude" | "agy")[], variants: Variants = NO_VARIANTS) => planKit(root, ready, variants, [...uses]);
   const write = (root: string, uses: readonly ("claude" | "agy")[], variants: Variants = NO_VARIANTS) => {
@@ -463,12 +415,6 @@ group("the machine's tools", () => {
     expect(text).not.toContain("notes.txt");
     expect(notes(plan(root, ["claude"]))).not.toContain("has no trigger");
     expect(adds(plan(root, ["claude"]))).not.toContain(".agents/rules.json");
-  });
-
-  test("OpenSpec's init is named with the machine's tools", () => {
-    expect(notes(plan(repo(), BOTH))).toContain("run openspec init --tools claude,antigravity-cli, or add --scope project");
-    expect(notes(plan(repo(), ["agy"]))).toContain("run openspec init --tools antigravity-cli, or");
-    expect(notes(plan(repo({ "openspec/specs/.gitkeep": "" }), BOTH))).toContain("openspec/config.yaml is missing: run openspec init --tools claude,antigravity-cli.");
   });
 
   test("Antigravity alone gets none of Claude Code's files", () => {
@@ -1181,6 +1127,60 @@ group("FSD architecture test reference", () => {
     const listed = runTest(fsdProject(files, [], [...GENERIC, "config", "i18n/es"]));
     expect(listed.stderr).toContain("5 pass");
     expect(listed.status).toBe(0);
+  });
+});
+
+group("wiki test reference", () => {
+  const TEMPLATES = join(import.meta.dir, "..", "skills", "kit", "templates");
+
+  function wikiProject(files: Record<string, string>): string {
+    const root = repo(files);
+    mkdirSync(join(root, "tests"), { recursive: true });
+    copyFileSync(join(TEMPLATES, "wiki.test.template.ts"), join(root, "tests", "wiki.test.ts"));
+    return root;
+  }
+
+  function runWikiTest(root: string) {
+    return spawnSync(process.execPath, ["test", "tests/wiki.test.ts"], { cwd: root, encoding: "utf8" });
+  }
+
+  test("passes out of the box with the kit's wiki templates and real code links", () => {
+    const root = wikiProject({
+      "src/billing/charge.ts": "export const charge = 1;\n",
+      "docs/wiki/index.md": readFileSync(join(TEMPLATES, "wiki-index.template.md"), "utf8"),
+      "docs/wiki/decisions.md": readFileSync(join(TEMPLATES, "wiki-decisions.template.md"), "utf8"),
+    });
+    const clean = runWikiTest(root);
+    expect(clean.status).toBe(0);
+    expect(clean.stderr).toContain("2 pass");
+
+    writeFileSync(
+      join(root, "docs/wiki/index.md"),
+      `${read(root, "docs/wiki/index.md")}\n- [Billing](areas/billing/)\n`,
+    );
+    mkdirSync(join(root, "docs/wiki/areas/billing"), { recursive: true });
+    writeFileSync(
+      join(root, "docs/wiki/areas/billing/index.md"),
+      "# Billing\n- [charge.ts](../../../../src/billing/charge.ts#L1)\n- Example `[ignored](missing.md)`\n```\n[also ignored](nope.md)\n```\n",
+    );
+    const linked = runWikiTest(root);
+    expect(linked.status).toBe(0);
+  });
+
+  test("fails on broken links and unreachable orphan pages", () => {
+    const root = wikiProject({
+      "docs/wiki/index.md": "# Wiki\n- [Missing](nope.md)\n- [Dead code](../../src/gone.ts)\n",
+      "docs/wiki/decisions.md": "# Decisions\n",
+      "docs/wiki/areas/old/index.md": "# Old\n- [Sub](sub.md)\n",
+      "docs/wiki/areas/old/sub.md": "# Sub\n",
+    });
+    const result = runWikiTest(root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("docs/wiki/index.md:2 -> nope.md");
+    expect(result.stderr).toContain("docs/wiki/index.md:3 -> ../../src/gone.ts");
+    expect(result.stderr).toContain("docs/wiki/decisions.md");
+    expect(result.stderr).toContain("docs/wiki/areas/old/index.md");
+    expect(result.stderr).toContain("docs/wiki/areas/old/sub.md");
   });
 });
 

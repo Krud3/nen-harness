@@ -14,3 +14,4 @@ What each phase of the [roadmap](../../README.md#roadmap) settled, with the reas
 | [7, Lessons from piti's FSD migration](phase-7.md) | From 2026-12-12 |
 | [8, Lessons from piti's adjuntar-facturas run](phase-8.md) | From 2026-12-12 |
 | [9, Antigravity](phase-9.md) | From 2026-12-13 |
+| [10, Wiki and method-agnostic workflow](phase-10.md) | From 2026-12-28 |

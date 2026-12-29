@@ -1,6 +1,6 @@
 # <Project>
 
-<One or two lines: what the project is and who uses it.> Vision, decisions and roadmap: `openspec/context/vision.md`.
+<One or two lines: what the project is and who uses it.> Wiki (system map, domain rules and decisions): `docs/wiki/index.md`.
 
 ## Structure
 
@@ -20,7 +20,7 @@ After a fresh clone, run `git config core.hooksPath .githooks` once, so the gitl
 
 ## How work is done
 
-- Backlog: OpenSpec is the backlog. <Or: the tracker, its project and its divisions. One item is one OpenSpec change, and its ID goes in the proposal, the branch, the commits and the pull request.>
-- Decisions: `openspec/context/vision.md`. A single change's decisions stay in its `design.md`.
-- Changes go through OpenSpec, with the ceremony the stakes call for. A bug fix is a change like any other: its delta modifies the requirement, with a scenario for the bug. A change to no behavior the specs describe, such as a refactor, CI, tooling or docs, can set `skip_specs: true` in its `.openspec.yaml` and have no specs. A fix too small to need agreement, such as a typo, can skip OpenSpec: the developer decides.
-- Every change, in OpenSpec or not, is made in its own worktree under `.claude/worktrees/`, on a branch from its base, passes `scripts/check.sh`, and reaches the base through a pull request whose CI passes. The base is the default branch, unless the proposal names another in a `Base:` line.
+- Backlog: <the tracker, its project and its divisions, or none. When an item has an ID, it goes in the branch, the commits' `Refs:` footer and the pull request.>
+- Knowledge and decisions: `docs/wiki/index.md` and `docs/wiki/decisions.md`. Code and tests are the exact truth of behavior; update `docs/wiki/` in the same pull request whenever a change alters the map, domain rules or lasting decisions.
+- Work method: pick the ceremony the task calls for — a direct prompt with a failing test for small fixes, a pair or interview skill when exploring, or an orchestrated plan for larger parallel changes.
+- Every change is made in its own worktree under `.claude/worktrees/`, on a branch from its base, passes `scripts/check.sh`, and reaches the base through a pull request whose CI passes.
