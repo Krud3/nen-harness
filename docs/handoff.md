@@ -258,8 +258,11 @@ A snapshot of where the work stands, for the next session. Updated on 2026-12-12
 
 ## Carried to later phases
 
-Decided or raised during phases 1 to 4, to pick up when the roadmap gets there.
+Decided or raised during earlier phases, to pick up when the roadmap gets there.
 
+- **From phase 10 (raised on 2026-12-28):**
+  - **`npx` installer:** install and update the harness via `npx` instead of requiring a manual clone of `nen-harness` plus `bun scripts/apply.ts`.
+  - **Tool-agnostic core:** generalize `nen-harness` so it is built neutrally across coding-agent tools rather than Claude-first with adaptation layers bolted on for other tools like Antigravity (e.g., neutral paths, conventions, agents/skills layout and equal-peer tool adapters instead of `.claude/*`-centric defaults).
 - **From phase 3, when the need shows:**
   - A user-level `Explore` agent with `model: haiku`, the model backstop for subagents. The built-in Explore and Plan ignore `CLAUDE_CODE_SUBAGENT_MODEL` unless it is forced.
   - A Claude Code hook that blocks Claude's own pushes to the default branch, for a repo whose host can't protect it, such as a private repo on GitHub Free. The owner has GitHub Pro through the student plan (confirmed on 2026-12-09), so their own private repos can be protected; the hook is for a host or plan that can't.
