@@ -734,12 +734,24 @@ group("the harness's own files", () => {
     expect({ name: antigravity.name, version: antigravity.version }).toEqual({ name: claude.name, version: claude.version });
   });
 
-  test("the plugin's MCP servers are a URL and nothing else, so no key can ride along in a public repo", () => {
+  test("the plugin's MCP servers carry only an HTTPS URL and eager tool flags, so no key can ride along in a public repo", () => {
     const servers = readJson(join(repo, "mcp_config.json")).mcpServers;
     expect(Object.keys(servers).length).toBeGreaterThan(0);
     for (const [name, server] of Object.entries<Record<string, unknown>>(servers)) {
-      expect({ name, keys: Object.keys(server) }).toEqual({ name, keys: ["serverUrl"] });
+      const unknownKeys = Object.keys(server).filter((key) => key !== "serverUrl" && key !== "tools");
+      expect({ name, unknownKeys }).toEqual({ name, unknownKeys: [] });
       expect({ name, https: String(server.serverUrl).startsWith("https://") }).toEqual({ name, https: true });
+      if (server.tools !== undefined) {
+        expect(typeof server.tools === "object" && server.tools !== null && !Array.isArray(server.tools)).toBe(true);
+        for (const [tool, config] of Object.entries<Record<string, unknown>>(server.tools as Record<string, Record<string, unknown>>)) {
+          expect({ name, tool, keys: Object.keys(config), eager: typeof config.eager }).toEqual({
+            name,
+            tool,
+            keys: ["eager"],
+            eager: "boolean",
+          });
+        }
+      }
     }
   });
 
